@@ -35,7 +35,7 @@ matches the release tag.
   and alarms.
 - PC controls with keyboard, mouse, and gamepad, plus Android landscape
   touch controls with a virtual joystick and action buttons.
-- GitHub Actions release builds for Android, Windows, and Linux.
+- GitHub Actions release builds for Android and Windows.
 
 ### Notes
 

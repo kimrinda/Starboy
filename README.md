@@ -20,7 +20,6 @@ Grab the latest build from the
 
 - `Starboy-vX.Y.Z-android.apk` for Android phones and tablets
 - `Starboy-vX.Y.Z-windows.zip` for Windows
-- `Starboy-vX.Y.Z-linux.zip` for Linux
 
 The Android build is a debug signed prototype APK for playtesting. It is
 not a Play Store release build, so Android may ask you to allow installs
@@ -80,7 +79,6 @@ Export with the presets in `export_presets.cfg`:
 
 ```sh
 godot --headless --path . --export-release "Windows Desktop" builds/starboy-windows/Starboy.exe
-godot --headless --path . --export-release "Linux" builds/starboy-linux/Starboy.x86_64
 godot --headless --path . --export-debug "Android" builds/starboy-android/Starboy.apk
 ```
 
@@ -89,7 +87,7 @@ configured in the Godot editor settings. The Android preset targets
 arm64, immersive landscape, package name `com.starboy.citydefense`.
 
 Tagged releases are built by GitHub Actions. Pushing a tag like `v0.1.0`
-builds the Android APK, the Windows zip, and the Linux zip, then publishes
+builds the Android APK and the Windows zip, then publishes
 them on the Releases page with notes from the matching CHANGELOG section.
 
 ## Project layout
@@ -134,7 +132,7 @@ meshes, so the project always runs.
 Version 0.1.0 is the first playable prototype: one avenue, one monster,
 seven weapons, traffic, and panicking crowds. Verified with Godot 4.8
 stable: headless import, 67 gameplay rule checks, a 180 frame headless
-run, and Android, Windows, and Linux exports.
+run, and Android and Windows exports.
 
 Known limits: flat color materials without texture detail, chunky rigid
 skinning on the characters, hitscan shots are not blocked by buildings,

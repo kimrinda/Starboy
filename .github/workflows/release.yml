@@ -120,20 +120,17 @@ jobs:
           Godot_v4.8-stable_linux.x86_64 --headless --path . --import
           Godot_v4.8-stable_linux.x86_64 --headless --path . --script tests/test_gameplay.gd
 
-      - name: Export Android, Windows, and Linux
+      - name: Export Android and Windows
         shell: bash
         env:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
           set -euo pipefail
-          mkdir -p builds/starboy-android builds/starboy-windows builds/starboy-linux dist
+          mkdir -p builds/starboy-android builds/starboy-windows dist
           Godot_v4.8-stable_linux.x86_64 --headless --path . --export-debug "Android" builds/starboy-android/Starboy.apk
           Godot_v4.8-stable_linux.x86_64 --headless --path . --export-release "Windows Desktop" builds/starboy-windows/Starboy.exe
-          Godot_v4.8-stable_linux.x86_64 --headless --path . --export-release "Linux" builds/starboy-linux/Starboy.x86_64
-          chmod +x builds/starboy-linux/Starboy.x86_64
           cp builds/starboy-android/Starboy.apk "dist/Starboy-$TAG-android.apk"
           (cd builds/starboy-windows && zip -r "../../dist/Starboy-$TAG-windows.zip" .)
-          (cd builds/starboy-linux && zip -r "../../dist/Starboy-$TAG-linux.zip" .)
           ls -lh dist
 
       - name: Build release notes from CHANGELOG
@@ -161,8 +158,6 @@ jobs:
             prototype APK for playtesting, not a Play Store release build.
           - \`Starboy-$TAG-windows.zip\` for Windows. Unzip and run
             \`Starboy.exe\`.
-          - \`Starboy-$TAG-linux.zip\` for Linux. Unzip and run
-            \`Starboy.x86_64\`.
 
           The game runs fully offline. Full changelog:
           https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md
