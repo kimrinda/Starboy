@@ -1,0 +1,95 @@
+class_name NpcFactory
+extends RefCounted
+
+const MF := preload("res://factories/mesh_factory.gd")
+
+const NPC_GLB_PATHS: Array = [
+	"res://assets/models/npc_a.glb",
+	"res://assets/models/npc_b.glb",
+	"res://assets/models/npc_c.glb",
+	"res://assets/models/npc.glb",
+]
+
+
+## Builds one pedestrian. Authored variants npc_a, npc_b and npc_c are
+## tried in a per person order when the files exist; otherwise a varied
+## procedural person is shaped, with its own colors, hair, bag or phone.
+
+static func build_npc(parent: Node3D, rng: RandomNumberGenerator,
+		variant_index: int = 0) -> Dictionary:
+	var root := Node3D.new()
+	parent.add_child(root)
+	for offset in NPC_GLB_PATHS.size():
+		var path: String = NPC_GLB_PATHS[(variant_index + offset) % NPC_GLB_PATHS.size()]
+		if not ResourceLoader.exists(path):
+			continue
+		var glb := MF.try_load_glb(root, path, rng.randf_range(1.58, 1.78))
+		if glb != null:
+			glb.rotation.y = MovementRules.MODEL_CHILD_YAW
+			return {"root": root, "arms": [], "legs": [], "glb": true,
+				"anim": ActorFactory._find_animation_player(glb), "variant": variant_index,
+				"model": glb, "model_child_yaw": MovementRules.MODEL_CHILD_YAW}
+	var palette: Array = [
+		Color(0.85, 0.4, 0.35), Color(0.35, 0.55, 0.9), Color(0.95, 0.8, 0.3),
+		Color(0.45, 0.8, 0.5), Color(0.8, 0.55, 0.9), Color(0.95, 0.95, 0.95),
+		Color(0.2, 0.7, 0.75), Color(0.9, 0.55, 0.25), Color(0.4, 0.4, 0.75),
+	]
+	var pants_palette: Array = [
+		Color(0.25, 0.27, 0.34), Color(0.45, 0.35, 0.25), Color(0.2, 0.3, 0.5),
+		Color(0.55, 0.55, 0.58), Color(0.35, 0.2, 0.3),
+	]
+	var shirt: Color = palette[rng.randi() % palette.size()]
+	var pants: Color = pants_palette[rng.randi() % pants_palette.size()]
+	var skin_tones: Array = [
+		Color(0.96, 0.76, 0.58), Color(0.8, 0.58, 0.4), Color(0.58, 0.4, 0.28),
+		Color(0.42, 0.29, 0.2),
+	]
+	var skin: Color = skin_tones[rng.randi() % skin_tones.size()]
+	var hair_colors: Array = [
+		Color(0.12, 0.1, 0.09), Color(0.35, 0.22, 0.12), Color(0.75, 0.6, 0.35),
+		Color(0.6, 0.6, 0.62), Color(0.7, 0.3, 0.2),
+	]
+	var hair: Color = hair_colors[rng.randi() % hair_colors.size()]
+	MF.capsule(root, 0.21, 0.68, Vector3(0, 1.02, 0), shirt)
+	MF.sphere(root, 0.2, Vector3(0, 1.58, 0), skin)
+	var hair_style := rng.randi() % 3
+	if hair_style == 0:
+		MF.sphere(root, 0.21, Vector3(0, 1.66, 0.03), hair,
+			0.0, Vector3(1.0, 0.72, 1.0))
+	elif hair_style == 1:
+		MF.sphere(root, 0.2, Vector3(0, 1.62, 0.08), hair,
+			0.0, Vector3(0.95, 1.05, 0.95))
+		MF.box(root, Vector3(0.3, 0.55, 0.12), Vector3(0, 1.3, 0.17), hair)
+	else:
+		var cap := MF.cylinder(root, 0.21, 0.23, 0.14, Vector3(0, 1.72, 0),
+			palette[rng.randi() % palette.size()], 12)
+		cap.rotation.x = 0.08
+		MF.box(root, Vector3(0.3, 0.04, 0.24), Vector3(0, 1.68, -0.26),
+			Color(0.15, 0.15, 0.18))
+	var arms: Array = []
+	var legs: Array = []
+	for side in [-1.0, 1.0]:
+		var arm := Node3D.new()
+		arm.position = Vector3(side * 0.27, 1.28, 0)
+		root.add_child(arm)
+		MF.capsule(arm, 0.07, 0.46, Vector3(0, -0.22, 0), shirt)
+		MF.sphere(arm, 0.065, Vector3(0, -0.47, 0), skin)
+		arms.append(arm)
+		var leg := Node3D.new()
+		leg.position = Vector3(side * 0.11, 0.72, 0)
+		root.add_child(leg)
+		MF.capsule(leg, 0.09, 0.62, Vector3(0, -0.34, 0), pants)
+		MF.box(leg, Vector3(0.14, 0.09, 0.26), Vector3(0, -0.68, -0.04),
+			Color(0.92, 0.92, 0.94))
+		legs.append(leg)
+	# Some people carry a bag or hold a phone, for idle gestures.
+	var accessory := rng.randi() % 3
+	var phone: Node3D = null
+	if accessory == 0:
+		MF.box(root, Vector3(0.3, 0.42, 0.16), Vector3(0.3, 0.95, 0.05),
+			palette[rng.randi() % palette.size()])
+	elif accessory == 1:
+		phone = MF.box(arms[1], Vector3(0.09, 0.17, 0.03),
+			Vector3(0, -0.5, -0.05), Color(0.1, 0.12, 0.16), 0.3, 0.7)
+	return {"root": root, "arms": arms, "legs": legs, "glb": false,
+		"anim": null, "variant": variant_index, "phone": phone}

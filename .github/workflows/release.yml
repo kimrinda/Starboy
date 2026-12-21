@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release tag to build, for example v0.3.0"
+        description: "Release tag to build, for example v0.3.1"
         required: true
         type: string
 
@@ -118,7 +118,9 @@ jobs:
         run: |
           set -euo pipefail
           Godot_v4.8-stable_linux.x86_64 --headless --path . --import
-          Godot_v4.8-stable_linux.x86_64 --headless --path . --script tests/test_gameplay.gd
+          for suite in gameplay combat destruction architecture; do
+            Godot_v4.8-stable_linux.x86_64 --headless --path . --script "tests/test_${suite}.gd"
+          done
 
       - name: Export Android and Windows
         shell: bash

@@ -7,9 +7,9 @@ config_version=5
 
 config/name="Starboy"
 config/description="A kid hero defends a modern city avenue from a giant monster smashing the city apart."
-config/version="0.3.0"
+config/version="0.3.1"
 config/quit_on_go_back=false
-run/main_scene="res://scenes/main.tscn"
+run/main_scene="res://scenes/main/main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 config/icon="res://icon.svg"
 boot_splash/bg_color=Color(0.05, 0.08, 0.14, 1)

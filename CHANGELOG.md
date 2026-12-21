@@ -8,6 +8,33 @@ matches the release tag.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-22
+
+### Changed
+
+- Architecture refactor with no gameplay or visual changes. The single
+  gameplay entry file became cohesive modules: player, monster, NPCs,
+  weapons, destruction, effects, city, traffic, HUD, menus, radial
+  wheel, touch controls, save, settings, audio, and updates, wired by
+  one composition root under a Main, World, GUI, and Systems scene
+  tree. See `docs/ARCHITECTURE.md` for ownership and the dependency
+  graph.
+- Pure data and math now lives beside its domain: weapon data,
+  monster combat rules, destruction calculator, movement rules, NPC
+  navigation rules, radial math, settings rules, save format, and
+  version compare.
+- Tests split into gameplay, combat, destruction, and architecture
+  suites. All 325 checks from 0.3.0 are preserved, with architecture
+  checks added on top.
+
+### Notes
+
+- Behavior is preserved from 0.3.0. Save files, settings, Continue,
+  and the update notifier keep working across the refactor.
+- The Android APK is debug signed for playtesting. It is not a Play
+  Store release build. Windows remains one standalone exe with the
+  PCK embedded.
+
 ## [0.3.0] - 2026-12-22
 
 ### Fixed
@@ -145,7 +172,8 @@ matches the release tag.
   shots pass through buildings, and balance still needs device
   playtesting.
 
-[Unreleased]: https://github.com/kimrinda/Starboy/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/kimrinda/Starboy/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/kimrinda/Starboy/releases/tag/v0.3.1
 [0.3.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.3.0
 [0.2.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.2.0
 [0.1.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.1.0

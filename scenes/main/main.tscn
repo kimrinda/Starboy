@@ -1,0 +1,149 @@
+[gd_scene load_steps=32 format=3]
+
+[ext_resource type="Script" path="res://scenes/main/main.gd" id="1_main"]
+[ext_resource type="Script" path="res://world/city/environment_generator.gd" id="2_environment"]
+[ext_resource type="Script" path="res://gameplay/player/player_controller.gd" id="3_player"]
+[ext_resource type="Script" path="res://gameplay/player/player_movement.gd" id="4_movement"]
+[ext_resource type="Script" path="res://gameplay/player/player_combat.gd" id="5_player_combat"]
+[ext_resource type="Script" path="res://gameplay/player/player_state.gd" id="6_player_state"]
+[ext_resource type="Script" path="res://gameplay/monster/monster_controller.gd" id="7_monster"]
+[ext_resource type="Script" path="res://gameplay/monster/monster_ai.gd" id="8_monster_ai"]
+[ext_resource type="Script" path="res://gameplay/monster/monster_combat.gd" id="9_monster_combat"]
+[ext_resource type="Script" path="res://gameplay/monster/monster_destruction.gd" id="10_monster_destruction"]
+[ext_resource type="Script" path="res://gameplay/npc/npc_controller.gd" id="11_npc"]
+[ext_resource type="Script" path="res://gameplay/npc/npc_ai.gd" id="12_npc_ai"]
+[ext_resource type="Script" path="res://gameplay/npc/npc_navigation.gd" id="13_npc_navigation"]
+[ext_resource type="Script" path="res://gameplay/weapons/weapon_manager.gd" id="14_weapons"]
+[ext_resource type="Script" path="res://gameplay/weapons/projectile.gd" id="15_projectiles"]
+[ext_resource type="Script" path="res://gameplay/destruction/destruction_manager.gd" id="16_destruction"]
+[ext_resource type="Script" path="res://gameplay/destruction/destruction_registry.gd" id="17_registry"]
+[ext_resource type="Script" path="res://world/traffic/traffic_manager.gd" id="18_traffic"]
+[ext_resource type="Script" path="res://gameplay/effects/effect_manager.gd" id="19_effects"]
+[ext_resource type="Script" path="res://ui/hud/hud_controller.gd" id="20_hud"]
+[ext_resource type="Script" path="res://ui/menus/menu_controller.gd" id="21_menus"]
+[ext_resource type="Script" path="res://ui/radial_wheel/radial_wheel.gd" id="22_radial"]
+[ext_resource type="Script" path="res://ui/touch_controls/touch_controller.gd" id="23_touch"]
+[ext_resource type="Script" path="res://core/game_state.gd" id="24_state"]
+[ext_resource type="Script" path="res://core/event_bus.gd" id="25_events"]
+[ext_resource type="Script" path="res://core/game_manager.gd" id="26_manager"]
+[ext_resource type="Script" path="res://systems/save/save_manager.gd" id="27_save"]
+[ext_resource type="Script" path="res://systems/settings/settings_manager.gd" id="28_settings"]
+[ext_resource type="Script" path="res://systems/audio/audio_manager.gd" id="29_audio"]
+[ext_resource type="Script" path="res://systems/updates/update_manager.gd" id="30_updates"]
+[ext_resource type="PackedScene" path="res://scenes/world/city/city.tscn" id="31_city_scene"]
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1_main")
+
+[node name="World" type="Node3D" parent="."]
+
+[node name="City" parent="World" instance=ExtResource("31_city_scene")]
+
+[node name="EnvironmentGenerator" type="Node3D" parent="World"]
+script = ExtResource("2_environment")
+
+[node name="PlayerController" type="Node3D" parent="World"]
+script = ExtResource("3_player")
+
+[node name="PlayerMovement" type="Node" parent="World"]
+script = ExtResource("4_movement")
+
+[node name="PlayerCombat" type="Node3D" parent="World"]
+script = ExtResource("5_player_combat")
+
+[node name="PlayerState" type="Node" parent="World"]
+script = ExtResource("6_player_state")
+
+[node name="MonsterController" type="Node3D" parent="World"]
+script = ExtResource("7_monster")
+
+[node name="MonsterAI" type="Node" parent="World"]
+script = ExtResource("8_monster_ai")
+
+[node name="MonsterCombat" type="Node3D" parent="World"]
+script = ExtResource("9_monster_combat")
+
+[node name="MonsterDestruction" type="Node" parent="World"]
+script = ExtResource("10_monster_destruction")
+
+[node name="NpcController" type="Node3D" parent="World"]
+script = ExtResource("11_npc")
+
+[node name="NpcAI" type="Node" parent="World"]
+script = ExtResource("12_npc_ai")
+
+[node name="NpcNavigation" type="Node" parent="World"]
+script = ExtResource("13_npc_navigation")
+
+[node name="WeaponManager" type="Node" parent="World"]
+script = ExtResource("14_weapons")
+
+[node name="ProjectileSystem" type="Node3D" parent="World"]
+script = ExtResource("15_projectiles")
+
+[node name="DestructionManager" type="Node3D" parent="World"]
+script = ExtResource("16_destruction")
+
+[node name="DestructionRegistry" type="Node" parent="World"]
+script = ExtResource("17_registry")
+
+[node name="TrafficManager" type="Node3D" parent="World"]
+script = ExtResource("18_traffic")
+
+[node name="EffectManager" type="Node3D" parent="World"]
+script = ExtResource("19_effects")
+
+[node name="GUI" type="Node" parent="."]
+
+[node name="HudController" type="CanvasLayer" parent="GUI"]
+script = ExtResource("20_hud")
+
+[node name="MenuController" type="CanvasLayer" parent="GUI"]
+layer = 10
+script = ExtResource("21_menus")
+
+[node name="RadialWheel" type="Control" parent="GUI"]
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -280.0
+offset_top = -280.0
+offset_right = 280.0
+offset_bottom = 280.0
+mouse_filter = 2
+script = ExtResource("22_radial")
+
+[node name="TouchController" type="Control" parent="GUI"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("23_touch")
+
+[node name="Systems" type="Node" parent="."]
+
+[node name="GameState" type="Node" parent="Systems"]
+script = ExtResource("24_state")
+
+[node name="EventBus" type="Node" parent="Systems"]
+script = ExtResource("25_events")
+
+[node name="GameManager" type="Node" parent="Systems"]
+script = ExtResource("26_manager")
+
+[node name="SaveManager" type="Node" parent="Systems"]
+script = ExtResource("27_save")
+
+[node name="SettingsManager" type="Node" parent="Systems"]
+script = ExtResource("28_settings")
+
+[node name="AudioManager" type="Node" parent="Systems"]
+script = ExtResource("29_audio")
+
+[node name="UpdateManager" type="Node" parent="Systems"]
+script = ExtResource("30_updates")

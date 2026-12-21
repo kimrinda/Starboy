@@ -1,0 +1,92 @@
+class_name WeaponBase
+extends RefCounted
+
+const MF := preload("res://factories/mesh_factory.gd")
+
+static func build_weapon_visual(holder: Node3D, weapon_id: String) -> void:
+	for child in holder.get_children():
+		child.queue_free()
+	var glb_holder := Node3D.new()
+	# Weapon GLBs point their muzzle at +Z; the holder faces -Z.
+	glb_holder.rotation.y = MovementRules.WEAPON_CHILD_YAW
+	holder.add_child(glb_holder)
+	# Prefer a per-weapon GLB, then one shared weapons GLB, and only shape
+	# the selected weapon from primitives when neither file exists.
+	var glb_paths := {
+		"bazooka": "res://assets/models/weapons/bazooka.glb",
+		"laser": "res://assets/models/weapons/laser.glb",
+		"rocket": "res://assets/models/weapons/rocket_launcher.glb",
+		"sniper": "res://assets/models/weapons/sniper.glb",
+		"shotgun": "res://assets/models/weapons/shotgun.glb",
+		"bow": "res://assets/models/weapons/bow.glb",
+		"sword": "res://assets/models/weapons/sword.glb",
+	}
+	var glb_path := String(glb_paths.get(weapon_id, ""))
+	if glb_path != "" and MF.try_load_glb_sized(glb_holder, glb_path, 0.85) != null:
+		return
+	if MF.try_load_glb_sized(glb_holder, "res://assets/models/weapons.glb", 0.85) != null:
+		return
+	glb_holder.queue_free()
+	var dark := Color(0.16, 0.17, 0.2)
+	var steel := Color(0.62, 0.66, 0.72)
+	match weapon_id:
+		"bazooka":
+			var tube := MF.cylinder(holder, 0.11, 0.13, 1.05,
+				Vector3(0, 0.05, -0.3), Color(0.3, 0.42, 0.28), 12)
+			tube.rotation.x = PI * 0.5
+			var bell := MF.cylinder(holder, 0.17, 0.12, 0.22,
+				Vector3(0, 0.05, 0.28), dark, 12)
+			bell.rotation.x = PI * 0.5
+			MF.box(holder, Vector3(0.07, 0.16, 0.07), Vector3(0, -0.14, -0.15), dark)
+			MF.box(holder, Vector3(0.05, 0.12, 0.16), Vector3(0, 0.2, -0.35), dark)
+		"laser":
+			MF.box(holder, Vector3(0.11, 0.16, 0.55), Vector3(0, 0, -0.18), steel)
+			MF.box(holder, Vector3(0.08, 0.2, 0.1), Vector3(0, -0.16, 0.02), dark)
+			MF.sphere(holder, 0.07, Vector3(0, 0.03, -0.48),
+				Color(0.3, 0.95, 1.0), 2.2)
+			MF.box(holder, Vector3(0.05, 0.05, 0.4), Vector3(0, 0.12, -0.15),
+				Color(0.3, 0.95, 1.0), 0.5, 1.4)
+		"rocket":
+			var tube := MF.cylinder(holder, 0.1, 0.1, 0.95,
+				Vector3(0, 0.04, -0.25), Color(0.55, 0.3, 0.22), 12)
+			tube.rotation.x = PI * 0.5
+			MF.box(holder, Vector3(0.16, 0.2, 0.3), Vector3(0, -0.05, 0.12), dark)
+			MF.cone(holder, 0.09, 0.25, Vector3(0, 0.04, -0.8),
+				Color(1.0, 0.4, 0.25), 10).rotation.x = -PI * 0.5
+		"sniper":
+			MF.box(holder, Vector3(0.09, 0.14, 0.8), Vector3(0, 0, -0.25), dark)
+			var barrel := MF.cylinder(holder, 0.035, 0.035, 0.7,
+				Vector3(0, 0.03, -0.85), steel, 8)
+			barrel.rotation.x = PI * 0.5
+			var scope := MF.cylinder(holder, 0.05, 0.05, 0.26,
+				Vector3(0, 0.15, -0.3), dark, 10)
+			scope.rotation.x = PI * 0.5
+			MF.box(holder, Vector3(0.08, 0.22, 0.1), Vector3(0, -0.16, -0.05), dark)
+		"shotgun":
+			var barrel := MF.cylinder(holder, 0.055, 0.055, 0.75,
+				Vector3(0, 0.04, -0.4), steel, 10)
+			barrel.rotation.x = PI * 0.5
+			MF.box(holder, Vector3(0.1, 0.13, 0.45), Vector3(0, -0.02, 0.05),
+				Color(0.45, 0.28, 0.16))
+			MF.box(holder, Vector3(0.09, 0.1, 0.22), Vector3(0, -0.06, -0.45),
+				Color(0.45, 0.28, 0.16))
+		"bow":
+			var arc := MF.torus(holder, 0.42, 0.47, Vector3(0, 0.05, -0.25),
+				Color(0.5, 0.32, 0.18))
+			arc.rotation.y = PI * 0.5
+			arc.scale = Vector3(1.0, 1.0, 0.55)
+			var arrow := MF.cylinder(holder, 0.018, 0.018, 0.7,
+				Vector3(0, 0.05, -0.3), steel, 6)
+			arrow.rotation.x = PI * 0.5
+			MF.cone(holder, 0.05, 0.14, Vector3(0, 0.05, -0.68),
+				Color(0.6, 1.0, 0.55), 8).rotation.x = -PI * 0.5
+		"sword":
+			MF.box(holder, Vector3(0.035, 0.11, 0.85), Vector3(0, 0.02, -0.55),
+				steel, 0.3)
+			MF.box(holder, Vector3(0.2, 0.05, 0.06), Vector3(0, 0, -0.1),
+				Color(0.85, 0.65, 0.25), 0.4)
+			var grip := MF.cylinder(holder, 0.035, 0.035, 0.22,
+				Vector3(0, 0, 0.03), Color(0.3, 0.18, 0.1), 8)
+			grip.rotation.x = PI * 0.5
+			MF.sphere(holder, 0.055, Vector3(0, 0, 0.16),
+				Color(1.0, 0.82, 0.2), 0.9)

@@ -1,0 +1,94 @@
+extends "res://tests/test_harness.gd"
+## Destruction suite. Run with:
+##   godot --headless --path . --script tests/test_destruction.gd
+
+const City := preload("res://world/city/city_builder.gd")
+
+func _init() -> void:
+	_test_destruction()
+	_test_city_palette_and_trees()
+	_test_hitscan_blocking()
+	finish("DESTRUCTION", 50)
+
+
+func _test_destruction() -> void:
+	var entries: Array = [
+		{"kind": "building", "weight": 30.0, "damage": 1.0},
+		{"kind": "building", "weight": 30.0, "damage": 0.5},
+		{"kind": "tree", "weight": 3.0, "damage": 1.0},
+		{"kind": "road", "weight": 8.0, "damage": 0.0},
+	]
+	# Damaged weight 30 + 15 + 3 = 48 of 71 total.
+	check_near(DestructionCalculator.destruction_percent(entries), 48.0 / 71.0 * 100.0,
+		"weighted destruction percent")
+	check_near(DestructionCalculator.category_destruction_percent(entries, "building"), 75.0,
+		"building category percent")
+	check_near(DestructionCalculator.category_destruction_percent(entries, "car"), 0.0,
+		"empty category is zero")
+	check_near(DestructionCalculator.destruction_percent([]), 0.0, "empty registry is zero")
+	# A building outweighs a tree and a car together.
+	check(DestructionCalculator.destruction_weight("building") >
+		DestructionCalculator.destruction_weight("tree") + DestructionCalculator.destruction_weight("car"),
+		"building weight dominates")
+	check(DestructionCalculator.destruction_weight("npc") > DestructionCalculator.destruction_weight("car"),
+		"people outweigh cars")
+	# Defeat threshold is exact and clear.
+	check(not DestructionCalculator.destruction_defeat(59.9), "city survives below the limit")
+	check(DestructionCalculator.destruction_defeat(DestructionCalculator.DESTRUCTION_LIMIT_PERCENT),
+		"defeat at the destruction limit")
+	check(DestructionCalculator.DESTRUCTION_LIMIT_PERCENT == 60.0, "limit is sixty percent")
+	# Partial damage counts proportionally and clamps.
+	var partial: Array = [{"kind": "road", "weight": 10.0, "damage": 2.0}]
+	check_near(DestructionCalculator.destruction_percent(partial), 100.0, "damage clamps to full")
+	# Weapon collateral: splash chips, hitscan barely scratches.
+	check(DestructionCalculator.collateral_damage("bazooka", 0.0, 7.0) > 0.25,
+		"bazooka splash damages the city")
+	check(DestructionCalculator.collateral_damage("bazooka", 7.0, 7.0) <
+		DestructionCalculator.collateral_damage("bazooka", 0.0, 7.0),
+		"collateral falls off with distance")
+	check(DestructionCalculator.collateral_damage("laser", 0.0, 0.0) < 0.05,
+		"laser collateral is tiny")
+	check(MonsterCombatRules.monster_defeated(0.0), "zero monster HP is a win")
+	check(not MonsterCombatRules.monster_defeated(1.0), "monster alive above zero HP")
+
+func _test_city_palette_and_trees() -> void:
+	check(EnvironmentData.is_asphalt(EnvironmentData.ASPHALT_COLOR), "asphalt is near black")
+	check(not EnvironmentData.is_asphalt(Color(0.42, 0.5, 0.42)),
+		"the old green ground is not asphalt")
+	check(EnvironmentData.ASPHALT_COLOR.g <= EnvironmentData.ASPHALT_COLOR.b + 0.03,
+		"asphalt green channel never dominates")
+	check(not EnvironmentData.is_warm_dominant(EnvironmentData.URBAN_GROUND_COLOR),
+		"urban ground is not warm")
+	check(not EnvironmentData.is_warm_dominant(EnvironmentData.PLAZA_COLOR), "plaza is stone gray")
+	for color in EnvironmentData.BUILDING_PALETTE:
+		check(not EnvironmentData.is_warm_dominant(color),
+			"facade palette has no orange or cream tower")
+	for tint in EnvironmentData.GLASS_TINTS:
+		check(tint.b > tint.r, "glass tints read blue")
+	check(City.CROSSWALKS.size() == 4, "four crosswalks registered")
+	check(EnvironmentData.TREE_SPECIES.size() >= 4, "at least four tree species")
+	var species_names := {}
+	for i in EnvironmentData.TREE_SPECIES.size():
+		var species := EnvironmentData.tree_species(i)
+		species_names[String(species["name"])] = true
+		check(int(species["branches"]) >= 5,
+			"%s has real branches" % species["name"])
+		check(int(species["clusters"]) >= 6,
+			"%s canopy is many clusters, not one ball" % species["name"])
+	check(species_names.size() == EnvironmentData.TREE_SPECIES.size(),
+		"tree species names are unique")
+
+func _test_hitscan_blocking() -> void:
+	var boxes: Array = [{"center": Vector3(20, 10, 0),
+		"size": Vector3(14, 20, 15)}]
+	var blocked := DestructionCalculator.ray_aabb_distance(Vector3.ZERO, Vector3(1, 0, 0),
+		boxes, 200.0)
+	check_near(blocked, 13.0, "hitscan stops at the facade")
+	check(DestructionCalculator.ray_aabb_distance(Vector3.ZERO, Vector3(0, 0, -1),
+		boxes, 200.0) < 0.0, "ray past the building misses")
+	check(DestructionCalculator.ray_aabb_distance(Vector3.ZERO, Vector3(1, 0, 0),
+		boxes, 10.0) < 0.0, "building beyond range does not block")
+	check(DestructionCalculator.point_in_boxes(Vector3(20, 5, 0), boxes),
+		"projectile inside facade box registers")
+	check(not DestructionCalculator.point_in_boxes(Vector3(0, 5, 0), boxes),
+		"projectile on the avenue is clear")
