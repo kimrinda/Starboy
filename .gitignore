@@ -1,0 +1,35 @@
+# Godot editor and import cache
+.godot/
+*.tmp
+
+# Local builds and export artifacts
+build/
+builds/
+export/
+exports/
+dist/
+*.apk
+*.aab
+*.idsig
+*.pck
+*.exe
+*.x86_64
+*.zip
+
+# Blender backup files
+*.blend1
+*.blend2
+
+# Signing keys and secrets. Never commit these.
+*.keystore
+*.jks
+*.key
+*.pem
+.env
+.env.*
+credentials*.json
+*secret*
+
+# OS noise
+.DS_Store
+Thumbs.db

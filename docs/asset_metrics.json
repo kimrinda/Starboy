@@ -1,0 +1,366 @@
+{
+  "generator": "blender/build_starboy_assets.py",
+  "units": "meters",
+  "forward_blender": "-Y",
+  "fps": 24,
+  "assets": {
+    "starboy": {
+      "file": "assets/models/starboy.glb",
+      "objects": [
+        "StarboyRig",
+        "Starboy"
+      ],
+      "triangles": 6388,
+      "bbox_min": [
+        -0.472,
+        -0.266,
+        0.001
+      ],
+      "bbox_max": [
+        0.472,
+        0.251,
+        1.74
+      ],
+      "size_m": [
+        0.944,
+        0.517,
+        1.739
+      ],
+      "bones": [
+        "Hips",
+        "Spine",
+        "Chest",
+        "Head",
+        "UpperArm.L",
+        "Forearm.L",
+        "UpperArm.R",
+        "Forearm.R",
+        "Thigh.L",
+        "Shin.L",
+        "Foot.L",
+        "Thigh.R",
+        "Shin.R",
+        "Foot.R"
+      ],
+      "clips": {
+        "Idle": {
+          "frames": [
+            1,
+            25
+          ],
+          "seconds": 1.0
+        },
+        "Run": {
+          "frames": [
+            1,
+            25
+          ],
+          "seconds": 1.0
+        },
+        "Jump": {
+          "frames": [
+            1,
+            31
+          ],
+          "seconds": 1.25
+        },
+        "Dash": {
+          "frames": [
+            1,
+            17
+          ],
+          "seconds": 0.667
+        },
+        "Aim": {
+          "frames": [
+            1,
+            25
+          ],
+          "seconds": 1.0
+        },
+        "Shoot": {
+          "frames": [
+            1,
+            13
+          ],
+          "seconds": 0.5
+        }
+      },
+      "bytes": 419724
+    },
+    "giant_monster": {
+      "file": "assets/models/giant_monster.glb",
+      "objects": [
+        "GiantMonsterRig",
+        "GiantMonster"
+      ],
+      "triangles": 8896,
+      "bbox_min": [
+        -4.339,
+        -3.059,
+        0.228
+      ],
+      "bbox_max": [
+        4.611,
+        6.471,
+        11.491
+      ],
+      "size_m": [
+        8.95,
+        9.53,
+        11.263
+      ],
+      "bones": [
+        "Hips",
+        "Spine",
+        "Chest",
+        "Head",
+        "Jaw",
+        "UpperArm.L",
+        "Forearm.L",
+        "UpperArm.R",
+        "Forearm.R",
+        "Tail",
+        "Thigh.L",
+        "Shin.L",
+        "Foot.L",
+        "Thigh.R",
+        "Shin.R",
+        "Foot.R"
+      ],
+      "clips": {
+        "Walk": {
+          "frames": [
+            1,
+            49
+          ],
+          "seconds": 2.0
+        },
+        "Stagger": {
+          "frames": [
+            1,
+            37
+          ],
+          "seconds": 1.5
+        },
+        "Kneel": {
+          "frames": [
+            1,
+            49
+          ],
+          "seconds": 2.0
+        },
+        "Hurt": {
+          "frames": [
+            1,
+            25
+          ],
+          "seconds": 1.0
+        }
+      },
+      "bytes": 541368
+    },
+    "weapon_bazooka": {
+      "file": "assets/models/weapons/bazooka.glb",
+      "objects": [
+        "Bazooka"
+      ],
+      "triangles": 1312,
+      "bbox_min": [
+        -0.135,
+        -0.91,
+        -0.207
+      ],
+      "bbox_max": [
+        0.16,
+        0.48,
+        0.235
+      ],
+      "size_m": [
+        0.295,
+        1.39,
+        0.442
+      ],
+      "bytes": 54848
+    },
+    "weapon_rocket_launcher": {
+      "file": "assets/models/weapons/rocket_launcher.glb",
+      "objects": [
+        "RocketLauncher"
+      ],
+      "triangles": 1032,
+      "bbox_min": [
+        -0.17,
+        -0.805,
+        -0.267
+      ],
+      "bbox_max": [
+        0.237,
+        0.33,
+        0.415
+      ],
+      "size_m": [
+        0.407,
+        1.135,
+        0.682
+      ],
+      "bytes": 54208
+    },
+    "weapon_laser": {
+      "file": "assets/models/weapons/laser.glb",
+      "objects": [
+        "LaserBlaster"
+      ],
+      "triangles": 1040,
+      "bbox_min": [
+        -0.158,
+        -0.752,
+        -0.227
+      ],
+      "bbox_max": [
+        0.158,
+        0.214,
+        0.25
+      ],
+      "size_m": [
+        0.316,
+        0.966,
+        0.477
+      ],
+      "bytes": 48000
+    },
+    "weapon_sniper": {
+      "file": "assets/models/weapons/sniper.glb",
+      "objects": [
+        "SniperRifle"
+      ],
+      "triangles": 724,
+      "bbox_min": [
+        -0.17,
+        -1.23,
+        -0.345
+      ],
+      "bbox_max": [
+        0.17,
+        0.519,
+        0.202
+      ],
+      "size_m": [
+        0.34,
+        1.749,
+        0.547
+      ],
+      "bytes": 41584
+    },
+    "weapon_shotgun": {
+      "file": "assets/models/weapons/shotgun.glb",
+      "objects": [
+        "Shotgun"
+      ],
+      "triangles": 1544,
+      "bbox_min": [
+        -0.061,
+        -0.87,
+        -0.217
+      ],
+      "bbox_max": [
+        0.082,
+        0.563,
+        0.146
+      ],
+      "size_m": [
+        0.143,
+        1.433,
+        0.363
+      ],
+      "bytes": 57088
+    },
+    "weapon_bow": {
+      "file": "assets/models/weapons/bow.glb",
+      "objects": [
+        "Bow"
+      ],
+      "triangles": 552,
+      "bbox_min": [
+        -0.046,
+        -0.805,
+        -0.815
+      ],
+      "bbox_max": [
+        0.095,
+        0.165,
+        0.815
+      ],
+      "size_m": [
+        0.141,
+        0.97,
+        1.63
+      ],
+      "bytes": 30532
+    },
+    "weapon_sword": {
+      "file": "assets/models/weapons/sword.glb",
+      "objects": [
+        "StarSword"
+      ],
+      "triangles": 950,
+      "bbox_min": [
+        -0.192,
+        -0.98,
+        -0.053
+      ],
+      "bbox_max": [
+        0.192,
+        0.338,
+        0.065
+      ],
+      "size_m": [
+        0.384,
+        1.318,
+        0.118
+      ],
+      "bytes": 35672
+    },
+    "city_kit": {
+      "file": "assets/models/city_kit.glb",
+      "objects": [
+        "Building_A_Tower",
+        "Building_B_Midrise",
+        "Building_C_Shop",
+        "Car",
+        "NPC_A",
+        "NPC_B",
+        "Tree",
+        "StreetLamp",
+        "CitySign",
+        "TrafficLight",
+        "RoadSegment"
+      ],
+      "triangles": 7556,
+      "bbox_min": [
+        -48.1,
+        -7.2,
+        -0.016
+      ],
+      "bbox_max": [
+        22.2,
+        7.0,
+        30.86
+      ],
+      "size_m": [
+        70.3,
+        14.2,
+        30.876
+      ],
+      "bytes": 405012
+    }
+  },
+  "limitations": [
+    "Rigid vertex-group skinning: each body part follows one bone, so joints stay chunky-stylized rather than smoothly deforming.",
+    "No facial blendshapes, finger bones, or cloth simulation.",
+    "NPCs in the city kit are static poses without rigs.",
+    "Materials are flat colors with emissive accents; no textures.",
+    "Weapons are separate GLB files with grip origins; attach them to a hand bone in Godot and tune the offset per weapon.",
+    "City kit pieces arrive in a preview lineup; reposition the named nodes when building streets."
+  ]
+}

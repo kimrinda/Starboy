@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_EDITOR_URL: "https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
+  GODOT_EDITOR_SHA512: "3b56f9fe8f0ea24c9af9ed820d6f7897664aef4aa0fba5fa8cfc2ed6022782bba1a7a1ca69b940e680b0e942b3e154c651db1609c9eb9c96f31f2fad8352193b"
+
+jobs:
+  test:
+    name: Headless import and gameplay tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Download Godot 4.8
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/godot"
+          cd "$RUNNER_TEMP/godot"
+          curl -fL --retry 3 -o Godot_v4.8-stable_linux.x86_64.zip "$GODOT_EDITOR_URL"
+          echo "$GODOT_EDITOR_SHA512  Godot_v4.8-stable_linux.x86_64.zip" | sha512sum -c -
+          unzip -q Godot_v4.8-stable_linux.x86_64.zip
+          chmod +x Godot_v4.8-stable_linux.x86_64
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+          Godot_v4.8-stable_linux.x86_64 --headless --version
+
+      - name: Import project
+        run: Godot_v4.8-stable_linux.x86_64 --headless --path . --import
+
+      - name: Run gameplay tests
+        run: Godot_v4.8-stable_linux.x86_64 --headless --path . --script tests/test_gameplay.gd

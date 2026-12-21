@@ -1,0 +1,188 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release tag to build, for example v0.1.0"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.inputs.version || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  GODOT_VERSION: "4.8"
+  GODOT_EDITOR_URL: "https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
+  GODOT_EDITOR_SHA512: "3b56f9fe8f0ea24c9af9ed820d6f7897664aef4aa0fba5fa8cfc2ed6022782bba1a7a1ca69b940e680b0e942b3e154c651db1609c9eb9c96f31f2fad8352193b"
+  GODOT_TEMPLATES_URL: "https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz"
+  GODOT_TEMPLATES_SHA512: "1a9f118018565249d83751c9278940b08c1c00bf5c02951a55741a122cefed497fe7178832ec3818b3887f7adab03b0e4f07b0526080325292d2a08679f7e307"
+
+jobs:
+  release:
+    name: Build and publish release
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Resolve and validate version
+        id: version
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+        run: |
+          set -euo pipefail
+          TAG="${INPUT_VERSION:-$GITHUB_REF_NAME}"
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid release tag: $TAG" >&2
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "Building Starboy $TAG"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          echo "Android SDK: $SDK_ROOT"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f | head -n 1)"
+          fi
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
+            "platform-tools" \
+            "platforms;android-36" \
+            "build-tools;36.1.0"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+
+      - name: Download Godot 4.8 and export templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/godot"
+          cd "$RUNNER_TEMP/godot"
+          curl -fL --retry 3 -o Godot_v4.8-stable_linux.x86_64.zip "$GODOT_EDITOR_URL"
+          curl -fL --retry 3 -o Godot_v4.8-stable_export_templates.tpz "$GODOT_TEMPLATES_URL"
+          echo "$GODOT_EDITOR_SHA512  Godot_v4.8-stable_linux.x86_64.zip" | sha512sum -c -
+          echo "$GODOT_TEMPLATES_SHA512  Godot_v4.8-stable_export_templates.tpz" | sha512sum -c -
+          unzip -q Godot_v4.8-stable_linux.x86_64.zip
+          chmod +x Godot_v4.8-stable_linux.x86_64
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.8.stable"
+          unzip -q Godot_v4.8-stable_export_templates.tpz -d templates_extract
+          cp -r templates_extract/templates/. "$HOME/.local/share/godot/export_templates/4.8.stable/"
+          Godot_v4.8-stable_linux.x86_64 --headless --version
+
+      - name: Create debug keystore and editor settings
+        shell: bash
+        run: |
+          set -euo pipefail
+          keytool -genkeypair -v \
+            -keystore "$RUNNER_TEMP/debug.keystore" \
+            -alias androiddebugkey \
+            -keypass android \
+            -storepass android \
+            -dname "CN=Android Debug,O=Android,C=US" \
+            -keyalg RSA -keysize 2048 -validity 10000
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-4.8.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_SDK_ROOT"
+          export/android/debug_keystore = "$RUNNER_TEMP/debug.keystore"
+          export/android/debug_keystore_pass = "android"
+          EOF
+
+      - name: Import project and run tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          Godot_v4.8-stable_linux.x86_64 --headless --path . --import
+          Godot_v4.8-stable_linux.x86_64 --headless --path . --script tests/test_gameplay.gd
+
+      - name: Export Android, Windows, and Linux
+        shell: bash
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p builds/starboy-android builds/starboy-windows builds/starboy-linux dist
+          Godot_v4.8-stable_linux.x86_64 --headless --path . --export-debug "Android" builds/starboy-android/Starboy.apk
+          Godot_v4.8-stable_linux.x86_64 --headless --path . --export-release "Windows Desktop" builds/starboy-windows/Starboy.exe
+          Godot_v4.8-stable_linux.x86_64 --headless --path . --export-release "Linux" builds/starboy-linux/Starboy.x86_64
+          chmod +x builds/starboy-linux/Starboy.x86_64
+          cp builds/starboy-android/Starboy.apk "dist/Starboy-$TAG-android.apk"
+          (cd builds/starboy-windows && zip -r "../../dist/Starboy-$TAG-windows.zip" .)
+          (cd builds/starboy-linux && zip -r "../../dist/Starboy-$TAG-linux.zip" .)
+          ls -lh dist
+
+      - name: Build release notes from CHANGELOG
+        shell: bash
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          awk -v version="$VERSION" '
+            $0 ~ "^## \\[" version "\\]" { capture = 1; next }
+            capture && /^## \[/ { exit }
+            capture { print }
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "Starboy $TAG" > release-notes.md
+            echo "" >> release-notes.md
+            echo "See CHANGELOG.md for details." >> release-notes.md
+          fi
+          cat >> release-notes.md <<EOF
+
+          ## Downloads
+
+          - \`Starboy-$TAG-android.apk\` for Android. This is a debug signed
+            prototype APK for playtesting, not a Play Store release build.
+          - \`Starboy-$TAG-windows.zip\` for Windows. Unzip and run
+            \`Starboy.exe\`.
+          - \`Starboy-$TAG-linux.zip\` for Linux. Unzip and run
+            \`Starboy.x86_64\`.
+
+          The game runs fully offline. Full changelog:
+          https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md
+          EOF
+          cat release-notes.md
+
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+            gh release edit "$TAG" --title "Starboy $TAG" --notes-file release-notes.md
+          else
+            gh release create "$TAG" dist/* \
+              --target "$GITHUB_SHA" \
+              --title "Starboy $TAG" \
+              --notes-file release-notes.md
+          fi
+          gh release view "$TAG"
