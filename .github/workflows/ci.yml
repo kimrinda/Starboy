@@ -37,7 +37,7 @@ jobs:
           unzip -q Godot_v4.8-stable_linux.x86_64.zip
           chmod +x Godot_v4.8-stable_linux.x86_64
           echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
-          Godot_v4.8-stable_linux.x86_64 --headless --version
+          ./Godot_v4.8-stable_linux.x86_64 --headless --version
 
       - name: Import project
         run: Godot_v4.8-stable_linux.x86_64 --headless --path . --import

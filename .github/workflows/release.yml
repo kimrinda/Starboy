@@ -89,7 +89,7 @@ jobs:
           mkdir -p "$HOME/.local/share/godot/export_templates/4.8.stable"
           unzip -q Godot_v4.8-stable_export_templates.tpz -d templates_extract
           cp -r templates_extract/templates/. "$HOME/.local/share/godot/export_templates/4.8.stable/"
-          Godot_v4.8-stable_linux.x86_64 --headless --version
+          ./Godot_v4.8-stable_linux.x86_64 --headless --version
 
       - name: Create debug keystore and editor settings
         shell: bash
