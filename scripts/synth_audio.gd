@@ -47,6 +47,16 @@ static func get_stream(effect: String) -> AudioStreamWAV:
 			stream = _make(0.12, 660.0, 990.0, 0.35, 0.05, 0.0)
 		"alarm":
 			stream = _make(0.7, 740.0, 520.0, 0.45, 0.0, 0.0)
+		"ui_click":
+			stream = _make(0.09, 880.0, 1180.0, 0.35, 0.0, 0.0)
+		"reload":
+			stream = _make(0.3, 300.0, 620.0, 0.5, 0.45, 0.0)
+		"empty":
+			stream = _make(0.1, 1200.0, 700.0, 0.4, 0.3, 0.0)
+		"crumble":
+			stream = _make(1.1, 90.0, 36.0, 0.95, 0.9, 0.4)
+		"scream":
+			stream = _make(0.5, 980.0, 1420.0, 0.32, 0.08, 0.7)
 		_:
 			stream = _make(0.15, 440.0, 440.0, 0.4, 0.0, 0.0)
 	_cache[effect] = stream
@@ -81,4 +91,50 @@ static func _make(duration: float, freq_start: float, freq_end: float,
 	stream.mix_rate = SAMPLE_RATE
 	stream.stereo = false
 	stream.data = data
+	return stream
+
+
+static var _music_cache: AudioStreamWAV = null
+
+
+## A short looping synthwave style chord loop for the menu and gameplay,
+## generated once. Four bars of Am, F, C, G arpeggios over a soft bass.
+static func get_music_loop() -> AudioStreamWAV:
+	if _music_cache != null:
+		return _music_cache
+	var bars: Array = [
+		[220.0, 261.63, 329.63, 440.0],
+		[174.61, 220.0, 261.63, 349.23],
+		[261.63, 329.63, 392.0, 523.25],
+		[196.0, 246.94, 293.66, 392.0],
+	]
+	var note_time := 0.24
+	var total_notes := bars.size() * 8
+	var frames := int(note_time * float(total_notes) * SAMPLE_RATE)
+	var data := PackedByteArray()
+	data.resize(frames * 2)
+	for i in frames:
+		var t := float(i) / SAMPLE_RATE
+		var note_index := int(t / note_time) % total_notes
+		var bar: Array = bars[note_index / 8]
+		var step := note_index % 8
+		var freq: float = bar[step % 4] * (2.0 if step >= 4 else 1.0)
+		var bass: float = bar[0] * 0.5
+		var local := fmod(t, note_time) / note_time
+		var envelope := pow(1.0 - local, 1.4)
+		var sample := sin(TAU * freq * t) * 0.32 * envelope
+		sample += sin(TAU * freq * 2.0 * t) * 0.1 * envelope
+		sample += sin(TAU * bass * t) * 0.22
+		sample += sin(TAU * float(bar[0]) * t) * 0.08
+		var value := clampf(sample, -1.0, 1.0)
+		data.encode_s16(i * 2, int(value * 32767.0))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = SAMPLE_RATE
+	stream.stereo = false
+	stream.data = data
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	stream.loop_begin = 0
+	stream.loop_end = frames
+	_music_cache = stream
 	return stream

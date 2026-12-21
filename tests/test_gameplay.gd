@@ -13,8 +13,15 @@ func _init() -> void:
 	_test_weapon_data()
 	_test_damage_zones()
 	_test_stagger()
-	_test_city_integrity()
+	_test_destruction()
 	_test_splash()
+	_test_npc_steering()
+	_test_aim_and_facing()
+	_test_pause_state()
+	_test_radial_and_shortcuts()
+	_test_save_roundtrip()
+	_test_version_compare()
+	_test_settings()
 	if failures == 0:
 		print("STARBOY TESTS PASSED (%d checks)" % checks)
 		quit(0)
@@ -36,7 +43,7 @@ func check_near(actual: float, expected: float, message: String) -> void:
 
 
 func _test_weapon_data() -> void:
-	check(Rules.weapon_count() == 7, "seven weapons for keys 1-7")
+	check(Rules.weapon_count() == 7, "seven weapons on the wheel")
 	var expected_ids := ["bazooka", "laser", "rocket", "sniper", "shotgun", "bow", "sword"]
 	for i in Rules.weapon_count():
 		var weapon := Rules.weapon(i)
@@ -81,24 +88,229 @@ func _test_stagger() -> void:
 		"three bazooka knee hits stagger once")
 
 
-func _test_city_integrity() -> void:
-	check_near(Rules.city_integrity_after(100.0, Rules.CITY_SMASH_DAMAGE),
-		100.0 - Rules.CITY_SMASH_DAMAGE, "smash reduces integrity")
-	check_near(Rules.city_integrity_after(3.0, 50.0), 0.0, "integrity clamps at zero")
-	check_near(Rules.city_integrity_after(100.0, -10.0), 100.0,
-		"negative damage never heals past max")
-	check(Rules.city_destroyed(0.0), "zero integrity means the city fell")
-	check(not Rules.city_destroyed(0.5), "city survives above zero")
-	check(Rules.monster_defeated(0.0), "zero monster HP is a win")
-	check(not Rules.monster_defeated(1.0), "monster alive above zero HP")
-	# The player gets a fair window: many smashes before the core falls.
-	check(Rules.CITY_MAX_INTEGRITY / Rules.CITY_SMASH_DAMAGE >= 10.0,
-		"at least ten smashes before defeat")
-
-
 func _test_splash() -> void:
 	check_near(Rules.splash_damage(100.0, 0.0, 7.0), 100.0, "splash center is full")
 	check_near(Rules.splash_damage(100.0, 7.0, 7.0), 25.0, "splash edge is quarter")
 	check_near(Rules.splash_damage(100.0, 3.5, 7.0), 62.5, "splash mid falloff")
 	check_near(Rules.splash_damage(100.0, 99.0, 7.0), 25.0, "splash clamps past edge")
 	check_near(Rules.splash_damage(55.0, 2.0, 0.0), 55.0, "no radius means direct hit")
+
+
+func _test_destruction() -> void:
+	var entries: Array = [
+		{"kind": "building", "weight": 30.0, "damage": 1.0},
+		{"kind": "building", "weight": 30.0, "damage": 0.5},
+		{"kind": "tree", "weight": 3.0, "damage": 1.0},
+		{"kind": "road", "weight": 8.0, "damage": 0.0},
+	]
+	# Damaged weight 30 + 15 + 3 = 48 of 71 total.
+	check_near(Rules.destruction_percent(entries), 48.0 / 71.0 * 100.0,
+		"weighted destruction percent")
+	check_near(Rules.category_destruction_percent(entries, "building"), 75.0,
+		"building category percent")
+	check_near(Rules.category_destruction_percent(entries, "car"), 0.0,
+		"empty category is zero")
+	check_near(Rules.destruction_percent([]), 0.0, "empty registry is zero")
+	# A building outweighs a tree and a car together.
+	check(Rules.destruction_weight("building") >
+		Rules.destruction_weight("tree") + Rules.destruction_weight("car"),
+		"building weight dominates")
+	check(Rules.destruction_weight("npc") > Rules.destruction_weight("car"),
+		"people outweigh cars")
+	# Defeat threshold is exact and clear.
+	check(not Rules.destruction_defeat(59.9), "city survives below the limit")
+	check(Rules.destruction_defeat(Rules.DESTRUCTION_LIMIT_PERCENT),
+		"defeat at the destruction limit")
+	check(Rules.DESTRUCTION_LIMIT_PERCENT == 60.0, "limit is sixty percent")
+	# Partial damage counts proportionally and clamps.
+	var partial: Array = [{"kind": "road", "weight": 10.0, "damage": 2.0}]
+	check_near(Rules.destruction_percent(partial), 100.0, "damage clamps to full")
+	# Weapon collateral: splash chips, hitscan barely scratches.
+	check(Rules.collateral_damage("bazooka", 0.0, 7.0) > 0.25,
+		"bazooka splash damages the city")
+	check(Rules.collateral_damage("bazooka", 7.0, 7.0) <
+		Rules.collateral_damage("bazooka", 0.0, 7.0),
+		"collateral falls off with distance")
+	check(Rules.collateral_damage("laser", 0.0, 0.0) < 0.05,
+		"laser collateral is tiny")
+	check(Rules.monster_defeated(0.0), "zero monster HP is a win")
+	check(not Rules.monster_defeated(1.0), "monster alive above zero HP")
+
+
+func _test_npc_steering() -> void:
+	var lamp := {"position": Vector3(0, 0, -3), "radius": 0.35}
+	# Walking straight at a lamp produces a sideways push.
+	var push := Rules.avoidance_vector(Vector3.ZERO, Vector3(0, 0, -1), [lamp])
+	check(push.length() > 0.2, "avoidance pushes away from a lamp ahead")
+	check(absf(push.x) > 0.05, "avoidance slides tangentially, no grinding")
+	# Far obstacles are ignored.
+	var far := Rules.avoidance_vector(Vector3.ZERO, Vector3(0, 0, -1),
+		[{"position": Vector3(0, 0, -30), "radius": 0.35}])
+	check_near(far.length(), 0.0, "far obstacles do not steer")
+	# A crowd pushes apart.
+	var crowd := Rules.avoidance_vector(Vector3.ZERO, Vector3(0, 0, -1),
+		[{"position": Vector3(0.4, 0, -0.6), "radius": 0.42}])
+	check(crowd.x < 0.0, "avoidance moves away from a nearby person")
+	# Unstuck detection and escape headings.
+	check(Rules.is_stuck(true, 0.05, 1.0), "barely moving counts as stuck")
+	check(not Rules.is_stuck(true, 1.2, 1.0), "moving well is not stuck")
+	check(not Rules.is_stuck(false, 0.0, 2.0), "standing still on purpose is fine")
+	check(not Rules.is_stuck(true, 0.0, 0.4), "short window is not stuck yet")
+	var escape_a := Rules.unstuck_direction(Vector3(0, 0, -1), 2)
+	var escape_b := Rules.unstuck_direction(Vector3(0, 0, -1), 3)
+	check(escape_a.x * escape_b.x < 0.0,
+		"escape side alternates so crowds do not sidestep together")
+	check(escape_a.length() > 0.99 and escape_a.length() < 1.01,
+		"escape direction is normalized")
+
+
+func _test_aim_and_facing() -> void:
+	# Camera yaw zero aims down -Z, yaw PI aims back toward +Z, which is
+	# behind the starting camera. Attacks must follow either way.
+	var forward := Rules.aim_direction(0.0, 0.0)
+	check_near(forward.z, -1.0, "aim forward at yaw zero")
+	var backward := Rules.aim_direction(PI, 0.0)
+	check_near(backward.z, 1.0, "aim backward at yaw PI")
+	var side := Rules.aim_direction(PI * 0.5, 0.0)
+	check_near(side.x, -1.0, "aim sideways at yaw half PI")
+	check_near(Rules.facing_yaw(Vector3(0, 0, -1)), 0.0, "facing -Z is yaw zero")
+	check_near(absf(Rules.facing_yaw(Vector3(0, 0, 1))), PI,
+		"facing +Z is yaw PI")
+	# Wish direction follows the camera, including backward input.
+	var wish_back := Rules.wish_direction(Vector2(0, 1), 0.0)
+	check_near(wish_back.z, 1.0, "S key walks toward the camera at yaw zero")
+	var wish_turned := Rules.wish_direction(Vector2(0, -1), PI)
+	check_near(wish_turned.z, 1.0, "W walks +Z after turning the camera around")
+	# Sword cone respects facing behind the starting camera.
+	check(Rules.in_attack_cone(Vector3.ZERO, Vector3(0, 0, 1),
+		Vector3(0, 0, 4), 6.5), "attack cone hits behind starting camera")
+	check(not Rules.in_attack_cone(Vector3.ZERO, Vector3(0, 0, 1),
+		Vector3(0, 0, -4), 6.5), "attack cone misses the opposite side")
+	check(not Rules.in_attack_cone(Vector3.ZERO, Vector3(0, 0, 1),
+		Vector3(0, 0, 40), 6.5), "attack cone respects reach")
+	# Locomotion clips: strafe and backpedal only while aiming.
+	check(Rules.locomotion_clip(true, Vector2(-1, 0), 4.0, false, false, false)
+		== "StrafeLeft", "aim plus left strafes left")
+	check(Rules.locomotion_clip(true, Vector2(1, 0), 4.0, false, false, false)
+		== "StrafeRight", "aim plus right strafes right")
+	check(Rules.locomotion_clip(true, Vector2(0, 1), 3.0, false, false, false)
+		== "Backpedal", "aim plus back backpedals")
+	check(Rules.locomotion_clip(false, Vector2(-1, 0), 7.0, false, false, false)
+		== "Run", "free movement runs into its direction")
+	check(Rules.locomotion_clip(true, Vector2.ZERO, 0.0, false, false, false)
+		== "Aim", "aiming still uses Aim")
+	check(Rules.locomotion_clip(false, Vector2.ZERO, 0.0, false, false, false)
+		== "Idle", "standing uses Idle")
+	check(Rules.locomotion_clip(false, Vector2(0, -1), 2.0, false, false, false)
+		== "Walk", "slow movement walks")
+
+
+func _test_pause_state() -> void:
+	check(Rules.pause_transition("playing", "pause") == "paused", "Esc pauses")
+	check(Rules.pause_transition("paused", "resume") == "playing", "resume plays")
+	check(Rules.pause_transition("playing", "toggle_pause") == "paused",
+		"toggle pauses")
+	check(Rules.pause_transition("paused", "toggle_pause") == "playing",
+		"toggle resumes")
+	check(Rules.pause_transition("menu", "pause") == "menu",
+		"pause does nothing in the menu")
+	check(Rules.pause_transition("paused", "open_settings") == "settings",
+		"settings open from pause")
+	check(Rules.pause_transition("menu", "start") == "loading",
+		"new game goes through loading")
+	check(Rules.pause_transition("loading", "loaded") == "playing",
+		"loading finishes into play")
+	check(Rules.pause_transition("paused", "quit_to_menu") == "menu",
+		"quit to menu from pause")
+	check(Rules.pause_transition("playing", "finish") == "over",
+		"finish ends the run")
+
+
+func _test_radial_and_shortcuts() -> void:
+	# Only keys 1 to 4 are shortcuts; 5 to 7 live on the wheel.
+	check(Rules.shortcut_weapon_index(1) == 0, "key 1 is the first weapon")
+	check(Rules.shortcut_weapon_index(4) == 3, "key 4 is the fourth weapon")
+	check(Rules.shortcut_weapon_index(5) == -1, "key 5 is not a shortcut")
+	check(Rules.shortcut_weapon_index(7) == -1, "key 7 is not a shortcut")
+	check(Rules.shortcut_weapon_index(0) == -1, "key 0 is not a shortcut")
+	# Wheel sectors: up is zero, clockwise after that, center is dead zone.
+	check(Rules.radial_index(Vector2(0, -100), 7) == 0, "wheel up is sector 0")
+	check(Rules.radial_index(Vector2(100, 0), 7) == 2, "wheel right sector")
+	check(Rules.radial_index(Vector2(0, 100), 7) == 4, "wheel down sector")
+	check(Rules.radial_index(Vector2(-100, 0), 7) == 5, "wheel left sector")
+	check(Rules.radial_index(Vector2(3, -4), 7) == -1, "wheel center is dead zone")
+	for i in 7:
+		var offset := Rules.radial_offset_for_index(i, 7, 120.0)
+		check(Rules.radial_index(offset, 7) == i,
+			"wheel sector %d round trips" % i)
+
+
+func _test_save_roundtrip() -> void:
+	var state := {
+		"version": Rules.VERSION, "timer": 123.5, "weapon_index": 5,
+		"ammo": [6, 40, 8, 5, 6, 9, 0], "player_hp": 72.0,
+		"player_position": [3.5, 0.2, -40.0], "cam_yaw": 1.25,
+		"monster_hp": 2100.0, "monster_position": [-2.0, 0.0, -60.0],
+		"monster_state": "kneel", "staggers_done": 2, "leg_damage": 40.0,
+		"destruction_percent": 23.4,
+		"destructibles": {"building_3": 0.7, "tree_9": 1.0},
+		"npc_casualties": 2, "npc_rescued": 3, "npc_escaped": 4,
+		"npc_states": [{"position": [11.0, 0.1, 20.0], "state": "fallen",
+			"counted": true}],
+		"car_states": [{"position": [-4.4, 0.05, 10.0], "rotation_y": 0.5,
+			"wrecked": true}],
+	}
+	var restored := Rules.deserialize_run(Rules.serialize_run(state))
+	check(not restored.is_empty(), "save round trips through JSON")
+	check_near(float(restored["timer"]), 123.5, "timer survives save")
+	check(int(restored["weapon_index"]) == 5, "weapon survives save")
+	check_near(float(restored["monster_hp"]), 2100.0, "monster HP survives")
+	check(String(restored["monster_state"]) == "kneel", "monster state survives")
+	check_near(float(restored["destruction_percent"]), 23.4,
+		"destruction survives save")
+	check(int(restored["npc_casualties"]) == 2, "casualties survive save")
+	check(int(restored["npc_rescued"]) == 3, "rescued survive save")
+	check(int(restored["npc_escaped"]) == 4, "escaped survive save")
+	var pos := Rules.array_to_vec3(restored["player_position"], Vector3.ZERO)
+	check_near(pos.x, 3.5, "player position x survives")
+	check_near(pos.z, -40.0, "player position z survives")
+	var damage: Dictionary = restored["destructibles"]
+	check_near(float(damage["building_3"]), 0.7, "entry damage survives")
+	check(Rules.deserialize_run("not json").is_empty(),
+		"corrupt save loads as empty")
+	check(Rules.deserialize_run("[1,2]").is_empty(),
+		"non dictionary save loads as empty")
+	var clamped := Rules.normalize_run({"weapon_index": 99, "player_hp": 500.0})
+	check(int(clamped["weapon_index"]) == Rules.weapon_count() - 1,
+		"weapon index clamps in save")
+	check_near(float(clamped["player_hp"]), 100.0, "player HP clamps in save")
+
+
+func _test_version_compare() -> void:
+	check(Rules.VERSION == "0.2.0", "current version is 0.2.0")
+	check(Rules.compare_versions("0.2.0", "0.2.0") == 0, "equal versions")
+	check(Rules.compare_versions("v0.3.0", "0.2.0") == 1, "newer minor wins")
+	check(Rules.compare_versions("0.2.0", "0.10.0") == -1,
+		"numeric compare, not string compare")
+	check(Rules.compare_versions("1.0.0", "0.9.9") == 1, "major wins")
+	check(Rules.is_newer_version("v0.2.1", Rules.VERSION),
+		"patch release is an update")
+	check(not Rules.is_newer_version("v0.2.0", Rules.VERSION),
+		"same release is not an update")
+	check(not Rules.is_newer_version("v0.1.0", Rules.VERSION),
+		"older release is not an update")
+	check(Rules.parse_version("v1.2") == [1, 2, 0], "short version pads")
+
+
+func _test_settings() -> void:
+	var normalized := Rules.normalize_settings({
+		"master_volume": 2.0, "music_volume": -1.0, "sensitivity": 99.0,
+		"quality": 7, "fullscreen": true,
+	})
+	check_near(float(normalized["master_volume"]), 1.0, "volume clamps high")
+	check_near(float(normalized["music_volume"]), 0.0, "volume clamps low")
+	check_near(float(normalized["sensitivity"]), 2.5, "sensitivity clamps")
+	check(int(normalized["quality"]) == 2, "quality clamps")
+	check(bool(normalized["fullscreen"]), "fullscreen survives")
+	var defaults := Rules.normalize_settings({})
+	check(defaults.has("sfx_volume"), "missing settings get defaults")

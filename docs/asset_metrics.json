@@ -1,5 +1,6 @@
 {
   "generator": "blender/build_starboy_assets.py",
+  "version": "0.2.0",
   "units": "meters",
   "forward_blender": "-Y",
   "fps": 24,
@@ -10,21 +11,24 @@
         "StarboyRig",
         "Starboy"
       ],
-      "triangles": 6388,
+      "object_triangles": {
+        "Starboy": 9444
+      },
+      "triangles": 9444,
       "bbox_min": [
         -0.472,
         -0.266,
-        0.001
+        -0.002
       ],
       "bbox_max": [
         0.472,
-        0.251,
+        0.421,
         1.74
       ],
       "size_m": [
         0.944,
-        0.517,
-        1.739
+        0.687,
+        1.742
       ],
       "bones": [
         "Hips",
@@ -50,12 +54,40 @@
           ],
           "seconds": 1.0
         },
-        "Run": {
+        "Walk": {
           "frames": [
             1,
             25
           ],
           "seconds": 1.0
+        },
+        "Run": {
+          "frames": [
+            1,
+            21
+          ],
+          "seconds": 0.833
+        },
+        "StrafeLeft": {
+          "frames": [
+            1,
+            17
+          ],
+          "seconds": 0.667
+        },
+        "StrafeRight": {
+          "frames": [
+            1,
+            17
+          ],
+          "seconds": 0.667
+        },
+        "Backpedal": {
+          "frames": [
+            1,
+            21
+          ],
+          "seconds": 0.833
         },
         "Jump": {
           "frames": [
@@ -84,9 +116,16 @@
             13
           ],
           "seconds": 0.5
+        },
+        "Hurt": {
+          "frames": [
+            1,
+            19
+          ],
+          "seconds": 0.75
         }
       },
-      "bytes": 419724
+      "bytes": 684236
     },
     "giant_monster": {
       "file": "assets/models/giant_monster.glb",
@@ -94,21 +133,24 @@
         "GiantMonsterRig",
         "GiantMonster"
       ],
-      "triangles": 8896,
+      "object_triangles": {
+        "GiantMonster": 14620
+      },
+      "triangles": 14620,
       "bbox_min": [
-        -4.339,
-        -3.059,
-        0.228
+        -4.489,
+        -2.387,
+        -0.495
       ],
       "bbox_max": [
-        4.611,
-        6.471,
-        11.491
+        4.527,
+        6.554,
+        11.543
       ],
       "size_m": [
-        8.95,
-        9.53,
-        11.263
+        9.016,
+        8.941,
+        12.038
       ],
       "bones": [
         "Hips",
@@ -156,15 +198,272 @@
             25
           ],
           "seconds": 1.0
+        },
+        "Attack": {
+          "frames": [
+            1,
+            43
+          ],
+          "seconds": 1.75
+        },
+        "Death": {
+          "frames": [
+            1,
+            68
+          ],
+          "seconds": 2.792
         }
       },
-      "bytes": 541368
+      "bytes": 879204
+    },
+    "npc_a": {
+      "file": "assets/models/npc_a.glb",
+      "objects": [
+        "NPC_A_RiggedRig",
+        "NPC_A_Rigged"
+      ],
+      "object_triangles": {
+        "NPC_A_Rigged": 2276
+      },
+      "triangles": 2276,
+      "bbox_min": [
+        -0.361,
+        -0.305,
+        -0.002
+      ],
+      "bbox_max": [
+        0.525,
+        0.208,
+        1.781
+      ],
+      "size_m": [
+        0.886,
+        0.513,
+        1.783
+      ],
+      "bones": [
+        "Hips",
+        "Spine",
+        "Chest",
+        "Head",
+        "UpperArm.L",
+        "Forearm.L",
+        "UpperArm.R",
+        "Forearm.R",
+        "Thigh.L",
+        "Shin.L",
+        "Foot.L",
+        "Thigh.R",
+        "Shin.R",
+        "Foot.R"
+      ],
+      "clips": {
+        "Idle": {
+          "frames": [
+            1,
+            33
+          ],
+          "seconds": 1.333
+        },
+        "Walk": {
+          "frames": [
+            1,
+            27
+          ],
+          "seconds": 1.083
+        },
+        "Run": {
+          "frames": [
+            1,
+            20
+          ],
+          "seconds": 0.792
+        },
+        "Panic": {
+          "frames": [
+            1,
+            18
+          ],
+          "seconds": 0.708
+        },
+        "Fall": {
+          "frames": [
+            1,
+            27
+          ],
+          "seconds": 1.083
+        }
+      },
+      "bytes": 208256
+    },
+    "npc_b": {
+      "file": "assets/models/npc_b.glb",
+      "objects": [
+        "NPC_B_RiggedRig",
+        "NPC_B_Rigged"
+      ],
+      "object_triangles": {
+        "NPC_B_Rigged": 2536
+      },
+      "triangles": 2536,
+      "bbox_min": [
+        -0.324,
+        -0.332,
+        -0.002
+      ],
+      "bbox_max": [
+        0.471,
+        0.332,
+        1.69
+      ],
+      "size_m": [
+        0.795,
+        0.664,
+        1.692
+      ],
+      "bones": [
+        "Hips",
+        "Spine",
+        "Chest",
+        "Head",
+        "UpperArm.L",
+        "Forearm.L",
+        "UpperArm.R",
+        "Forearm.R",
+        "Thigh.L",
+        "Shin.L",
+        "Foot.L",
+        "Thigh.R",
+        "Shin.R",
+        "Foot.R"
+      ],
+      "clips": {
+        "Idle": {
+          "frames": [
+            1,
+            33
+          ],
+          "seconds": 1.333
+        },
+        "Walk": {
+          "frames": [
+            1,
+            27
+          ],
+          "seconds": 1.083
+        },
+        "Run": {
+          "frames": [
+            1,
+            20
+          ],
+          "seconds": 0.792
+        },
+        "Panic": {
+          "frames": [
+            1,
+            18
+          ],
+          "seconds": 0.708
+        },
+        "Fall": {
+          "frames": [
+            1,
+            27
+          ],
+          "seconds": 1.083
+        }
+      },
+      "bytes": 214764
+    },
+    "npc_c": {
+      "file": "assets/models/npc_c.glb",
+      "objects": [
+        "NPC_C_RiggedRig",
+        "NPC_C_Rigged"
+      ],
+      "object_triangles": {
+        "NPC_C_Rigged": 2892
+      },
+      "triangles": 2892,
+      "bbox_min": [
+        -0.301,
+        -0.209,
+        -0.001
+      ],
+      "bbox_max": [
+        0.431,
+        0.276,
+        1.5
+      ],
+      "size_m": [
+        0.732,
+        0.485,
+        1.501
+      ],
+      "bones": [
+        "Hips",
+        "Spine",
+        "Chest",
+        "Head",
+        "UpperArm.L",
+        "Forearm.L",
+        "UpperArm.R",
+        "Forearm.R",
+        "Thigh.L",
+        "Shin.L",
+        "Foot.L",
+        "Thigh.R",
+        "Shin.R",
+        "Foot.R"
+      ],
+      "clips": {
+        "Idle": {
+          "frames": [
+            1,
+            33
+          ],
+          "seconds": 1.333
+        },
+        "Walk": {
+          "frames": [
+            1,
+            27
+          ],
+          "seconds": 1.083
+        },
+        "Run": {
+          "frames": [
+            1,
+            20
+          ],
+          "seconds": 0.792
+        },
+        "Panic": {
+          "frames": [
+            1,
+            18
+          ],
+          "seconds": 0.708
+        },
+        "Fall": {
+          "frames": [
+            1,
+            27
+          ],
+          "seconds": 1.083
+        }
+      },
+      "bytes": 237876
     },
     "weapon_bazooka": {
       "file": "assets/models/weapons/bazooka.glb",
       "objects": [
         "Bazooka"
       ],
+      "object_triangles": {
+        "Bazooka": 1312
+      },
       "triangles": 1312,
       "bbox_min": [
         -0.135,
@@ -188,6 +487,9 @@
       "objects": [
         "RocketLauncher"
       ],
+      "object_triangles": {
+        "RocketLauncher": 1032
+      },
       "triangles": 1032,
       "bbox_min": [
         -0.17,
@@ -211,6 +513,9 @@
       "objects": [
         "LaserBlaster"
       ],
+      "object_triangles": {
+        "LaserBlaster": 1040
+      },
       "triangles": 1040,
       "bbox_min": [
         -0.158,
@@ -234,6 +539,9 @@
       "objects": [
         "SniperRifle"
       ],
+      "object_triangles": {
+        "SniperRifle": 724
+      },
       "triangles": 724,
       "bbox_min": [
         -0.17,
@@ -257,6 +565,9 @@
       "objects": [
         "Shotgun"
       ],
+      "object_triangles": {
+        "Shotgun": 1544
+      },
       "triangles": 1544,
       "bbox_min": [
         -0.061,
@@ -280,6 +591,9 @@
       "objects": [
         "Bow"
       ],
+      "object_triangles": {
+        "Bow": 552
+      },
       "triangles": 552,
       "bbox_min": [
         -0.046,
@@ -303,6 +617,9 @@
       "objects": [
         "StarSword"
       ],
+      "object_triangles": {
+        "StarSword": 950
+      },
       "triangles": 950,
       "bbox_min": [
         -0.192,
@@ -327,40 +644,89 @@
         "Building_A_Tower",
         "Building_B_Midrise",
         "Building_C_Shop",
+        "Building_D_GlassTower",
+        "Building_E_BrickWalkup",
+        "Building_F_Cafe",
         "Car",
+        "Car_B_Taxi",
+        "Car_C_Van",
         "NPC_A",
         "NPC_B",
         "Tree",
+        "Tree_B_Blossom",
         "StreetLamp",
         "CitySign",
         "TrafficLight",
-        "RoadSegment"
+        "RoadSegment",
+        "BusStop",
+        "FireHydrant",
+        "TrashBin",
+        "RoadBarrier",
+        "Bench",
+        "PlanterBox",
+        "CrosswalkSign",
+        "WaterTower",
+        "ACUnit",
+        "TrafficCone"
       ],
-      "triangles": 7556,
+      "object_triangles": {
+        "Building_A_Tower": 2636,
+        "Building_B_Midrise": 2700,
+        "Building_C_Shop": 956,
+        "Building_D_GlassTower": 1780,
+        "Building_E_BrickWalkup": 3664,
+        "Building_F_Cafe": 1736,
+        "Car": 1968,
+        "Car_B_Taxi": 1964,
+        "Car_C_Van": 1864,
+        "NPC_A": 1008,
+        "NPC_B": 1136,
+        "Tree": 1140,
+        "Tree_B_Blossom": 1916,
+        "StreetLamp": 272,
+        "CitySign": 176,
+        "TrafficLight": 356,
+        "RoadSegment": 588,
+        "BusStop": 488,
+        "FireHydrant": 1056,
+        "TrashBin": 456,
+        "RoadBarrier": 624,
+        "Bench": 324,
+        "PlanterBox": 1732,
+        "CrosswalkSign": 372,
+        "WaterTower": 1244,
+        "ACUnit": 336,
+        "TrafficCone": 140
+      },
+      "triangles": 32632,
       "bbox_min": [
-        -48.1,
-        -7.2,
-        -0.016
+        -36.1,
+        -16.532,
+        -0.11
       ],
       "bbox_max": [
-        22.2,
-        7.0,
+        30.933,
+        22.1,
         30.86
       ],
       "size_m": [
-        70.3,
-        14.2,
-        30.876
+        67.033,
+        38.632,
+        30.97
       ],
-      "bytes": 405012
+      "bytes": 1555032
     }
   },
+  "total_triangles": 71554,
+  "total_bytes": 4101300,
+  "npc_usage": "Load npc_a.glb, npc_b.glb, or npc_c.glb per civilian; each has its own rig and Idle Walk Run Panic Fall clips. NPC_A and NPC_B inside city_kit.glb stay as static backdrop figures for compatibility.",
+  "city_usage": "Extract city_kit.glb nodes by name and instance the named piece; every piece origin is its ground center. Loading the whole kit shows the preview grid, so use that only as a distant backdrop.",
   "limitations": [
     "Rigid vertex-group skinning: each body part follows one bone, so joints stay chunky-stylized rather than smoothly deforming.",
-    "No facial blendshapes, finger bones, or cloth simulation.",
-    "NPCs in the city kit are static poses without rigs.",
+    "No facial blendshapes, finger bones, or cloth simulation; the scarf tail and backpack follow the chest rigidly.",
     "Materials are flat colors with emissive accents; no textures.",
     "Weapons are separate GLB files with grip origins; attach them to a hand bone in Godot and tune the offset per weapon.",
-    "City kit pieces arrive in a preview lineup; reposition the named nodes when building streets."
+    "City kit pieces arrive in a preview grid; extract and reposition the named nodes when building streets.",
+    "Titan Death is a forward collapse keyed on the hips; feet can clip the ground briefly at the end of the fall."
   ]
 }

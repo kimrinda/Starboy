@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release tag to build, for example v0.1.0"
+        description: "Release tag to build, for example v0.2.0"
         required: true
         type: string
 
@@ -127,10 +127,18 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p builds/starboy-android builds/starboy-windows dist
+          rm -f builds/starboy-windows/Starboy.exe builds/starboy-windows/Starboy.pck
           Godot_v4.8-stable_linux.x86_64 --headless --path . --export-debug "Android" builds/starboy-android/Starboy.apk
           Godot_v4.8-stable_linux.x86_64 --headless --path . --export-release "Windows Desktop" builds/starboy-windows/Starboy.exe
           cp builds/starboy-android/Starboy.apk "dist/Starboy-$TAG-android.apk"
-          (cd builds/starboy-windows && zip -r "../../dist/Starboy-$TAG-windows.zip" .)
+          # Windows ships as one standalone exe with the PCK embedded
+          # (binary_format/embed_pck=true in export_presets.cfg).
+          test -f builds/starboy-windows/Starboy.exe
+          if [ -f builds/starboy-windows/Starboy.pck ]; then
+            echo "Separate Starboy.pck found; embed_pck is not active" >&2
+            exit 1
+          fi
+          cp builds/starboy-windows/Starboy.exe "dist/Starboy-$TAG-windows.exe"
           ls -lh dist
 
       - name: Build release notes from CHANGELOG
@@ -157,10 +165,10 @@ jobs:
 
           - \`Starboy-$TAG-android.apk\` for Android. This is a debug signed
             prototype APK for playtesting, not a Play Store release build.
-          - \`Starboy-$TAG-windows.zip\` for Windows. Unzip and run
-            \`Starboy.exe\`.
+          - \`Starboy-$TAG-windows.exe\` for Windows. One standalone
+            file, just run it. No unzip, no extra data file.
 
-          The game runs fully offline. Full changelog:
+          The game runs offline. The main menu checks GitHub once for a newer release and can download the update for you. Full changelog:
           https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md
           EOF
           cat release-notes.md

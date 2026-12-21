@@ -146,7 +146,7 @@ static func try_load_glb_sized(parent: Node3D, path: String, target_size: float)
 
 static func _load_glb_scaled(parent: Node3D, path: String, target: float,
 		by_longest: bool) -> Node3D:
-	if not FileAccess.file_exists(path):
+	if not ResourceLoader.exists(path):
 		return null
 	var resource: Resource = load(path)
 	if resource == null or not (resource is PackedScene):

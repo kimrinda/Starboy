@@ -1,12 +1,16 @@
 # Starboy
 
 A kid hero with spiky hair and big glasses defends a modern city avenue
-from a giant monster walking toward the city core. Shoot its glowing
-knees until it kneels, then blast the exposed core before the city falls.
+from a giant monster that smashes buildings, road, trees and cars as it
+walks. Shoot its glowing knees until it kneels, then blast the exposed
+core. If weighted city destruction reaches 60 percent, the city is lost.
 
-Starboy is a 3D city defense prototype built with Godot 4.8 and GDScript.
-It runs offline on Android and PC, with original Blender models and
-synthesized sound effects. No account, no network, no ads.
+Starboy is a 3D city defense game built with Godot 4.8 and GDScript. It
+runs offline on Android and Windows, with original Blender models and
+synthesized sound effects and music. No account and no ads. The main menu
+checks GitHub once for a newer release; everything else works offline.
+
+![Starboy poster](docs/images/poster.png)
 
 ![Starboy prototype staging screenshot](docs/images/prototype-staging.png)
 
@@ -18,8 +22,9 @@ not a capture from a phone or a gaming PC.
 Grab the latest build from the
 [Releases page](https://github.com/kimrinda/Starboy/releases):
 
-- `Starboy-vX.Y.Z-android.apk` for Android phones and tablets
-- `Starboy-vX.Y.Z-windows.zip` for Windows
+- `Starboy-vX.Y.Z-windows.exe` for Windows. One standalone file with the
+  game data embedded. Just run it, no unzip and no extra data file.
+- `Starboy-vX.Y.Z-android.apk` for Android phones and tablets.
 
 The Android build is a debug signed prototype APK for playtesting. It is
 not a Play Store release build, so Android may ask you to allow installs
@@ -27,34 +32,60 @@ from your browser or file manager.
 
 Release notes for every version come from [CHANGELOG.md](CHANGELOG.md).
 
+## Updates
+
+When a newer release exists, the main menu shows a banner with three
+choices: Update, Changelog, or Later. Update downloads the build for your
+platform, verifies its SHA-256 checksum when GitHub provides one, and
+saves it to your Downloads folder. On Windows, Install and Restart swaps
+the new single exe in for the old one and relaunches; you can also close
+the game and replace the file yourself. On Android, the downloaded APK
+opens for the normal system install confirmation. If you are offline,
+the check fails silently and the game plays as usual.
+
 ## How to play
 
-The monster walks down the avenue toward the plaza. Cars brake and honk
-when it blocks the road, and people on the sidewalks run.
+The monster walks the avenue and attacks the city itself: towers crack,
+tilt and collapse into rubble and fire, road segments split, trees
+topple, cars crumple, burn and get thrown, and bystanders can be hurt.
+The HUD tracks total destruction percent plus a breakdown for buildings,
+roads, trees, cars and people. Your own splash damage counts too, so
+bazooka shots into a storefront are a bad idea.
 
 - Knee and shin hits deal bonus damage and build stagger.
 - Enough leg damage makes the monster kneel for 6 seconds.
 - While it kneels, the chest core is exposed and takes triple damage.
-- If the monster reaches the plaza, it smashes the city core.
-- City integrity at zero means defeat. Monster health at zero means
+- Destruction at 60 percent is defeat. Monster health at zero is
   victory.
+- People stroll, check their phones, chat, cross at crosswalks, then
+  scatter in different directions when the monster gets close. People
+  who reach an avenue end escape; people who slip into alleys are
+  rescued.
 
 Seven weapons are ready from the start: bazooka, laser blaster, rocket
-launcher, sniper rifle, shotgun, star bow, and iron sword.
+launcher, sniper rifle, shotgun, star bow, and iron sword. Each has a
+magazine and a reload, shown next to the weapon name.
+
+The game saves your run automatically: monster health and position,
+destruction, weapon and ammo, player position, people counts and timer.
+Continue on the main menu picks up where you left off.
 
 ## Controls
 
 PC:
 
-- WASD or arrow keys: move
-- Mouse: camera. Click the game window to capture the mouse, Esc releases
-  it
+- WASD or arrow keys: move. The hero faces the move direction, and
+  strafes or backpedals while aiming
+- Mouse: third person camera. Click the game window to capture the
+  mouse
 - Space: jump
 - Shift: dash
-- Right mouse button: aim
-- Left mouse button: fire
-- Keys 1 to 7: switch weapons. Q and E also cycle
-- R: restart
+- Right mouse button: aim at the crosshair
+- Left mouse button: fire. Every shot faces the crosshair first
+- Keys 1 to 4: quick weapons. Hold Tab for the radial weapon wheel,
+  point with the mouse, release to equip the rest
+- R: reload
+- Esc: pause menu with resume, new game, settings and quit
 - T: toggle touch controls
 - Gamepad: left stick moves, right stick looks, triggers aim and fire,
   A jumps, X dashes
@@ -63,7 +94,12 @@ Android, landscape:
 
 - Left virtual joystick: move
 - Drag the right side of the screen: camera
-- Buttons: FIRE, JUMP, DASH, AIM, SWAP
+- Buttons: FIRE, JUMP, DASH, AIM
+- Hold WEAPON: radial weapon wheel. Drag to a weapon, release to equip
+- Pause button top right, or the Android back button
+
+Settings cover master, music and SFX volume, camera sensitivity,
+quality, and fullscreen on PC. They persist between launches.
 
 ## Build from source
 
@@ -82,62 +118,73 @@ godot --headless --path . --export-release "Windows Desktop" builds/starboy-wind
 godot --headless --path . --export-debug "Android" builds/starboy-android/Starboy.apk
 ```
 
-Android export also needs JDK 17, the Android SDK, and a debug keystore
-configured in the Godot editor settings. The Android preset targets
-arm64, immersive landscape, package name `com.starboy.citydefense`.
+The Windows preset embeds the PCK, so the export is a single standalone
+`Starboy.exe`. Android export also needs JDK 17, the Android SDK, and a
+debug keystore configured in the Godot editor settings. The Android
+preset targets arm64, immersive landscape, package name
+`com.starboy.citydefense`, with internet permission only for the update
+check and install permission only for update installs.
 
-Tagged releases are built by GitHub Actions. Pushing a tag like `v0.1.0`
-builds the Android APK and the Windows zip, then publishes
-them on the Releases page with notes from the matching CHANGELOG section.
+Tagged releases are built by GitHub Actions. Pushing a tag like `v0.2.0`
+builds the Android APK and the single Windows exe, then publishes them
+on the Releases page with notes from the matching CHANGELOG section.
+Linux is not part of releases.
 
 ## Project layout
 
-- `project.godot` - Compatibility renderer, landscape window, shadow
-  budget
+- `project.godot` - version, Compatibility renderer, landscape window,
+  shadow budget
 - `scenes/main.tscn` - thin main scene. The world is generated by script
-- `scripts/main.gd` - gameplay: player, monster, traffic, NPCs, combat,
-  HUD, touch controls, hit stop, camera shake
-- `scripts/city_builder.gd` - avenue, building blocks, lamps, trees,
-  signs, and the defense plaza, with MultiMesh batches for repeated props
-- `scripts/actors.gd` - procedural Starboy, monster, cars, and NPCs
-- `scripts/game_rules.gd` - weapon data, damage zones, stagger, and city
-  integrity math, kept free of scene nodes for testing
-- `scripts/synth_audio.gd` - sound effects synthesized at runtime, no
-  audio files needed
+- `scripts/main.gd` - gameplay: menus, pause, settings, save and
+  continue, update notifier, player, monster, destruction, traffic,
+  NPCs, combat, HUD and touch controls
+- `scripts/city_builder.gd` - avenue, destructible buildings, road
+  segments and trees, lamps, signs and plaza, with a destruction
+  registry and NPC steering obstacles
+- `scripts/actors.gd` - procedural Starboy, monster, cars and NPC
+  variants, plus GLB clip playback with fallbacks
+- `scripts/game_rules.gd` - weapon data, destruction weighting, NPC
+  steering, aim and facing, radial wheel math, pause states, save
+  format, version compare and settings, kept free of scene nodes for
+  testing
+- `scripts/radial_wheel.gd` - the hold Tab and touch weapon wheel
+- `scripts/synth_audio.gd` - sound effects and a music loop synthesized
+  at runtime, no audio files needed
 - `scripts/mesh_factory.gd` - shaped procedural meshes, materials,
   MultiMesh helpers, and optional GLB loading
-- `assets/models/` - original rigged Blender models: hero, monster,
-  weapons, and city kit. See [docs/ASSETS.md](docs/ASSETS.md)
+- `assets/models/` - original rigged Blender models: hero, monster, NPC
+  variants, weapons, and city kit. See [docs/ASSETS.md](docs/ASSETS.md)
 - `blender/` - Blender source files and the asset build script
 - `tests/test_gameplay.gd` - headless rule tests
 
-If a model file is missing, the game falls back to shaped procedural
-meshes, so the project always runs.
+If a model file or animation clip is missing, the game falls back to
+shaped procedural meshes and simpler clips, so the project always runs.
 
 ## Performance notes
 
 - Compatibility renderer on desktop and mobile, so it stays light on
   phones
-- MultiMesh batches for windows, lane dashes, crosswalks, lamps, trees,
-  and traffic cones
-- Hard caps: 12 cars, 22 NPCs, 40 projectiles, 48 effects, 8 particle
+- MultiMesh batches for windows, lane dashes, crosswalks, lamps, and
+  traffic cones. Buildings, road segments and trees are individual
+  holders so they can be damaged and destroyed
+- Hard caps: 12 cars, 22 NPCs, 40 projectiles, 56 effects, 10 particle
   bursts, 14 audio players
-- One directional shadow with a 170 m range. Point lights never cast
-  shadows
+- One directional shadow. Point lights never cast shadows. The quality
+  setting trades shadows, anti-aliasing and render scale for speed
 - Analytic ray versus sphere weak point tests instead of physics queries
   for shooting
 
 ## Prototype status
 
-Version 0.1.0 is the first playable prototype: one avenue, one monster,
-seven weapons, traffic, and panicking crowds. Verified with Godot 4.8
-stable: headless import, 67 gameplay rule checks, a 180 frame headless
-run, and Android and Windows exports.
+Version 0.2.0 replaces the single city core objective with weighted city
+destruction, living pedestrian behavior, facing and strafe aiming, a
+pause menu, a radial weapon wheel, a main menu with loading and
+continue, settings, a single file Windows build, and an in game update
+notifier.
 
-Known limits: flat color materials without texture detail, chunky rigid
-skinning on the characters, hitscan shots are not blocked by buildings,
-and balance is still rough. Phone frame rate and touch feel need real
-device playtesting.
+Known limits: flat color materials without texture detail, hitscan
+shots are not blocked by buildings, and balance is still rough. Phone
+frame rate and touch feel need real device playtesting.
 
-All characters, models, and sounds are original. Starboy is not affiliated
-with any existing animated series or film.
+All characters, models, and sounds are original. Starboy is not
+affiliated with any existing animated series or film.

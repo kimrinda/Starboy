@@ -3,7 +3,7 @@
 Run with system python; it calls Blender headless to render tiles, then
 composes them with PIL:
   python3 blender/render_contact.py
-Output: ~/workspace/your_files/starboy-assets-contact.png
+Output: ~/workspace/your_files/starboy-0.2.0-assets-contact.png
 """
 
 import math
@@ -13,17 +13,18 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TILES = "/tmp/starboy_tiles"
-OUT = os.path.expanduser("~/workspace/your_files/starboy-assets-contact.png")
+OUT = os.path.expanduser(
+    "~/workspace/your_files/starboy-0.2.0-assets-contact.png")
 BLENDER = os.path.expanduser("~/workspace/tools/blender-5.3.1/blender")
 LABELS = [
-    ("Starboy - Idle", "6.4k tris, 14 bones"),
-    ("Starboy - Run", "clips: Idle Run Jump Dash Aim Shoot"),
-    ("Giant Monster - Walk", "8.9k tris, glowing leg weak points"),
-    ("Giant Monster - Kneel", "clips: Walk Stagger Kneel Hurt"),
+    ("Starboy 0.2.0 - Idle", "9.4k tris, backpack gadget, scarf, pads"),
+    ("Starboy - Run", "Walk Run Strafe Backpedal Jump Dash Hurt"),
+    ("Titan - Walk", "14.6k tris, cracked skin, core, leg weak points"),
+    ("Titan - Attack Smash", "Walk Stagger Kneel Hurt Attack Death"),
     ("Weapons", "bazooka rocket laser sniper shotgun bow sword"),
-    ("City Kit - Street", "buildings car NPCs tree lamp sign road"),
+    ("City Kit - Street", "27 named nodes, 32.6k tris total"),
     ("Starboy - Aim + Laser", "grip-origin weapons attach to hand"),
-    ("Starboy - Jump", "original spiky hair, round glasses"),
+    ("NPC A B C - Rigged", "Idle Walk Run Panic Fall each"),
 ]
 
 
@@ -73,17 +74,40 @@ def render_tiles():
     def import_glb(path):
         before = set(bpy.data.objects)
         bpy.ops.import_scene.gltf(filepath=path)
-        return [o for o in bpy.data.objects if o not in before]
+        objs = [o for o in bpy.data.objects if o not in before]
+        for obj in list(objs):
+            if obj.name.startswith("Icosphere"):
+                bpy.data.objects.remove(obj, do_unlink=True)
+                objs.remove(obj)
+        return objs
 
-    def set_clip(objects, clip, frame):
+    def set_clip(objects, clip, frame, actions=None):
         for obj in objects:
             if obj.type == "ARMATURE":
-                for action in bpy.data.actions:
-                    if action.name.startswith(clip):
+                pool = actions if actions is not None else bpy.data.actions
+                for action in pool:
+                    if action.name.split(".")[0] == clip:
+                        if not obj.animation_data:
+                            obj.animation_data_create()
                         obj.animation_data.action = action
                         break
         bpy.context.scene.frame_set(frame)
         bpy.context.view_layer.update()
+
+    def import_character(path, clip, frame, offset=(0, 0, 0), rot_z=0):
+        before_actions = set(bpy.data.actions)
+        objs = import_glb(path)
+        new_actions = [a for a in bpy.data.actions
+                       if a not in before_actions]
+        for obj in objs:
+            if obj.parent is None:
+                obj.location = (obj.location.x + offset[0],
+                                obj.location.y + offset[1],
+                                obj.location.z + offset[2])
+                if rot_z:
+                    rotate_z(obj, rot_z)
+        set_clip(objs, clip, frame, actions=new_actions)
+        return objs
 
     def rotate_z(obj, degrees):
         obj.rotation_mode = "QUATERNION"
@@ -116,7 +140,7 @@ def render_tiles():
     shoot(0, (0, 0, 0.85), 3.3, (0.55, -1, 0.30))
 
     clear(); ground()
-    objs = import_glb(hero); set_clip(objs, "Run", 7)
+    objs = import_glb(hero); set_clip(objs, "Run", 6)
     shoot(1, (0, 0, 0.85), 3.3, (1, -0.38, 0.24))
 
     clear(); ground()
@@ -124,8 +148,8 @@ def render_tiles():
     shoot(2, (0, 0.4, 5.0), 24, (0.55, -1, 0.26))
 
     clear(); ground()
-    objs = import_glb(monster); set_clip(objs, "Kneel", 37)
-    shoot(3, (0, 0.2, 3.4), 21, (0.62, -1, 0.30))
+    objs = import_glb(monster); set_clip(objs, "Attack", 17)
+    shoot(3, (0, -0.4, 4.4), 23, (0.62, -1, 0.28))
 
     clear(); ground(z=-1.15, color=(0.50, 0.60, 0.68))
     order = ["bazooka", "rocket_launcher", "laser", "shotgun",
@@ -142,26 +166,36 @@ def render_tiles():
 
     clear(); ground(color=(0.42, 0.55, 0.46))
     objs = import_glb(os.path.join(models, "city_kit.glb"))
-    keep = {"Building_B_Midrise": (-3.2, 8.6, 0),
-            "Building_C_Shop": (6.8, 8.2, 0),
+    keep = {"Building_E_BrickWalkup": (-8.5, 10.5, 0),
+            "Building_F_Cafe": (4.5, 8.6, 0),
+            "Building_D_GlassTower": (15.5, 13.5, 0),
             "RoadSegment": (0, -1.5, 0),
-            "Car": (2.1, -2.2, 0),
-            "Tree": (-5.4, -2.6, 0),
-            "StreetLamp": (5.5, -3.4, 0),
-            "NPC_A": (-4.9, 1.2, 0.18),
-            "NPC_B": (-4.1, 2.5, 0.18),
-            "CitySign": (5.7, 2.2, 0.18),
-            "TrafficLight": (5.5, -6.5, 0.18)}
+            "Car_B_Taxi": (2.3, -3.4, 0.06),
+            "Car_C_Van": (-3.1, 2.6, 0.06),
+            "Tree_B_Blossom": (-6.2, -3.2, 0.18),
+            "BusStop": (6.4, 1.8, 0.18),
+            "StreetLamp": (5.9, -4.6, 0.18),
+            "Bench": (-5.6, 0.8, 0.18),
+            "PlanterBox": (5.2, -0.6, 0.18),
+            "FireHydrant": (-4.7, -5.2, 0.18),
+            "RoadBarrier": (-1.8, -6.6, 0.06),
+            "CrosswalkSign": (4.9, -6.4, 0.18),
+            "TrafficLight": (6.1, -7.2, 0.18),
+            "TrashBin": (-6.0, -5.6, 0.18),
+            "TrafficCone": (0.8, -6.4, 0.06)}
     for obj in list(objs):
         if obj.name.split(".")[0] in keep and obj.parent is None:
             obj.location = keep[obj.name.split(".")[0]]
-            if obj.name.startswith("StreetLamp"):
-                rotate_z(obj, -90)
-            if obj.name.startswith("TrafficLight"):
+            if obj.name.startswith(("StreetLamp", "TrafficLight",
+                                    "BusStop", "Bench", "PlanterBox")):
                 rotate_z(obj, -90)
         elif obj.parent is None:
             bpy.data.objects.remove(obj, do_unlink=True)
-    shoot(5, (0.4, 1.2, 4.2), 36, (0.42, -1, 0.34))
+    import_character(os.path.join(models, "npc_a.glb"), "Panic", 6,
+                     offset=(-4.4, -1.8, 0.18), rot_z=18)
+    import_character(os.path.join(models, "npc_c.glb"), "Run", 6,
+                     offset=(4.2, 3.4, 0.18), rot_z=-24)
+    shoot(5, (1.2, 1.4, 4.6), 38, (0.42, -1, 0.34))
 
     clear(); ground()
     objs = import_glb(hero); set_clip(objs, "Aim", 1)
@@ -173,8 +207,13 @@ def render_tiles():
     shoot(6, (-0.1, -0.2, 0.88), 3.5, (0.75, -1, 0.30))
 
     clear(); ground()
-    objs = import_glb(hero); set_clip(objs, "Jump", 13)
-    shoot(7, (0, 0, 1.05), 3.5, (0.55, -1, 0.26))
+    import_character(os.path.join(models, "npc_a.glb"), "Panic", 6,
+                     offset=(-1.15, 0.15, 0), rot_z=12)
+    import_character(os.path.join(models, "npc_b.glb"), "Run", 6,
+                     offset=(0, -0.1, 0), rot_z=-8)
+    import_character(os.path.join(models, "npc_c.glb"), "Walk", 6,
+                     offset=(1.1, 0.2, 0), rot_z=20)
+    shoot(7, (0, 0, 0.88), 4.4, (0.35, -1, 0.26))
 
 
 def compose():
