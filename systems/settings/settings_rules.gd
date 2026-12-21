@@ -16,6 +16,7 @@ static func default_settings(platform_name: String = "") -> Dictionary:
 		"quality": 0 if platform_name == "Android" else 1,
 		"fullscreen": false,
 		"performance_overlay": false,
+		"audio_safe_mode": platform_name == "Android",
 	}
 
 static func _number(value: Variant, fallback: float) -> float:
@@ -42,6 +43,8 @@ static func normalize_settings(raw: Dictionary,
 		if result["fullscreen"] is bool else false
 	result["performance_overlay"] = bool(result["performance_overlay"]) \
 		if result["performance_overlay"] is bool else false
+	result["audio_safe_mode"] = bool(result["audio_safe_mode"]) \
+		if result["audio_safe_mode"] is bool else platform_name == "Android"
 	return result
 
 

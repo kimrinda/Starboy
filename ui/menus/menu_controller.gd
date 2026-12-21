@@ -297,6 +297,15 @@ func _build_settings_panel(is_android: bool) -> void:
 	settings_manager.setting_controls["performance_overlay"] = overlay
 	hud_controller.set_performance_overlay_enabled(
 		bool(settings_manager.settings.get("performance_overlay", false)))
+	var audio_safe := CheckBox.new()
+	audio_safe.text = "Audio Safe Mode (restart to apply)"
+	audio_safe.add_theme_font_size_override("font_size", 19)
+	audio_safe.focus_mode = Control.FOCUS_NONE
+	audio_safe.toggled.connect(func(pressed: bool) -> void:
+		settings_manager.settings["audio_safe_mode"] = pressed
+		settings_manager._save_settings())
+	box.add_child(audio_safe)
+	settings_manager.setting_controls["audio_safe_mode"] = audio_safe
 	var quality_hint = hud_controller._label(box,
 		"Android starts on Low quality. Raise it if your phone stays smooth.",
 		14, Color(1, 1, 1, 0.65))

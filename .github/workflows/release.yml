@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release tag to build, for example v0.4.0"
+        description: "Release tag to build, for example v0.4.1"
         required: true
         type: string
 
@@ -153,7 +153,7 @@ jobs:
         run: |
           set -euo pipefail
           Godot_v4.8-stable_linux.x86_64 --headless --path . --import
-          for suite in gameplay combat destruction architecture retention smoke; do
+          for suite in gameplay combat destruction architecture retention audio smoke; do
             Godot_v4.8-stable_linux.x86_64 --headless --path . --script "tests/test_${suite}.gd"
           done
 

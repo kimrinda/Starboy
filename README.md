@@ -160,7 +160,7 @@ preset targets arm64, immersive landscape, package name
 `com.starboy.citydefense`, with internet permission only for the update
 check and install permission only for update installs.
 
-Tagged releases are built by GitHub Actions. Pushing a tag like `v0.4.0`
+Tagged releases are built by GitHub Actions. Pushing a tag like `v0.4.1`
 builds the Android APK and the single Windows exe, then publishes them
 on the Releases page with notes from the matching CHANGELOG section.
 Linux is not part of releases.
@@ -212,7 +212,7 @@ shaped procedural meshes and simpler clips, so the project always runs.
 
 ## Prototype status
 
-Version 0.4.0 is the retention and feel pass: a seven act 25 to 35
+Version 0.4.1 is the Android audio crash hotfix on top of the 0.4.0 retention and feel pass: a seven act 25 to 35
 minute run with changing objectives, district defense, rescue, monster
 phases and adaptation, weapon unlocks and build rewards, checkpoints,
 score grades and replay, smooth skinning, a district city, music and

@@ -1,0 +1,88 @@
+extends "res://tests/test_harness.gd"
+## Audio contract suite for the Android native callback hotfix.
+## Run with:
+##   godot --headless --path . --script tests/test_audio.gd
+
+const Synth := preload("res://systems/audio/synth_audio.gd")
+const AudioManagerScript := preload("res://systems/audio/audio_manager.gd")
+
+
+func _init() -> void:
+	_test_stream_contract()
+	_test_loop_bounds()
+	_test_voice_limits_and_safe_mode()
+	_test_bus_layout_and_project_settings()
+	finish("AUDIO", 48)
+
+
+func _check_stream(stream: AudioStreamWAV, label: String) -> void:
+	check(stream.mix_rate == 44100, label + " uses 44100 Hz")
+	check(stream.stereo, label + " is stereo")
+	check(stream.data.size() % 4 == 0,
+		label + " data is whole 16 bit stereo frames")
+	check(Synth.stream_is_safe(stream), label + " stream contract is safe")
+
+
+func _test_stream_contract() -> void:
+	check(Synth.SAMPLE_RATE == 44100, "synth sample rate is 44100")
+	check(Synth.CHANNELS == 2, "synth channel count is stereo")
+	_check_stream(Synth.get_stream("explosion"), "explosion")
+	_check_stream(Synth.get_stream_variant("roar", 2), "roar variant")
+	_check_stream(Synth.get_music_stem("menu"), "menu music")
+	_check_stream(Synth.get_ambience_loop("traffic"), "traffic ambience")
+
+
+func _test_loop_bounds() -> void:
+	for state_name in Synth.MUSIC_STATES:
+		var stream := Synth.get_music_stem(state_name)
+		check(stream.loop_end == Synth.frame_count(stream) - 1,
+			"music " + state_name + " loop ends on last valid frame")
+	for kind in Synth.AMBIENCE_KINDS:
+		var stream := Synth.get_ambience_loop(kind)
+		check(stream.loop_end == Synth.frame_count(stream) - 1,
+			"ambience " + kind + " loop ends on last valid frame")
+	var one_shot := Synth.get_stream("laser")
+	check(one_shot.loop_mode == AudioStreamWAV.LOOP_DISABLED,
+		"one shot effects do not loop")
+
+
+func _test_voice_limits_and_safe_mode() -> void:
+	var defaults := SettingsRules.default_settings("Android")
+	check(bool(defaults["audio_safe_mode"]),
+		"Android defaults to audio safe mode")
+	var normalized := SettingsRules.normalize_settings({}, "Android")
+	check(bool(normalized["audio_safe_mode"]),
+		"missing Android setting keeps safe mode")
+	var manager = AudioManagerScript.new()
+	manager.configure({"audio_safe_mode": true})
+	var safe_limits: Dictionary = manager.voice_limits()
+	check(int(safe_limits["flat"]) == 8, "safe mode flat voice cap")
+	check(int(safe_limits["positional"]) == 12,
+		"safe mode positional voice cap")
+	check(int(safe_limits["reserved"]) == 4,
+		"safe mode reserved priority voices")
+	check(manager._safe_pitch(99.0) <= 1.6, "pitch is clamped high")
+	check(manager._safe_pitch(0.01) >= 0.5, "pitch is clamped low")
+	manager.free()
+
+
+func _test_bus_layout_and_project_settings() -> void:
+	check(FileAccess.file_exists("res://default_bus_layout.tres"),
+		"audio bus layout is predefined")
+	var layout := FileAccess.get_file_as_string(
+		"res://default_bus_layout.tres")
+	for bus_name in ["Music", "SFX", "Ambience"]:
+		check(layout.contains(bus_name), "bus layout defines " + bus_name)
+	var project := FileAccess.get_file_as_string("res://project.godot")
+	check(project.contains("driver/mix_rate=44100"),
+		"project mix rate is 44100")
+	check(project.contains("default_bus_layout"),
+		"project loads the predefined bus layout")
+	var manager_source := FileAccess.get_file_as_string(
+		"res://systems/audio/audio_manager.gd")
+	check(not manager_source.contains("AudioServer.add_bus"),
+		"audio manager does not mutate buses at runtime")
+	check(manager_source.contains("_retained_streams"),
+		"active streams keep explicit references")
+	check(manager_source.contains("player.stop()"),
+		"players stop before stream replacement")

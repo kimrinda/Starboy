@@ -8,6 +8,35 @@ matches the release tag.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-22
+
+### Fixed
+
+- Android native audio crash hotfix after a Poco X6 Pro on Android 16
+  crashed inside Godot through the OpenSL ES AudioTrack callback.
+  Looping music and ambience used `loop_end = frames`, which can make
+  the Godot WAV mixer read one PCM frame past the buffer when the loop
+  wraps. Loop points now end on the last valid frame.
+- Procedural audio is now generated as 44100 Hz stereo PCM, matching
+  the project mix rate instead of 22050 Hz mono. Music, SFX and
+  Ambience buses come from a predefined bus layout instead of runtime
+  bus creation.
+- Players stop before a stream is replaced, active streams keep
+  explicit references, pitch is clamped, and menu music starts after a
+  short settle delay.
+- Android defaults to Audio Safe Mode: 8 flat voices, 12 positional
+  voices, 4 reserved priority voices, and a smaller prewarm set. The
+  setting can be changed in Settings and applies after restart.
+
+### Notes
+
+- Android versionCode is 5 and the persistent release signing key is
+  unchanged, so this installs over 0.4.0.
+- This hotfix is verified by audio contract tests, headless smoke,
+  local exports, CI and release checks. It still needs a real Poco X6
+  Pro Android 16 playtest before the crash can be called proven fixed
+  on that device.
+
 ## [0.4.0] - 2026-12-22
 
 ### Added
@@ -245,7 +274,8 @@ matches the release tag.
   shots pass through buildings, and balance still needs device
   playtesting.
 
-[Unreleased]: https://github.com/kimrinda/Starboy/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/kimrinda/Starboy/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/kimrinda/Starboy/releases/tag/v0.4.1
 [0.4.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.4.0
 [0.3.1]: https://github.com/kimrinda/Starboy/releases/tag/v0.3.1
 [0.3.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.3.0

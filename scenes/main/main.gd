@@ -59,6 +59,7 @@ func _build_world() -> void:
 	# Build order matches the 0.3.0 entry point exactly: settings and
 	# audio first, then environment and city, actors, pools, and UI.
 	dependencies["settings"]._load_settings()
+	dependencies["audio"].configure(dependencies["settings"].settings)
 	dependencies["audio"]._setup_audio_buses()
 	dependencies["environment"]._build_environment()
 	var city_data: Dictionary = dependencies["city"].build_city()

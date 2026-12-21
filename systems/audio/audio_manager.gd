@@ -51,44 +51,89 @@ var _last_game_state := ""
 var _last_phase_index := -1
 var _event_timer := 9.0
 var _rng := RandomNumberGenerator.new()
+var safe_mode := OS.get_name() == "Android"
+var _music_started := false
+var _retained_streams: Dictionary = {}
+
+
+func configure(settings: Dictionary) -> void:
+	safe_mode = bool(settings.get("audio_safe_mode",
+		OS.get_name() == "Android"))
+
+
+func voice_limits() -> Dictionary:
+	if safe_mode:
+		return {"flat": 8, "positional": 12, "reserved": 4}
+	if OS.get_name() == "Android":
+		return {"flat": 10, "positional": 16, "reserved": 4}
+	return {"flat": 14, "positional": 24, "reserved": 6}
+
+
+func _retain_stream(player: Node, stream: AudioStreamWAV) -> void:
+	# Keep an explicit strong reference for every stream handed to a
+	# player. The synth caches already retain them, but playback lifetime
+	# must not depend on cache implementation details.
+	_retained_streams[player.get_instance_id()] = stream
+
+
+func _assign_stream(player: Node, stream: AudioStreamWAV) -> void:
+	if player.playing:
+		player.stop()
+	_retain_stream(player, stream)
+	player.stream = stream
+
+
+func _safe_pitch(pitch: float) -> float:
+	return clampf(pitch, 0.5, 1.6)
 
 
 func _setup_audio_buses() -> void:
 	_rng.randomize()
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	for bus_name in ["Music", "SFX", "Ambience"]:
-		if AudioServer.get_bus_index(bus_name) < 0:
-			AudioServer.add_bus()
-			var index := AudioServer.bus_count - 1
-			AudioServer.set_bus_name(index, bus_name)
-			AudioServer.set_bus_send(index, "Master")
+	# Music, SFX and Ambience come from default_bus_layout.tres, loaded
+	# before the main scene. Do not mutate the bus graph at runtime while
+	# the native audio callback may already be running.
 	for i in 2:
 		var player := AudioStreamPlayer.new()
-		player.bus = "Music"
+		player.bus = "Music" if AudioServer.get_bus_index("Music") >= 0 \
+			else "Master"
 		player.volume_db = 0.0 if i == 0 else -60.0
 		add_child(player)
 		_music_players.append(player)
 	music_player = _music_players[0]
-	music_player.stream = Synth.get_music_stem("menu")
-	music_player.play()
+	_assign_stream(music_player, Synth.get_music_stem("menu"))
 	set_process(true)
 	_start_prewarm()
+	# Let the first scene, pools and Android audio route settle before
+	# the first looping stream starts.
+	get_tree().create_timer(0.75).timeout.connect(_start_music,
+		CONNECT_ONE_SHOT)
+
+
+func _start_music() -> void:
+	if _music_started or music_player == null:
+		return
+	_music_started = true
+	if not music_player.playing:
+		music_player.play()
 
 
 func build_pool() -> void:
-	for i in 14:
+	var limits := voice_limits()
+	for i in int(limits["flat"]):
 		var player_node := AudioStreamPlayer.new()
-		player_node.bus = "SFX"
+		player_node.bus = "SFX" if AudioServer.get_bus_index("SFX") >= 0 else "Master"
 		player_node.set_meta("priority", -1)
 		player_node.set_meta("started_msec", 0)
 		add_child(player_node)
 		audio_pool.append(player_node)
-	# Positional pool. The last six voices are reserved for priority 2
-	# and up, so a roar or explosion always has somewhere to land and is
-	# never stolen by footsteps, honks or hits.
-	for i in 24:
+	# Positional pool. Reserved voices are for priority 2 and up, so a
+	# roar or explosion always has somewhere to land and is never stolen
+	# by footsteps, honks or hits. Android safe mode keeps the total
+	# simultaneous voice count deliberately small.
+	for i in int(limits["positional"]):
 		var player3d := AudioStreamPlayer3D.new()
-		player3d.bus = "SFX"
+		player3d.bus = "SFX" if AudioServer.get_bus_index("SFX") >= 0 else "Master"
 		player3d.attenuation_model = \
 			AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 		player3d.unit_size = 6.0
@@ -96,7 +141,7 @@ func build_pool() -> void:
 		player3d.panning_strength = 1.0
 		player3d.set_meta("priority", -1)
 		player3d.set_meta("started_msec", 0)
-		player3d.set_meta("reserved", i >= 18)
+		player3d.set_meta("reserved", i >= int(limits["positional"]) - int(limits["reserved"]))
 		add_child(player3d)
 		positional_pool.append(player3d)
 	_build_ambience()
@@ -105,7 +150,7 @@ func build_pool() -> void:
 func _build_ambience() -> void:
 	for kind in Synth.AMBIENCE_KINDS:
 		var player := AudioStreamPlayer.new()
-		player.bus = "Ambience"
+		player.bus = "Ambience" if AudioServer.get_bus_index("Ambience") >= 0 else "Master"
 		player.volume_db = -60.0
 		add_child(player)
 		ambience_players[kind] = player
@@ -144,7 +189,7 @@ func set_ambience_levels(levels: Dictionary) -> void:
 func _ensure_ambience_stream(kind: String) -> void:
 	var player: AudioStreamPlayer = ambience_players[kind]
 	if player.stream == null:
-		player.stream = Synth.get_ambience_loop(kind)
+		_assign_stream(player, Synth.get_ambience_loop(kind))
 
 
 func _apply_ambience_levels() -> void:
@@ -169,15 +214,18 @@ func set_music_state(state: String, crossfade_seconds: float = 1.4) -> void:
 	if not Synth.MUSIC_STATES.has(target):
 		target = "menu"
 	if target == music_state and music_player != null \
-			and music_player.playing:
+			and (music_player.playing or not _music_started):
 		return
 	music_state = target
 	if _music_players.is_empty():
 		return
+	if not _music_started:
+		_assign_stream(music_player, Synth.get_music_stem(target))
+		return
 	var next_index := 1 - _active_music
 	var next_player: AudioStreamPlayer = _music_players[next_index]
 	var old_player: AudioStreamPlayer = _music_players[_active_music]
-	next_player.stream = Synth.get_music_stem(target)
+	_assign_stream(next_player, Synth.get_music_stem(target))
 	next_player.volume_db = -60.0
 	next_player.play()
 	_active_music = next_index
@@ -253,10 +301,12 @@ func play_sound(effect: String, volume_db: float = 0.0,
 	if node == null:
 		return false
 	audio_index = (audio_index + 1) % audio_pool.size()
-	node.stream = Synth.get_stream_variant(effect, _next_variant(effect))
+	_assign_stream(node,
+		Synth.get_stream_variant(effect, _next_variant(effect)))
 	node.volume_db = volume_db + _rng.randf_range(-0.7, 0.7)
 	var jitter := 0.10 if effect.begins_with("footstep") else 0.04
-	node.pitch_scale = pitch * _rng.randf_range(1.0 - jitter, 1.0 + jitter)
+	node.pitch_scale = _safe_pitch(
+		pitch * _rng.randf_range(1.0 - jitter, 1.0 + jitter))
 	node.set_meta("priority", priority)
 	node.set_meta("started_msec", Time.get_ticks_msec())
 	node.play()
@@ -277,9 +327,10 @@ func play_at(effect: String, position: Vector3,
 	if node == null:
 		return false
 	node.global_position = position
-	node.stream = Synth.get_stream_variant(effect, _next_variant(effect))
+	_assign_stream(node,
+		Synth.get_stream_variant(effect, _next_variant(effect)))
 	node.volume_db = volume_db + _rng.randf_range(-0.7, 0.7)
-	node.pitch_scale = pitch * _rng.randf_range(0.96, 1.04)
+	node.pitch_scale = _safe_pitch(pitch * _rng.randf_range(0.96, 1.04))
 	node.max_distance = float(MAX_DISTANCE[priority])
 	node.unit_size = 9.0 if priority >= 3 else 6.0
 	node.set_meta("priority", priority)
@@ -358,6 +409,10 @@ func _process(delta: float) -> void:
 
 
 func _start_prewarm() -> void:
+	if safe_mode:
+		_queue_prewarm(["ui_click", "explosion", "roar", "bazooka",
+			"laser", "stomp", "music:combat", "music:calm"])
+		return
 	_queue_prewarm(["ui_click", "alarm", "explosion", "roar", "bazooka",
 		"rocket", "laser", "sniper", "shotgun", "stomp", "flesh_hit",
 		"crumble", "music:combat", "music:calm", "music:kneel",

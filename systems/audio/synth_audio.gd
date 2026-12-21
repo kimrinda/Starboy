@@ -3,7 +3,9 @@ extends RefCounted
 ## Procedural sound effects generated as AudioStreamWAV data at runtime.
 ## No audio files are shipped; every effect is a small synthesized buffer.
 
-const SAMPLE_RATE := 22050
+const SAMPLE_RATE := 44100
+const CHANNELS := 2
+const BYTES_PER_FRAME := 4 # 16 bit stereo
 
 static var _cache: Dictionary = {}
 static var _ambience_cache: Dictionary = {}
@@ -85,6 +87,46 @@ static func get_stream_variant(effect: String, variant: int) -> AudioStreamWAV:
 	return stream
 
 
+static func frame_count(stream: AudioStreamWAV) -> int:
+	return stream.data.size() / BYTES_PER_FRAME
+
+
+static func stream_is_safe(stream: AudioStreamWAV) -> bool:
+	var frames := frame_count(stream)
+	if stream.mix_rate != SAMPLE_RATE or not stream.stereo:
+		return false
+	if stream.data.size() != frames * BYTES_PER_FRAME or frames <= 0:
+		return false
+	if stream.loop_mode == AudioStreamWAV.LOOP_DISABLED:
+		return true
+	return stream.loop_begin >= 0 and stream.loop_end >= stream.loop_begin \
+		and stream.loop_end < frames
+
+
+static func _make_stream(frames: int, data: PackedByteArray,
+		looping: bool = false) -> AudioStreamWAV:
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = SAMPLE_RATE
+	stream.stereo = true
+	stream.data = data
+	if looping:
+		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		stream.loop_begin = 0
+		# Godot 4.8 treats loop_end as an inclusive decode limit in the
+		# WAV mixer. frames would read one PCM frame past the buffer in
+		# the native audio callback; frames - 1 is the last valid frame.
+		stream.loop_end = maxi(frames - 1, 0)
+	return stream
+
+
+static func _encode_stereo_frame(data: PackedByteArray, frame: int,
+		value: float) -> void:
+	var sample := int(clampf(value, -1.0, 1.0) * 32767.0)
+	data.encode_s16(frame * BYTES_PER_FRAME, sample)
+	data.encode_s16(frame * BYTES_PER_FRAME + 2, sample)
+
+
 static func is_cached(effect: String) -> bool:
 	return _cache.has(effect + "#0")
 
@@ -148,16 +190,10 @@ static func _make_layered(duration: float, layers: Array,
 			var envelope := pow(1.0 - t, decay) * minf(1.0, t * 60.0 + 0.15)
 			mix[index] += sample * envelope * volume
 	var data := PackedByteArray()
-	data.resize(frames * 2)
+	data.resize(frames * BYTES_PER_FRAME)
 	for i in frames:
-		var value := clampf(tanh(mix[i] * 0.9), -1.0, 1.0)
-		data.encode_s16(i * 2, int(value * 32767.0))
-	var stream := AudioStreamWAV.new()
-	stream.format = AudioStreamWAV.FORMAT_16_BITS
-	stream.mix_rate = SAMPLE_RATE
-	stream.stereo = false
-	stream.data = data
-	return stream
+		_encode_stereo_frame(data, i, tanh(mix[i] * 0.9))
+	return _make_stream(frames, data)
 
 
 static var _music_cache: AudioStreamWAV = null
@@ -220,7 +256,7 @@ static func get_music_stem(state: String) -> AudioStreamWAV:
 	var total_steps := bars.size() * steps_per_bar
 	var frames := int(note_time * float(total_steps) * SAMPLE_RATE)
 	var data := PackedByteArray()
-	data.resize(frames * 2)
+	data.resize(frames * BYTES_PER_FRAME)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 424242
 	var noise_state := 0.0
@@ -254,16 +290,9 @@ static func get_music_stem(state: String) -> AudioStreamWAV:
 					rng.randf_range(-1.0, 1.0), 0.55)
 				sample += noise_state * drum_gain * 0.16 \
 					* pow(1.0 - local, 3.0)
-		var value := clampf(tanh(sample * (1.0 + drive * 0.5)), -1.0, 1.0)
-		data.encode_s16(i * 2, int(value * 32767.0))
-	var stream := AudioStreamWAV.new()
-	stream.format = AudioStreamWAV.FORMAT_16_BITS
-	stream.mix_rate = SAMPLE_RATE
-	stream.stereo = false
-	stream.data = data
-	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	stream.loop_begin = 0
-	stream.loop_end = frames
+		_encode_stereo_frame(data, i,
+			tanh(sample * (1.0 + drive * 0.5)))
+	var stream := _make_stream(frames, data, true)
 	_music_cache_by_state[key] = stream
 	return stream
 
@@ -283,7 +312,7 @@ static func get_ambience_loop(kind: String) -> AudioStreamWAV:
 	var duration := 8.0
 	var frames := int(duration * SAMPLE_RATE)
 	var data := PackedByteArray()
-	data.resize(frames * 2)
+	data.resize(frames * BYTES_PER_FRAME)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 13579 + AMBIENCE_KINDS.find(key) * 101
 	var noise_state := 0.0
@@ -328,15 +357,7 @@ static func get_ambience_loop(kind: String) -> AudioStreamWAV:
 		# Short crossfade at the loop seam kills clicks.
 		var seam := minf(phase, 1.0 - phase) * duration
 		var fade := clampf(seam / 0.25, 0.25, 1.0)
-		var value := clampf(sample * fade, -1.0, 1.0)
-		data.encode_s16(i * 2, int(value * 32767.0))
-	var stream := AudioStreamWAV.new()
-	stream.format = AudioStreamWAV.FORMAT_16_BITS
-	stream.mix_rate = SAMPLE_RATE
-	stream.stereo = false
-	stream.data = data
-	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	stream.loop_begin = 0
-	stream.loop_end = frames
+		_encode_stereo_frame(data, i, sample * fade)
+	var stream := _make_stream(frames, data, true)
 	_ambience_cache[key] = stream
 	return stream
