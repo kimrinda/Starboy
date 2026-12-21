@@ -33,3 +33,10 @@ credentials*.json
 # OS noise
 .DS_Store
 Thumbs.db
+
+# Textures extracted beside GLBs during Godot import; embedded copies ship
+assets/models/*.jpg
+assets/models/*.jpg.import
+assets/models/*.png
+assets/models/*.png.import
+__pycache__/

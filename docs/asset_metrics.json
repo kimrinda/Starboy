@@ -1,8 +1,7 @@
 {
   "generator": "blender/build_starboy_assets.py",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "units": "meters",
-  "forward_blender": "-Y",
   "fps": 24,
   "assets": {
     "starboy": {
@@ -17,18 +16,18 @@
       "triangles": 9444,
       "bbox_min": [
         -0.472,
-        -0.266,
+        -0.247,
         -0.002
       ],
       "bbox_max": [
         0.472,
-        0.421,
-        1.74
+        0.42,
+        1.742
       ],
       "size_m": [
         0.944,
-        0.687,
-        1.742
+        0.667,
+        1.744
       ],
       "bones": [
         "Hips",
@@ -125,7 +124,32 @@
           "seconds": 0.75
         }
       },
-      "bytes": 684236
+      "bytes": 684236,
+      "forward_godot": "+Z",
+      "child_yaw_rad": 3.141592653589793,
+      "materials": [
+        "Hoodie",
+        "HoodieDark",
+        "White",
+        "StarYellow",
+        "Shorts",
+        "Dark",
+        "Skin",
+        "ShoeRed",
+        "Hair",
+        "Cheek",
+        "Glasses",
+        "Lens",
+        "Mouth",
+        "HairTip",
+        "JacketTeal",
+        "ScarfYellow",
+        "Coral",
+        "BackpackDark",
+        "Glove",
+        "GadgetCyan",
+        "BackpackRed"
+      ]
     },
     "giant_monster": {
       "file": "assets/models/giant_monster.glb",
@@ -134,28 +158,29 @@
         "GiantMonster"
       ],
       "object_triangles": {
-        "GiantMonster": 14620
+        "GiantMonster": 22180
       },
-      "triangles": 14620,
+      "triangles": 22180,
       "bbox_min": [
-        -4.489,
-        -2.387,
-        -0.495
+        -3.136,
+        -3.577,
+        0.01
       ],
       "bbox_max": [
-        4.527,
-        6.554,
-        11.543
+        3.127,
+        7.853,
+        11.281
       ],
       "size_m": [
-        9.016,
-        8.941,
-        12.038
+        6.263,
+        11.43,
+        11.271
       ],
       "bones": [
         "Hips",
         "Spine",
         "Chest",
+        "Neck",
         "Head",
         "Jaw",
         "UpperArm.L",
@@ -163,6 +188,8 @@
         "UpperArm.R",
         "Forearm.R",
         "Tail",
+        "TailMid",
+        "TailTip",
         "Thigh.L",
         "Shin.L",
         "Foot.L",
@@ -214,7 +241,98 @@
           "seconds": 2.792
         }
       },
-      "bytes": 879204
+      "bytes": 2784820,
+      "forward_godot": "+Z",
+      "child_yaw_rad": 0.0,
+      "images": [
+        {
+          "width": 1024,
+          "height": 1024,
+          "colorspace": "Non-Color",
+          "format": "JPEG",
+          "name": "monster_skin_normal",
+          "mime": "image/jpeg",
+          "embedded_bytes": 277043
+        },
+        {
+          "width": 1024,
+          "height": 1024,
+          "colorspace": "sRGB",
+          "format": "JPEG",
+          "name": "monster_skin_albedo",
+          "mime": "image/jpeg",
+          "embedded_bytes": 184556
+        },
+        {
+          "width": 512,
+          "height": 512,
+          "colorspace": "Non-Color",
+          "format": "JPEG",
+          "name": "monster_skin_rough",
+          "mime": "image/png",
+          "embedded_bytes": 184887
+        },
+        {
+          "name": "belly_scale_tmp_normal",
+          "mime": "image/jpeg",
+          "embedded_bytes": 116373
+        },
+        {
+          "width": 512,
+          "height": 512,
+          "colorspace": "sRGB",
+          "format": "JPEG",
+          "name": "monster_belly_albedo",
+          "mime": "image/jpeg",
+          "embedded_bytes": 74229
+        },
+        {
+          "name": "belly_scale_tmp_rough",
+          "mime": "image/png",
+          "embedded_bytes": 180707
+        },
+        {
+          "width": 1024,
+          "height": 1024,
+          "colorspace": "Non-Color",
+          "format": "JPEG",
+          "name": "monster_skin_dark_normal",
+          "mime": "image/jpeg",
+          "embedded_bytes": 275955
+        },
+        {
+          "width": 1024,
+          "height": 1024,
+          "colorspace": "sRGB",
+          "format": "JPEG",
+          "name": "monster_skin_dark_albedo",
+          "mime": "image/jpeg",
+          "embedded_bytes": 149017
+        },
+        {
+          "width": 512,
+          "height": 512,
+          "colorspace": "Non-Color",
+          "format": "JPEG",
+          "name": "monster_skin_dark_rough",
+          "mime": "image/png",
+          "embedded_bytes": 184179
+        }
+      ],
+      "embedded_texture_bytes": 1626946,
+      "materials": [
+        "MonsterHide",
+        "MonsterBelly",
+        "MonsterHideDark",
+        "MonsterThorn",
+        "ChestCore",
+        "MonsterBone",
+        "MonsterScar",
+        "MonsterEye",
+        "MonsterMouth",
+        "MonsterTongue",
+        "WeakPoint"
+      ]
     },
     "npc_a": {
       "file": "assets/models/npc_a.glb",
@@ -228,17 +346,17 @@
       "triangles": 2276,
       "bbox_min": [
         -0.361,
-        -0.305,
+        -0.283,
         -0.002
       ],
       "bbox_max": [
-        0.525,
+        0.48,
         0.208,
         1.781
       ],
       "size_m": [
-        0.886,
-        0.513,
+        0.841,
+        0.491,
         1.783
       ],
       "bones": [
@@ -294,7 +412,18 @@
           "seconds": 1.083
         }
       },
-      "bytes": 208256
+      "bytes": 208256,
+      "forward_godot": "+Z",
+      "child_yaw_rad": 3.141592653589793,
+      "materials": [
+        "NPC_A_RiggedTop",
+        "NPC_A_RiggedBottom",
+        "NPC_A_RiggedWhite",
+        "NPC_A_RiggedAccent",
+        "NPC_A_RiggedDark",
+        "NPC_A_RiggedSkin",
+        "NPC_A_RiggedHair"
+      ]
     },
     "npc_b": {
       "file": "assets/models/npc_b.glb",
@@ -312,14 +441,14 @@
         -0.002
       ],
       "bbox_max": [
-        0.471,
+        0.428,
         0.332,
-        1.69
+        1.686
       ],
       "size_m": [
-        0.795,
+        0.752,
         0.664,
-        1.692
+        1.688
       ],
       "bones": [
         "Hips",
@@ -374,7 +503,18 @@
           "seconds": 1.083
         }
       },
-      "bytes": 214764
+      "bytes": 214764,
+      "forward_godot": "+Z",
+      "child_yaw_rad": 3.141592653589793,
+      "materials": [
+        "NPC_B_RiggedTop",
+        "NPC_B_RiggedBottom",
+        "NPC_B_RiggedAccent",
+        "NPC_B_RiggedWhite",
+        "NPC_B_RiggedSkin",
+        "NPC_B_RiggedDark",
+        "NPC_B_RiggedHair"
+      ]
     },
     "npc_c": {
       "file": "assets/models/npc_c.glb",
@@ -388,17 +528,17 @@
       "triangles": 2892,
       "bbox_min": [
         -0.301,
-        -0.209,
+        -0.197,
         -0.001
       ],
       "bbox_max": [
-        0.431,
-        0.276,
+        0.395,
+        0.27,
         1.5
       ],
       "size_m": [
-        0.732,
-        0.485,
+        0.696,
+        0.467,
         1.501
       ],
       "bones": [
@@ -454,7 +594,18 @@
           "seconds": 1.083
         }
       },
-      "bytes": 237876
+      "bytes": 237876,
+      "forward_godot": "+Z",
+      "child_yaw_rad": 3.141592653589793,
+      "materials": [
+        "NPC_C_RiggedTop",
+        "NPC_C_RiggedBottom",
+        "NPC_C_RiggedAccent",
+        "NPC_C_RiggedSkin",
+        "NPC_C_RiggedWhite",
+        "NPC_C_RiggedDark",
+        "NPC_C_RiggedHair"
+      ]
     },
     "weapon_bazooka": {
       "file": "assets/models/weapons/bazooka.glb",
@@ -480,7 +631,18 @@
         1.39,
         0.442
       ],
-      "bytes": 54848
+      "bytes": 54848,
+      "forward_godot": "+Z muzzle",
+      "child_yaw_rad": 3.141592653589793,
+      "materials": [
+        "Olive",
+        "Gunmetal",
+        "WeaponOrange",
+        "Tan",
+        "LaserCyan",
+        "WeaponDark",
+        "WeaponYellow"
+      ]
     },
     "weapon_rocket_launcher": {
       "file": "assets/models/weapons/rocket_launcher.glb",
@@ -506,7 +668,18 @@
         1.135,
         0.682
       ],
-      "bytes": 54208
+      "bytes": 54208,
+      "forward_godot": "+Z muzzle",
+      "child_yaw_rad": 3.141592653589793,
+      "materials": [
+        "Gunmetal",
+        "WeaponDark",
+        "Steel",
+        "WeaponRed",
+        "WeaponWhite",
+        "Olive",
+        "LaserCyan"
+      ]
     },
     "weapon_laser": {
       "file": "assets/models/weapons/laser.glb",
@@ -532,7 +705,17 @@
         0.966,
         0.477
       ],
-      "bytes": 48000
+      "bytes": 48000,
+      "forward_godot": "+Z muzzle",
+      "child_yaw_rad": 3.141592653589793,
+      "materials": [
+        "WeaponWhite",
+        "LaserCyan",
+        "WeaponBlue",
+        "WeaponYellow",
+        "WeaponDark",
+        "Gunmetal"
+      ]
     },
     "weapon_sniper": {
       "file": "assets/models/weapons/sniper.glb",
@@ -558,7 +741,16 @@
         1.749,
         0.547
       ],
-      "bytes": 41584
+      "bytes": 41584,
+      "forward_godot": "+Z muzzle",
+      "child_yaw_rad": 3.141592653589793,
+      "materials": [
+        "Gunmetal",
+        "Steel",
+        "Olive",
+        "WeaponDark",
+        "LaserCyan"
+      ]
     },
     "weapon_shotgun": {
       "file": "assets/models/weapons/shotgun.glb",
@@ -584,7 +776,17 @@
         1.433,
         0.363
       ],
-      "bytes": 57088
+      "bytes": 57088,
+      "forward_godot": "+Z muzzle",
+      "child_yaw_rad": 3.141592653589793,
+      "materials": [
+        "Steel",
+        "Gunmetal",
+        "Wood",
+        "WeaponDark",
+        "WeaponOrange",
+        "WeaponRed"
+      ]
     },
     "weapon_bow": {
       "file": "assets/models/weapons/bow.glb",
@@ -610,7 +812,18 @@
         0.97,
         1.63
       ],
-      "bytes": 30532
+      "bytes": 30532,
+      "forward_godot": "+Z muzzle",
+      "child_yaw_rad": 3.141592653589793,
+      "materials": [
+        "Wood",
+        "WeaponDark",
+        "WeaponYellow",
+        "WeaponWhite",
+        "Tan",
+        "Steel",
+        "WeaponRed"
+      ]
     },
     "weapon_sword": {
       "file": "assets/models/weapons/sword.glb",
@@ -636,7 +849,16 @@
         1.318,
         0.118
       ],
-      "bytes": 35672
+      "bytes": 35672,
+      "forward_godot": "+Z muzzle",
+      "child_yaw_rad": 3.141592653589793,
+      "materials": [
+        "Steel",
+        "LaserCyan",
+        "WeaponYellow",
+        "WeaponBlue",
+        "WeaponDark"
+      ]
     },
     "city_kit": {
       "file": "assets/models/city_kit.glb",
@@ -654,6 +876,8 @@
         "NPC_B",
         "Tree",
         "Tree_B_Blossom",
+        "Tree_C_Pine",
+        "Tree_D_Palm",
         "StreetLamp",
         "CitySign",
         "TrafficLight",
@@ -670,23 +894,25 @@
         "TrafficCone"
       ],
       "object_triangles": {
-        "Building_A_Tower": 2636,
-        "Building_B_Midrise": 2700,
-        "Building_C_Shop": 956,
-        "Building_D_GlassTower": 1780,
-        "Building_E_BrickWalkup": 3664,
-        "Building_F_Cafe": 1736,
+        "Building_A_Tower": 1870,
+        "Building_B_Midrise": 2570,
+        "Building_C_Shop": 946,
+        "Building_D_GlassTower": 1410,
+        "Building_E_BrickWalkup": 3678,
+        "Building_F_Cafe": 1726,
         "Car": 1968,
         "Car_B_Taxi": 1964,
         "Car_C_Van": 1864,
         "NPC_A": 1008,
         "NPC_B": 1136,
-        "Tree": 1140,
-        "Tree_B_Blossom": 1916,
+        "Tree": 1166,
+        "Tree_B_Blossom": 2014,
+        "Tree_C_Pine": 1164,
+        "Tree_D_Palm": 2748,
         "StreetLamp": 272,
         "CitySign": 176,
         "TrafficLight": 356,
-        "RoadSegment": 588,
+        "RoadSegment": 1352,
         "BusStop": 488,
         "FireHydrant": 1056,
         "TrashBin": 456,
@@ -698,35 +924,693 @@
         "ACUnit": 336,
         "TrafficCone": 140
       },
-      "triangles": 32632,
+      "triangles": 36160,
       "bbox_min": [
         -36.1,
         -16.532,
-        -0.11
+        -0.15
       ],
       "bbox_max": [
-        30.933,
+        35.807,
         22.1,
         30.86
       ],
       "size_m": [
-        67.033,
+        71.907,
         38.632,
-        30.97
+        31.01
       ],
-      "bytes": 1555032
+      "bytes": 3577140,
+      "forward_godot": "+Z all pieces, NPC_A NPC_B child yaw PI",
+      "child_yaw_rad": 0.0,
+      "images": [
+        {
+          "width": 512,
+          "height": 512,
+          "colorspace": "Non-Color",
+          "format": "JPEG",
+          "name": "concrete_dark_normal",
+          "mime": "image/jpeg",
+          "embedded_bytes": 5127
+        },
+        {
+          "width": 512,
+          "height": 512,
+          "colorspace": "sRGB",
+          "format": "JPEG",
+          "name": "concrete_dark_albedo",
+          "mime": "image/jpeg",
+          "embedded_bytes": 29634
+        },
+        {
+          "width": 512,
+          "height": 512,
+          "colorspace": "Non-Color",
+          "format": "JPEG",
+          "name": "bark_normal",
+          "mime": "image/jpeg",
+          "embedded_bytes": 35603
+        },
+        {
+          "width": 512,
+          "height": 512,
+          "colorspace": "sRGB",
+          "format": "JPEG",
+          "name": "bark_albedo",
+          "mime": "image/jpeg",
+          "embedded_bytes": 32464
+        },
+        {
+          "width": 1024,
+          "height": 1024,
+          "colorspace": "sRGB",
+          "format": "JPEG",
+          "name": "glass_tower_emissive",
+          "mime": "image/jpeg",
+          "embedded_bytes": 59963
+        },
+        {
+          "width": 1024,
+          "height": 1024,
+          "colorspace": "sRGB",
+          "format": "JPEG",
+          "name": "glass_tower_albedo",
+          "mime": "image/jpeg",
+          "embedded_bytes": 195287
+        },
+        {
+          "width": 512,
+          "height": 512,
+          "colorspace": "Non-Color",
+          "format": "JPEG",
+          "name": "glass_tower_rough",
+          "mime": "image/png",
+          "embedded_bytes": 6513
+        },
+        {
+          "width": 1024,
+          "height": 512,
+          "colorspace": "sRGB",
+          "format": "JPEG",
+          "name": "storefront_emissive",
+          "mime": "image/jpeg",
+          "embedded_bytes": 20181
+        },
+        {
+          "width": 1024,
+          "height": 512,
+          "colorspace": "sRGB",
+          "format": "JPEG",
+          "name": "storefront_albedo",
+          "mime": "image/jpeg",
+          "embedded_bytes": 55958
+        },
+        {
+          "width": 512,
+          "height": 512,
+          "colorspace": "Non-Color",
+          "format": "JPEG",
+          "name": "stone_facade_normal",
+          "mime": "image/jpeg",
+          "embedded_bytes": 5120
+        },
+        {
+          "width": 512,
+          "height": 512,
+          "colorspace": "sRGB",
+          "format": "JPEG",
+          "name": "stone_facade_albedo",
+          "mime": "image/jpeg",
+          "embedded_bytes": 33066
+        },
+        {
+          "width": 512,
+          "height": 512,
+          "colorspace": "Non-Color",
+          "format": "JPEG",
+          "name": "concrete_panel_normal",
+          "mime": "image/jpeg",
+          "embedded_bytes": 5123
+        },
+        {
+          "width": 512,
+          "height": 512,
+          "colorspace": "sRGB",
+          "format": "JPEG",
+          "name": "concrete_panel_albedo",
+          "mime": "image/jpeg",
+          "embedded_bytes": 43113
+        },
+        {
+          "width": 1024,
+          "height": 1024,
+          "colorspace": "sRGB",
+          "format": "JPEG",
+          "name": "glass_midrise_emissive",
+          "mime": "image/jpeg",
+          "embedded_bytes": 40083
+        },
+        {
+          "width": 1024,
+          "height": 1024,
+          "colorspace": "sRGB",
+          "format": "JPEG",
+          "name": "glass_midrise_albedo",
+          "mime": "image/jpeg",
+          "embedded_bytes": 155869
+        },
+        {
+          "width": 512,
+          "height": 512,
+          "colorspace": "Non-Color",
+          "format": "JPEG",
+          "name": "glass_midrise_rough",
+          "mime": "image/png",
+          "embedded_bytes": 6396
+        },
+        {
+          "width": 256,
+          "height": 256,
+          "colorspace": "sRGB",
+          "format": "JPEG",
+          "name": "leaf_clump_albedo",
+          "mime": "image/jpeg",
+          "embedded_bytes": 9259
+        },
+        {
+          "width": 512,
+          "height": 512,
+          "colorspace": "Non-Color",
+          "format": "JPEG",
+          "name": "brick_muted_normal",
+          "mime": "image/jpeg",
+          "embedded_bytes": 5151
+        },
+        {
+          "width": 512,
+          "height": 512,
+          "colorspace": "sRGB",
+          "format": "JPEG",
+          "name": "brick_muted_albedo",
+          "mime": "image/jpeg",
+          "embedded_bytes": 54652
+        },
+        {
+          "width": 1024,
+          "height": 1024,
+          "colorspace": "Non-Color",
+          "format": "JPEG",
+          "name": "asphalt_normal",
+          "mime": "image/jpeg",
+          "embedded_bytes": 18257
+        },
+        {
+          "width": 1024,
+          "height": 1024,
+          "colorspace": "sRGB",
+          "format": "JPEG",
+          "name": "asphalt_albedo",
+          "mime": "image/jpeg",
+          "embedded_bytes": 362434
+        },
+        {
+          "width": 512,
+          "height": 512,
+          "colorspace": "Non-Color",
+          "format": "JPEG",
+          "name": "asphalt_rough",
+          "mime": "image/png",
+          "embedded_bytes": 36781
+        },
+        {
+          "width": 512,
+          "height": 512,
+          "colorspace": "Non-Color",
+          "format": "JPEG",
+          "name": "sidewalk_slab_normal",
+          "mime": "image/jpeg",
+          "embedded_bytes": 5121
+        },
+        {
+          "width": 512,
+          "height": 512,
+          "colorspace": "sRGB",
+          "format": "JPEG",
+          "name": "sidewalk_slab_albedo",
+          "mime": "image/jpeg",
+          "embedded_bytes": 43858
+        },
+        {
+          "width": 512,
+          "height": 512,
+          "colorspace": "sRGB",
+          "format": "PNG",
+          "name": "leaves_broadleaf_albedo",
+          "mime": "image/png",
+          "embedded_bytes": 96203
+        },
+        {
+          "width": 512,
+          "height": 512,
+          "colorspace": "sRGB",
+          "format": "PNG",
+          "name": "leaves_light_albedo",
+          "mime": "image/png",
+          "embedded_bytes": 90476
+        },
+        {
+          "width": 512,
+          "height": 512,
+          "colorspace": "sRGB",
+          "format": "PNG",
+          "name": "leaves_blossom_albedo",
+          "mime": "image/png",
+          "embedded_bytes": 101253
+        },
+        {
+          "width": 512,
+          "height": 512,
+          "colorspace": "sRGB",
+          "format": "PNG",
+          "name": "leaves_pine_albedo",
+          "mime": "image/png",
+          "embedded_bytes": 129195
+        },
+        {
+          "width": 512,
+          "height": 512,
+          "colorspace": "sRGB",
+          "format": "PNG",
+          "name": "leaves_palm_albedo",
+          "mime": "image/png",
+          "embedded_bytes": 91799
+        }
+      ],
+      "embedded_texture_bytes": 1773939,
+      "materials": [
+        "CityMetal",
+        "CityDark",
+        "ConcreteDark",
+        "Bark",
+        "GlassCurtainTower",
+        "StorefrontGlass",
+        "StoneFacade",
+        "Concrete",
+        "TrafficRed",
+        "CityTeal",
+        "CityYellow",
+        "SignCyan",
+        "CityWhite",
+        "GlassCurtainMidrise",
+        "CityCoral",
+        "RoofSlate",
+        "SignPink",
+        "WindowLit",
+        "LeafClump",
+        "SignGreen",
+        "BrickMuted",
+        "BuildingGlass",
+        "WindowCool",
+        "LampGlow",
+        "TaxiYellow",
+        "VanWhite",
+        "HydrantRed",
+        "NpcPantsA",
+        "NpcShirtA",
+        "NpcSkinA",
+        "NpcHair",
+        "NpcPantsB",
+        "NpcShirtB",
+        "NpcSkinB",
+        "Soil",
+        "Flowers",
+        "TrafficAmber",
+        "AsphaltBlack",
+        "SidewalkConcrete",
+        "RoadPaintWhite",
+        "TrafficGreen",
+        "LeavesWindAlpha",
+        "LeavesLightWindAlpha",
+        "BlossomWindAlpha",
+        "PineNeedlesWindAlpha",
+        "PalmFrondsWindAlpha"
+      ]
     }
   },
-  "total_triangles": 71554,
-  "total_bytes": 4101300,
+  "textures": {
+    "monster_skin_normal": {
+      "width": 1024,
+      "height": 1024,
+      "colorspace": "Non-Color",
+      "format": "JPEG",
+      "name": "monster_skin_normal",
+      "mime": "image/jpeg",
+      "embedded_bytes": 277043
+    },
+    "monster_skin_albedo": {
+      "width": 1024,
+      "height": 1024,
+      "colorspace": "sRGB",
+      "format": "JPEG",
+      "name": "monster_skin_albedo",
+      "mime": "image/jpeg",
+      "embedded_bytes": 184556
+    },
+    "monster_skin_rough": {
+      "width": 512,
+      "height": 512,
+      "colorspace": "Non-Color",
+      "format": "JPEG",
+      "name": "monster_skin_rough",
+      "mime": "image/png",
+      "embedded_bytes": 184887
+    },
+    "belly_scale_tmp_normal": {
+      "name": "belly_scale_tmp_normal",
+      "mime": "image/jpeg",
+      "embedded_bytes": 116373
+    },
+    "monster_belly_albedo": {
+      "width": 512,
+      "height": 512,
+      "colorspace": "sRGB",
+      "format": "JPEG",
+      "name": "monster_belly_albedo",
+      "mime": "image/jpeg",
+      "embedded_bytes": 74229
+    },
+    "belly_scale_tmp_rough": {
+      "name": "belly_scale_tmp_rough",
+      "mime": "image/png",
+      "embedded_bytes": 180707
+    },
+    "monster_skin_dark_normal": {
+      "width": 1024,
+      "height": 1024,
+      "colorspace": "Non-Color",
+      "format": "JPEG",
+      "name": "monster_skin_dark_normal",
+      "mime": "image/jpeg",
+      "embedded_bytes": 275955
+    },
+    "monster_skin_dark_albedo": {
+      "width": 1024,
+      "height": 1024,
+      "colorspace": "sRGB",
+      "format": "JPEG",
+      "name": "monster_skin_dark_albedo",
+      "mime": "image/jpeg",
+      "embedded_bytes": 149017
+    },
+    "monster_skin_dark_rough": {
+      "width": 512,
+      "height": 512,
+      "colorspace": "Non-Color",
+      "format": "JPEG",
+      "name": "monster_skin_dark_rough",
+      "mime": "image/png",
+      "embedded_bytes": 184179
+    },
+    "concrete_dark_normal": {
+      "width": 512,
+      "height": 512,
+      "colorspace": "Non-Color",
+      "format": "JPEG",
+      "name": "concrete_dark_normal",
+      "mime": "image/jpeg",
+      "embedded_bytes": 5127
+    },
+    "concrete_dark_albedo": {
+      "width": 512,
+      "height": 512,
+      "colorspace": "sRGB",
+      "format": "JPEG",
+      "name": "concrete_dark_albedo",
+      "mime": "image/jpeg",
+      "embedded_bytes": 29634
+    },
+    "bark_normal": {
+      "width": 512,
+      "height": 512,
+      "colorspace": "Non-Color",
+      "format": "JPEG",
+      "name": "bark_normal",
+      "mime": "image/jpeg",
+      "embedded_bytes": 35603
+    },
+    "bark_albedo": {
+      "width": 512,
+      "height": 512,
+      "colorspace": "sRGB",
+      "format": "JPEG",
+      "name": "bark_albedo",
+      "mime": "image/jpeg",
+      "embedded_bytes": 32464
+    },
+    "glass_tower_emissive": {
+      "width": 1024,
+      "height": 1024,
+      "colorspace": "sRGB",
+      "format": "JPEG",
+      "name": "glass_tower_emissive",
+      "mime": "image/jpeg",
+      "embedded_bytes": 59963
+    },
+    "glass_tower_albedo": {
+      "width": 1024,
+      "height": 1024,
+      "colorspace": "sRGB",
+      "format": "JPEG",
+      "name": "glass_tower_albedo",
+      "mime": "image/jpeg",
+      "embedded_bytes": 195287
+    },
+    "glass_tower_rough": {
+      "width": 512,
+      "height": 512,
+      "colorspace": "Non-Color",
+      "format": "JPEG",
+      "name": "glass_tower_rough",
+      "mime": "image/png",
+      "embedded_bytes": 6513
+    },
+    "storefront_emissive": {
+      "width": 1024,
+      "height": 512,
+      "colorspace": "sRGB",
+      "format": "JPEG",
+      "name": "storefront_emissive",
+      "mime": "image/jpeg",
+      "embedded_bytes": 20181
+    },
+    "storefront_albedo": {
+      "width": 1024,
+      "height": 512,
+      "colorspace": "sRGB",
+      "format": "JPEG",
+      "name": "storefront_albedo",
+      "mime": "image/jpeg",
+      "embedded_bytes": 55958
+    },
+    "stone_facade_normal": {
+      "width": 512,
+      "height": 512,
+      "colorspace": "Non-Color",
+      "format": "JPEG",
+      "name": "stone_facade_normal",
+      "mime": "image/jpeg",
+      "embedded_bytes": 5120
+    },
+    "stone_facade_albedo": {
+      "width": 512,
+      "height": 512,
+      "colorspace": "sRGB",
+      "format": "JPEG",
+      "name": "stone_facade_albedo",
+      "mime": "image/jpeg",
+      "embedded_bytes": 33066
+    },
+    "concrete_panel_normal": {
+      "width": 512,
+      "height": 512,
+      "colorspace": "Non-Color",
+      "format": "JPEG",
+      "name": "concrete_panel_normal",
+      "mime": "image/jpeg",
+      "embedded_bytes": 5123
+    },
+    "concrete_panel_albedo": {
+      "width": 512,
+      "height": 512,
+      "colorspace": "sRGB",
+      "format": "JPEG",
+      "name": "concrete_panel_albedo",
+      "mime": "image/jpeg",
+      "embedded_bytes": 43113
+    },
+    "glass_midrise_emissive": {
+      "width": 1024,
+      "height": 1024,
+      "colorspace": "sRGB",
+      "format": "JPEG",
+      "name": "glass_midrise_emissive",
+      "mime": "image/jpeg",
+      "embedded_bytes": 40083
+    },
+    "glass_midrise_albedo": {
+      "width": 1024,
+      "height": 1024,
+      "colorspace": "sRGB",
+      "format": "JPEG",
+      "name": "glass_midrise_albedo",
+      "mime": "image/jpeg",
+      "embedded_bytes": 155869
+    },
+    "glass_midrise_rough": {
+      "width": 512,
+      "height": 512,
+      "colorspace": "Non-Color",
+      "format": "JPEG",
+      "name": "glass_midrise_rough",
+      "mime": "image/png",
+      "embedded_bytes": 6396
+    },
+    "leaf_clump_albedo": {
+      "width": 256,
+      "height": 256,
+      "colorspace": "sRGB",
+      "format": "JPEG",
+      "name": "leaf_clump_albedo",
+      "mime": "image/jpeg",
+      "embedded_bytes": 9259
+    },
+    "brick_muted_normal": {
+      "width": 512,
+      "height": 512,
+      "colorspace": "Non-Color",
+      "format": "JPEG",
+      "name": "brick_muted_normal",
+      "mime": "image/jpeg",
+      "embedded_bytes": 5151
+    },
+    "brick_muted_albedo": {
+      "width": 512,
+      "height": 512,
+      "colorspace": "sRGB",
+      "format": "JPEG",
+      "name": "brick_muted_albedo",
+      "mime": "image/jpeg",
+      "embedded_bytes": 54652
+    },
+    "asphalt_normal": {
+      "width": 1024,
+      "height": 1024,
+      "colorspace": "Non-Color",
+      "format": "JPEG",
+      "name": "asphalt_normal",
+      "mime": "image/jpeg",
+      "embedded_bytes": 18257
+    },
+    "asphalt_albedo": {
+      "width": 1024,
+      "height": 1024,
+      "colorspace": "sRGB",
+      "format": "JPEG",
+      "name": "asphalt_albedo",
+      "mime": "image/jpeg",
+      "embedded_bytes": 362434
+    },
+    "asphalt_rough": {
+      "width": 512,
+      "height": 512,
+      "colorspace": "Non-Color",
+      "format": "JPEG",
+      "name": "asphalt_rough",
+      "mime": "image/png",
+      "embedded_bytes": 36781
+    },
+    "sidewalk_slab_normal": {
+      "width": 512,
+      "height": 512,
+      "colorspace": "Non-Color",
+      "format": "JPEG",
+      "name": "sidewalk_slab_normal",
+      "mime": "image/jpeg",
+      "embedded_bytes": 5121
+    },
+    "sidewalk_slab_albedo": {
+      "width": 512,
+      "height": 512,
+      "colorspace": "sRGB",
+      "format": "JPEG",
+      "name": "sidewalk_slab_albedo",
+      "mime": "image/jpeg",
+      "embedded_bytes": 43858
+    },
+    "leaves_broadleaf_albedo": {
+      "width": 512,
+      "height": 512,
+      "colorspace": "sRGB",
+      "format": "PNG",
+      "name": "leaves_broadleaf_albedo",
+      "mime": "image/png",
+      "embedded_bytes": 96203
+    },
+    "leaves_light_albedo": {
+      "width": 512,
+      "height": 512,
+      "colorspace": "sRGB",
+      "format": "PNG",
+      "name": "leaves_light_albedo",
+      "mime": "image/png",
+      "embedded_bytes": 90476
+    },
+    "leaves_blossom_albedo": {
+      "width": 512,
+      "height": 512,
+      "colorspace": "sRGB",
+      "format": "PNG",
+      "name": "leaves_blossom_albedo",
+      "mime": "image/png",
+      "embedded_bytes": 101253
+    },
+    "leaves_pine_albedo": {
+      "width": 512,
+      "height": 512,
+      "colorspace": "sRGB",
+      "format": "PNG",
+      "name": "leaves_pine_albedo",
+      "mime": "image/png",
+      "embedded_bytes": 129195
+    },
+    "leaves_palm_albedo": {
+      "width": 512,
+      "height": 512,
+      "colorspace": "sRGB",
+      "format": "PNG",
+      "name": "leaves_palm_albedo",
+      "mime": "image/png",
+      "embedded_bytes": 91799
+    }
+  },
+  "total_triangles": 82642,
+  "total_bytes": 8029024,
   "npc_usage": "Load npc_a.glb, npc_b.glb, or npc_c.glb per civilian; each has its own rig and Idle Walk Run Panic Fall clips. NPC_A and NPC_B inside city_kit.glb stay as static backdrop figures for compatibility.",
-  "city_usage": "Extract city_kit.glb nodes by name and instance the named piece; every piece origin is its ground center. Loading the whole kit shows the preview grid, so use that only as a distant backdrop.",
+  "city_usage": "Extract city_kit.glb nodes by name, reset the preview grid node translation to zero, then place the piece; every origin is its ground center. Buildings cars and props face +Z in Godot: east side of a Z avenue yaw -PI/2, west side yaw +PI/2. NPC_A and NPC_B face +Z, child yaw PI. Loading shows the preview grid.",
+  "orientation": {
+    "starboy_npc_weapons": "face +Z in Godot, gameplay child yaw PI, do not flip the GLB",
+    "giant_monster": "faces +Z in Godot, child yaw 0, weak points +Z",
+    "city_buildings_cars_props": "face +Z in Godot, east yaw -PI/2, west yaw +PI/2 on a Z avenue",
+    "road_segment": "length along Godot Z, 9 m carriageway along X"
+  },
+  "tree_wind": "COLOR_0 red channel is wind sway weight, 0 at trunk and roots, 1 at leaf card tips. Leaf materials are alpha MASK: LeavesWindAlpha, LeavesLightWindAlpha, BlossomWindAlpha, PineNeedlesWindAlpha, PalmFrondsWindAlpha.",
   "limitations": [
     "Rigid vertex-group skinning: each body part follows one bone, so joints stay chunky-stylized rather than smoothly deforming.",
     "No facial blendshapes, finger bones, or cloth simulation; the scarf tail and backpack follow the chest rigidly.",
-    "Materials are flat colors with emissive accents; no textures.",
-    "Weapons are separate GLB files with grip origins; attach them to a hand bone in Godot and tune the offset per weapon.",
-    "City kit pieces arrive in a preview grid; extract and reposition the named nodes when building streets.",
-    "Titan Death is a forward collapse keyed on the hips; feet can clip the ground briefly at the end of the fall."
+    "Monster and city textures are procedural and embedded in the GLB files; the largest texture is 1024 px, so Android VRAM stays bounded. Godot import compression still applies on export.",
+    "Weapons are separate GLB files with grip origins and muzzles toward +Z in Godot; gameplay child yaw PI turns them to aim.",
+    "City kit pieces arrive in a preview grid; extract, reset node translation, and reposition the named nodes when building.",
+    "Monster Death is a forward collapse keyed on the hips; feet can clip the ground briefly at the end of the fall.",
+    "Leaf cards are alpha MASK planes; wind sway needs a Godot shader reading COLOR_0 red, the weight is baked but no shader ships inside the GLB."
   ]
 }

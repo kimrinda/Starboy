@@ -4,6 +4,8 @@ extends SceneTree
 ## Exits 0 when every check passes, 1 otherwise.
 
 const Rules := preload("res://scripts/game_rules.gd")
+const Synth := preload("res://scripts/synth_audio.gd")
+const City := preload("res://scripts/city_builder.gd")
 
 var failures := 0
 var checks := 0
@@ -22,6 +24,12 @@ func _init() -> void:
 	_test_save_roundtrip()
 	_test_version_compare()
 	_test_settings()
+	_test_orientation_contract()
+	_test_city_palette_and_trees()
+	_test_weapon_feel_profiles()
+	_test_wounds_and_roar()
+	_test_lighting_quality()
+	_test_hitscan_blocking()
 	if failures == 0:
 		print("STARBOY TESTS PASSED (%d checks)" % checks)
 		quit(0)
@@ -287,15 +295,15 @@ func _test_save_roundtrip() -> void:
 
 
 func _test_version_compare() -> void:
-	check(Rules.VERSION == "0.2.0", "current version is 0.2.0")
+	check(Rules.VERSION == "0.3.0", "current version is 0.3.0")
 	check(Rules.compare_versions("0.2.0", "0.2.0") == 0, "equal versions")
 	check(Rules.compare_versions("v0.3.0", "0.2.0") == 1, "newer minor wins")
 	check(Rules.compare_versions("0.2.0", "0.10.0") == -1,
 		"numeric compare, not string compare")
 	check(Rules.compare_versions("1.0.0", "0.9.9") == 1, "major wins")
-	check(Rules.is_newer_version("v0.2.1", Rules.VERSION),
+	check(Rules.is_newer_version("v0.3.1", Rules.VERSION),
 		"patch release is an update")
-	check(not Rules.is_newer_version("v0.2.0", Rules.VERSION),
+	check(not Rules.is_newer_version("v0.3.0", Rules.VERSION),
 		"same release is not an update")
 	check(not Rules.is_newer_version("v0.1.0", Rules.VERSION),
 		"older release is not an update")
@@ -314,3 +322,171 @@ func _test_settings() -> void:
 	check(bool(normalized["fullscreen"]), "fullscreen survives")
 	var defaults := Rules.normalize_settings({})
 	check(defaults.has("sfx_volume"), "missing settings get defaults")
+
+
+func _test_orientation_contract() -> void:
+	# Root cause of the 0.2.0 backward hero: GLB characters face +Z while
+	# facing_yaw assumes a -Z root. The PI child yaw must make the visual
+	# face agree with velocity for every move input and camera yaw.
+	check_near(Rules.MODEL_CHILD_YAW, PI, "GLB child yaw correction is PI")
+	check_near(Rules.WEAPON_CHILD_YAW, PI, "weapon child yaw correction is PI")
+	check_near(Rules.MONSTER_MODEL_CHILD_YAW, 0.0, "monster child yaw is zero")
+	var inputs := [Vector2(0, -1), Vector2(-1, 0), Vector2(0, 1),
+		Vector2(1, 0), Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1),
+		Vector2(1, 1)]
+	var names := ["W", "A", "S", "D", "W+A", "W+D", "S+A", "S+D"]
+	for cam_yaw in [0.0, 0.7, PI, -2.1, 3.0]:
+		for i in inputs.size():
+			var wish := Rules.wish_direction(inputs[i], cam_yaw)
+			var visual := Rules.visual_forward(Rules.facing_yaw(wish))
+			check(visual.dot(wish.normalized()) > 0.999,
+				"visual face matches velocity for %s at cam yaw %.2f"
+					% [names[i], cam_yaw])
+		# Aiming: body faces the crosshair while strafing or backpedaling.
+		var aim_visual := Rules.visual_forward(
+			Rules.facing_yaw(Rules.camera_forward(cam_yaw)))
+		check(aim_visual.dot(Rules.camera_forward(cam_yaw)) > 0.999,
+			"aim face matches camera forward at yaw %.2f" % cam_yaw)
+		check(Rules.locomotion_clip(true, Vector2(-1, 0), 4.0, false,
+			false, false) == "StrafeLeft", "strafe left clip while aiming")
+		check(Rules.locomotion_clip(true, Vector2(0, 1), 4.0, false,
+			false, false) == "Backpedal", "backpedal clip while aiming")
+	# Dash, jump and shoot clips win over locomotion.
+	check(Rules.locomotion_clip(false, Vector2(0, -1), 9.0, false, true,
+		false) == "Dash", "dash clip")
+	check(Rules.locomotion_clip(false, Vector2(0, -1), 7.0, true, false,
+		false) == "Jump", "jump clip")
+	check(Rules.locomotion_clip(true, Vector2.ZERO, 0.0, false, false,
+		true) == "Shoot", "shoot clip")
+	# Monster visual forward follows its +Z root with no child flip.
+	for yaw in [0.0, 1.2, PI, -0.8]:
+		var visual := Rules.visual_forward(yaw, Rules.MONSTER_MODEL_CHILD_YAW)
+		check(visual.dot(Rules.monster_forward(yaw)) > 0.999,
+			"monster face matches root forward at yaw %.2f" % yaw)
+	# Without the correction the face would oppose velocity. This is the
+	# regression guard for the exact 0.2.0 bug.
+	var broken := Rules.visual_forward(Rules.facing_yaw(Vector3(0, 0, -1)), 0.0)
+	check(broken.dot(Vector3(0, 0, -1)) < -0.999,
+		"uncorrected GLB face opposes W velocity, the old bug")
+
+
+func _test_city_palette_and_trees() -> void:
+	check(Rules.is_asphalt(Rules.ASPHALT_COLOR), "asphalt is near black")
+	check(not Rules.is_asphalt(Color(0.42, 0.5, 0.42)),
+		"the old green ground is not asphalt")
+	check(Rules.ASPHALT_COLOR.g <= Rules.ASPHALT_COLOR.b + 0.03,
+		"asphalt green channel never dominates")
+	check(not Rules.is_warm_dominant(Rules.URBAN_GROUND_COLOR),
+		"urban ground is not warm")
+	check(not Rules.is_warm_dominant(Rules.PLAZA_COLOR), "plaza is stone gray")
+	for color in Rules.BUILDING_PALETTE:
+		check(not Rules.is_warm_dominant(color),
+			"facade palette has no orange or cream tower")
+	for tint in Rules.GLASS_TINTS:
+		check(tint.b > tint.r, "glass tints read blue")
+	check(City.CROSSWALKS.size() == 4, "four crosswalks registered")
+	check(Rules.TREE_SPECIES.size() >= 4, "at least four tree species")
+	var species_names := {}
+	for i in Rules.TREE_SPECIES.size():
+		var species := Rules.tree_species(i)
+		species_names[String(species["name"])] = true
+		check(int(species["branches"]) >= 5,
+			"%s has real branches" % species["name"])
+		check(int(species["clusters"]) >= 6,
+			"%s canopy is many clusters, not one ball" % species["name"])
+	check(species_names.size() == Rules.TREE_SPECIES.size(),
+		"tree species names are unique")
+
+
+func _test_weapon_feel_profiles() -> void:
+	for i in Rules.weapon_count():
+		var weapon_id := String(Rules.weapon(i)["id"])
+		var fx := Rules.weapon_fx(weapon_id)
+		check((fx["visual"] as Array).size() >= 3,
+			"%s has layered visual effects" % weapon_id)
+		check((fx["audio"] as Array).size() >= 3,
+			"%s declares layered audio" % weapon_id)
+		check(Synth.profile_layer_count(weapon_id) >= 3,
+			"%s synth profile has at least three layers" % weapon_id)
+	for effect in ["explosion", "debris", "glass_shatter", "flesh_hit",
+			"roar", "car_alarm", "thock", "sizzle"]:
+		check(Synth.profile_layer_count(effect) >= 3,
+			"%s synth profile is layered" % effect)
+	var bazooka_visual: Array = Rules.weapon_fx("bazooka")["visual"]
+	for layer in ["backblast", "smoke_trail", "motor_flame", "spin",
+			"fireball", "shockwave", "debris", "scorch", "hitstop"]:
+		check(layer in bazooka_visual, "bazooka has %s" % layer)
+	check("core_beam" in Rules.weapon_fx("laser")["visual"]
+		and "glow_beam" in Rules.weapon_fx("laser")["visual"],
+		"laser has core and glow beams")
+	check("tracer" in Rules.weapon_fx("sniper")["visual"],
+		"sniper fires a tracer")
+	check("arc_trail" in Rules.weapon_fx("sword")["visual"],
+		"sword leaves an arc trail")
+
+
+func _test_wounds_and_roar() -> void:
+	check(Rules.classify_wound("head", 1.2, 25.8) == "eye",
+		"high side head hit is an eye wound")
+	check(Rules.classify_wound("head", 0.0, 23.2) == "jaw",
+		"low head hit is a jaw wound")
+	check(Rules.classify_wound("head", 0.0, 24.6) == "head",
+		"center head hit stays head")
+	check(Rules.classify_wound("body", -5.6, 15.5) == "arm_left",
+		"left body hit is an arm wound")
+	check(Rules.classify_wound("body", 5.6, 15.5) == "arm_right",
+		"right body hit is an arm wound")
+	check(Rules.classify_wound("knee", -2.6, 6.4) == "leg_left",
+		"left knee hit is a leg wound")
+	check(Rules.classify_wound("core", 0.0, 17.5) == "core",
+		"core hit stays core")
+	check(Rules.wound_reaction("eye") == "blind_flinch", "eye flinches")
+	check(Rules.wound_reaction("jaw") == "bite_roar", "jaw bites and roars")
+	check(Rules.wound_reaction("leg_left") == "limp", "leg wound limps")
+	check(Rules.wound_reaction("core") == "core_crack", "core cracks")
+	var roar: Dictionary = Rules.ROAR_PROFILE
+	check(int(roar["rings"]) >= 3, "roar emits visible sound rings")
+	check(float(roar["panic_radius"]) > 50.0, "roar panics the street")
+	check(float(roar["alarm_radius"]) > 40.0, "roar sets off car alarms")
+	check((roar["audio"] as Array).size() >= 4, "roar audio is layered")
+	check(Synth.profile_layer_count("roar") >= 4, "roar synth is layered")
+
+
+func _test_lighting_quality() -> void:
+	var light: Dictionary = Rules.LIGHTING_PROFILE
+	check(float(light["saturation"]) >= 0.95
+		and float(light["saturation"]) <= 1.08,
+		"saturation stays natural, not oversaturated")
+	check(float(light["exposure"]) >= 0.9 and float(light["exposure"]) <= 1.1,
+		"exposure stays natural, not washed")
+	check(float(light["ambient_energy"]) > 0.25,
+		"shade side stays readable")
+	check(float(light["fog_density"]) < 0.0012, "fog stays light")
+	var low := Rules.quality_profile(0)
+	var mid := Rules.quality_profile(1)
+	var high := Rules.quality_profile(2)
+	check(float(low["scaling"]) < float(mid["scaling"])
+		and float(mid["scaling"]) <= float(high["scaling"]),
+		"render scaling rises with quality")
+	check(float(low["particle_scale"]) < float(high["particle_scale"]),
+		"particles scale with quality for Android")
+	check(int(low["effect_cap"]) < int(high["effect_cap"]),
+		"effect cap scales with quality")
+	check(float(low["shadow_distance"]) > 60.0,
+		"low quality keeps shadows at shorter range")
+
+
+func _test_hitscan_blocking() -> void:
+	var boxes: Array = [{"center": Vector3(20, 10, 0),
+		"size": Vector3(14, 20, 15)}]
+	var blocked := Rules.ray_aabb_distance(Vector3.ZERO, Vector3(1, 0, 0),
+		boxes, 200.0)
+	check_near(blocked, 13.0, "hitscan stops at the facade")
+	check(Rules.ray_aabb_distance(Vector3.ZERO, Vector3(0, 0, -1),
+		boxes, 200.0) < 0.0, "ray past the building misses")
+	check(Rules.ray_aabb_distance(Vector3.ZERO, Vector3(1, 0, 0),
+		boxes, 10.0) < 0.0, "building beyond range does not block")
+	check(Rules.point_in_boxes(Vector3(20, 5, 0), boxes),
+		"projectile inside facade box registers")
+	check(not Rules.point_in_boxes(Vector3(0, 5, 0), boxes),
+		"projectile on the avenue is clear")

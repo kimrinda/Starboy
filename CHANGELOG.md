@@ -8,6 +8,53 @@ matches the release tag.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-22
+
+### Fixed
+
+- The hero, pedestrians and held weapons no longer face backward. The
+  Blender models face +Z after glTF export, so the game now applies the
+  matching child yaw correction. W, A, S, D, diagonals, strafe,
+  backpedal, dash, jump, aim and shooting all agree with the body.
+- The avenue is black asphalt with aggregate texture, patches, tar
+  seams, white and yellow markings, crosswalks, curbs, drains and
+  manholes. The plaza and sidewalks use gray concrete and stone.
+- Lighting now comes from one clear sun direction with readable shade,
+  controlled sky ambient, natural exposure and softer fog, instead of
+  flat glare from every angle.
+
+### Changed
+
+- The giant monster was remodeled as a scarier original kaiju with
+  rough scaled skin, back spikes, a tail, claws, a heavy jaw, sharp
+  teeth and a fierce brow. It roars with layered sound, visible sound
+  rings, dust, camera shake, pedestrian panic and car alarms.
+- Hits now wound the exact monster zone they strike. Head and eye hits
+  spray blood and leave wounds, jaw hits trigger a bite reaction, leg
+  wounds make it limp, arm wounds make it guard, and the core cracks.
+- Buildings are modern glass and steel towers with curtain walls,
+  mullions, varied lit and dark windows, storefronts, doors, canopies,
+  signage, roof equipment and shattering facade glass. The old random
+  warm facade palette is gone.
+- City trees use several species with tapered trunks, roots, branching
+  limbs and layered leaf clusters that sway in the wind. They still
+  topple as part of city destruction.
+- Every weapon has heavier effects and layered sound. Bazooka and
+  rocket launcher shots have backblast, motor flame, smoke trails,
+  fireball impacts, shockwaves, debris, sparks, dust, scorch marks,
+  sub boom, crackle and falling debris. Laser, sniper, shotgun, bow
+  and sword effects were rebuilt to match their roles.
+- Hitscan shots are blocked by buildings, and projectiles stop at real
+  facade bounds.
+
+### Notes
+
+- The Android APK is debug signed for playtesting. It is not a Play
+  Store release build.
+- Windows remains one standalone exe. The larger size budget is spent
+  on model, texture, effect and audio detail, while Android keeps
+  quality scaling for shadows, particles and render scale.
+
 ## [0.2.0] - 2026-12-21
 
 ### Added
@@ -98,6 +145,7 @@ matches the release tag.
   shots pass through buildings, and balance still needs device
   playtesting.
 
-[Unreleased]: https://github.com/kimrinda/Starboy/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/kimrinda/Starboy/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.3.0
 [0.2.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.2.0
 [0.1.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.1.0

@@ -2,6 +2,11 @@ class_name Actors
 extends RefCounted
 
 const MF := preload("res://scripts/mesh_factory.gd")
+const Rules := preload("res://scripts/game_rules.gd")
+## Orientation contract: gameplay roots face -Z at yaw zero. Blender GLB
+## characters face +Z after glTF export (lens at +Z, backpack at -Z), so
+## every character and weapon GLB child is yawed PI. The monster root is
+## +Z by design and its child yaw stays zero. See game_rules.gd.
 ## Procedural character, monster, car and NPC builders.
 ## Starboy and the monster first try their GLB files and fall back to shaped
 ## procedural meshes when the models are not present yet. Animation hooks
@@ -13,7 +18,10 @@ static func build_player(parent: Node3D) -> Dictionary:
 	root.name = "StarboyVisual"
 	parent.add_child(root)
 	var glb := MF.try_load_glb(root, "res://assets/models/starboy.glb", 1.4)
-	var parts := {"root": root, "glb": glb != null, "anim": _find_animation_player(glb)}
+	if glb != null:
+		glb.rotation.y = Rules.MODEL_CHILD_YAW
+	var parts := {"root": root, "glb": glb != null, "anim": _find_animation_player(glb),
+		"model": glb, "model_child_yaw": Rules.MODEL_CHILD_YAW}
 	# Weapon holder exists either way so every weapon stays playable.
 	var holder := Node3D.new()
 	holder.name = "WeaponHolder"
@@ -77,6 +85,8 @@ static func build_weapon_visual(holder: Node3D, weapon_id: String) -> void:
 	for child in holder.get_children():
 		child.queue_free()
 	var glb_holder := Node3D.new()
+	# Weapon GLBs point their muzzle at +Z; the holder faces -Z.
+	glb_holder.rotation.y = Rules.WEAPON_CHILD_YAW
 	holder.add_child(glb_holder)
 	# Prefer a per-weapon GLB, then one shared weapons GLB, and only shape
 	# the selected weapon from primitives when neither file exists.
@@ -165,11 +175,15 @@ static func build_monster(parent: Node3D) -> Dictionary:
 	root.name = "GiantMonster"
 	parent.add_child(root)
 	var glb := MF.try_load_glb(root, "res://assets/models/giant_monster.glb", 27.0)
-	var parts := {"root": root, "glb": glb != null, "anim": _find_animation_player(glb)}
+	if glb != null:
+		_tame_monster_emission(glb)
+	# No child flip: monster root, weak points and jaw all face +Z.
+	var parts := {"root": root, "glb": glb != null, "anim": _find_animation_player(glb),
+		"model": glb, "model_child_yaw": Rules.MONSTER_MODEL_CHILD_YAW}
 	# Weak points exist even with a GLB body so the fight always works.
-	parts["knee_left"] = _weak_point(root, Vector3(-2.6, 6.4, 1.4), 1.7)
-	parts["knee_right"] = _weak_point(root, Vector3(2.6, 6.4, 1.4), 1.7)
-	parts["core"] = _weak_point(root, Vector3(0, 17.5, 2.6), 2.1)
+	parts["knee_left"] = _weak_point(root, Vector3(-3.3, 6.9, 2.0), 1.7)
+	parts["knee_right"] = _weak_point(root, Vector3(3.3, 6.9, 2.0), 1.7)
+	parts["core"] = _weak_point(root, Vector3(0, 18.1, 4.7), 2.1)
 	if glb != null:
 		return parts
 
@@ -261,15 +275,35 @@ static func build_monster(parent: Node3D) -> Dictionary:
 	return parts
 
 
+static func _tame_monster_emission(root: Node) -> void:
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		for child in node.get_children():
+			stack.append(child)
+		if node is MeshInstance3D:
+			var mesh_instance := node as MeshInstance3D
+			for surface in mesh_instance.mesh.get_surface_count():
+				var mat := mesh_instance.get_surface_override_material(surface)
+				if mat == null:
+					mat = mesh_instance.mesh.surface_get_material(surface)
+				if mat is StandardMaterial3D and mat.resource_name in [
+						"ChestCore", "WeakPoint", "MonsterEye"]:
+					var tuned := (mat as StandardMaterial3D).duplicate() \
+						as StandardMaterial3D
+					tuned.emission_energy_multiplier = 0.65
+					mesh_instance.set_surface_override_material(surface, tuned)
+
+
 static func _weak_point(parent: Node3D, pos: Vector3, radius: float) -> Node3D:
 	var node := Node3D.new()
 	node.position = pos
 	parent.add_child(node)
-	MF.sphere(node, radius * 0.62, Vector3.ZERO,
-		Color(1.0, 0.55, 0.12), 2.0)
-	var ring := MF.torus(node, radius * 0.78, radius * 0.92, Vector3.ZERO,
-		Color(1.0, 0.8, 0.3), 1.2)
-	ring.rotation.x = 0.0
+	MF.sphere(node, radius * 0.38, Vector3.ZERO,
+		Color(0.92, 0.42, 0.08), 0.55)
+	var ring := MF.torus(node, radius * 0.52, radius * 0.62, Vector3.ZERO,
+		Color(0.95, 0.66, 0.18), 0.45)
+	ring.rotation.x = PI * 0.5
 	node.set_meta("radius", radius)
 	return node
 
@@ -280,8 +314,8 @@ static func build_car(parent: Node3D, color: Color) -> Dictionary:
 	var body := MF.box(root, Vector3(1.9, 0.62, 4.4), Vector3(0, 0.62, 0),
 		color, 0.35)
 	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	MF.box(root, Vector3(1.7, 0.58, 2.2), Vector3(0, 1.18, -0.15),
-		Color(0.16, 0.24, 0.34), 0.15)
+	MF.box_mat(root, Vector3(1.7, 0.58, 2.2), Vector3(0, 1.18, -0.15),
+		MF.glass_material(Color(0.22, 0.36, 0.52)))
 	MF.box(root, Vector3(1.94, 0.2, 0.5), Vector3(0, 0.45, 2.15),
 		color.darkened(0.2), 0.5)
 	for side in [-1.0, 1.0]:
@@ -296,7 +330,11 @@ static func build_car(parent: Node3D, color: Color) -> Dictionary:
 				Vector3(wx, 0.37, wz), Color(0.08, 0.08, 0.09), 14)
 			wheel.rotation.z = PI * 0.5
 			wheels.append(wheel)
-	return {"root": root, "wheels": wheels, "body": body}
+	# Alarm beacon, flashed by main when the monster roars nearby.
+	var alarm := MF.sphere(root, 0.13, Vector3(0, 1.62, -0.15),
+		Color(1.0, 0.55, 0.15), 2.4)
+	alarm.visible = false
+	return {"root": root, "wheels": wheels, "body": body, "alarm": alarm}
 
 
 const NPC_GLB_PATHS: Array = [
@@ -320,8 +358,10 @@ static func build_npc(parent: Node3D, rng: RandomNumberGenerator,
 			continue
 		var glb := MF.try_load_glb(root, path, rng.randf_range(1.58, 1.78))
 		if glb != null:
+			glb.rotation.y = Rules.MODEL_CHILD_YAW
 			return {"root": root, "arms": [], "legs": [], "glb": true,
-				"anim": _find_animation_player(glb), "variant": variant_index}
+				"anim": _find_animation_player(glb), "variant": variant_index,
+				"model": glb, "model_child_yaw": Rules.MODEL_CHILD_YAW}
 	var palette: Array = [
 		Color(0.85, 0.4, 0.35), Color(0.35, 0.55, 0.9), Color(0.95, 0.8, 0.3),
 		Color(0.45, 0.8, 0.5), Color(0.8, 0.55, 0.9), Color(0.95, 0.95, 0.95),

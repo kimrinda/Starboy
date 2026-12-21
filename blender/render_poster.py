@@ -151,7 +151,7 @@ def render_scenes():
 
     # ------------------------------------------------------------- poster
     scene = clear(1920, 1080)
-    box("Ground", (0, 26, -0.32), (150, 150, 0.6), (0.34, 0.44, 0.40))
+    box("Ground", (0, 26, -0.32), (150, 150, 0.6), (0.38, 0.44, 0.42))
     box("SidewalkL", (-11.6, 14, 0.02), (5.6, 96, 0.24), (0.58, 0.59, 0.60))
     box("SidewalkR", (11.6, 14, 0.02), (5.6, 96, 0.24), (0.58, 0.59, 0.60))
     for y in (-20, -6, 8, 22, 36, 50):
@@ -174,8 +174,9 @@ def render_scenes():
                       (9.6, 20, 90), (-9.6, 30, -90)):
         city_piece("StreetLamp", (x, y, 0.14), rot_z=rot)
     city_piece("Tree_B_Blossom", (-10.2, 2, 0.14))
-    city_piece("Tree", (10.4, 9, 0.14))
-    city_piece("Tree", (-10.4, 22, 0.14), scale=1.15)
+    city_piece("Tree_D_Palm", (10.4, 9, 0.14))
+    city_piece("Tree_C_Pine", (-10.4, 22, 0.14), scale=1.15)
+    city_piece("Tree", (10.4, 26, 0.14))
     city_piece("BusStop", (10.6, -11, 0.14), rot_z=90)
     city_piece("TrafficLight", (9.8, 27, 0.14), rot_z=90)
     city_piece("RoadBarrier", (-2.6, -5.5, 0.06), rot_z=8)
@@ -188,18 +189,20 @@ def render_scenes():
     # Titan mid avenue, arm raised for the smash.
     character(os.path.join(models, "giant_monster.glb"), "Attack", 10,
               (3.2, 36, 0), rot_z=7, scale=1.42)
-    # Panicking civilians run toward the camera.
+    # Panicking civilians run toward the camera, fronts to -Y here.
     character(os.path.join(models, "npc_a.glb"), "Panic", 5,
               (6.8, -3.5, 0.06), rot_z=-14, scale=1.25)
     character(os.path.join(models, "npc_b.glb"), "Panic", 9,
               (-8.2, 4.5, 0.14), rot_z=16, scale=1.15)
     character(os.path.join(models, "npc_c.glb"), "Run", 6,
               (8.2, 5.5, 0.06), rot_z=-20, scale=1.05)
-    # Hero foreground, aiming down the avenue at the titan.
+    # Hero foreground, back three quarter to camera, aiming down the
+    # avenue at the monster. GLB faces +Z in Godot; gameplay child yaw
+    # PI is a runtime transform, this staging rotates the import only.
     character(os.path.join(models, "starboy.glb"), "Aim", 1,
-              (-6.8, -6.0, 0), rot_z=-32, scale=2.20)
+              (-6.8, -6.0, 0), rot_z=162, scale=2.20)
     laser, _ = import_glb(os.path.join(models, "weapons", "laser.glb"))
-    place(laser, (-5.56, -6.84, 2.36), rot_z=-32, scale=1.88)
+    place(laser, (-5.85, -5.05, 2.36), rot_z=162, scale=1.88)
     # Sky dressing: sun disc and chunky clouds.
     ball("SunDisc", (-34, 95, 46), (7, 2.2, 7), (1.0, 0.82, 0.42),
          emission=1.6)
@@ -254,6 +257,11 @@ def compose():
         a = -math.pi / 2 + i * math.pi / 5
         pts.append((cx + rad * math.cos(a), cy + rad * math.sin(a)))
     draw.polygon(pts, fill=(255, 122, 64), outline=(255, 240, 210), width=4)
+    small_font = ImageFont.truetype(bold, 30)
+    label = "Software render staging"
+    draw.text((1920 - 24 - draw.textlength(label, font=small_font),
+               1080 - 52), label, font=small_font,
+              fill=(200, 215, 235, 220))
     docs_images = os.path.join(ROOT, "docs", "images")
     os.makedirs(docs_images, exist_ok=True)
     poster.save(os.path.join(docs_images, "poster.png"))

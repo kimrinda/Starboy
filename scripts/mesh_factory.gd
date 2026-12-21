@@ -5,6 +5,7 @@ extends RefCounted
 ## caller builds a procedural fallback instead, so the game always runs.
 
 static var _material_cache: Dictionary = {}
+static var _texture_cache: Dictionary = {}
 
 
 static func material(color: Color, roughness: float = 0.85, metallic: float = 0.0,
@@ -187,3 +188,111 @@ static func _combined_aabb(root: Node3D) -> AABB:
 			else:
 				result = result.merge(world)
 	return result
+
+## Deterministic procedural texture: value noise speckle over a base tint.
+## Used for asphalt, concrete and bark so big flat surfaces stop reading as
+## one flat color under the sun. Generated once and cached.
+static func noise_texture(key: String, base: Color, speckle: Color,
+		contrast: float = 0.5, size: int = 512) -> ImageTexture:
+	if _texture_cache.has(key):
+		return _texture_cache[key]
+	var image := Image.create(size, size, false, Image.FORMAT_RGB8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(key)
+	var cells: Array = []
+	for i in 256:
+		cells.append(rng.randf())
+	for y in size:
+		for x in size:
+			var coarse: float = cells[((y / 4) % 16) * 16 + ((x / 4) % 16)]
+			var fine := rng.randf()
+			var t := clampf((coarse * 0.65 + fine * 0.35 - 0.5) * contrast + 0.5, 0.0, 1.0)
+			image.set_pixel(x, y, base.lerp(speckle, t))
+	image.generate_mipmaps()
+	var texture := ImageTexture.create_from_image(image)
+	_texture_cache[key] = texture
+	return texture
+
+
+static func textured_material(key: String, base: Color, speckle: Color,
+		roughness: float = 0.95, uv_scale: float = 6.0,
+		contrast: float = 0.55) -> StandardMaterial3D:
+	var cache_key := "tex|" + key
+	if _material_cache.has(cache_key):
+		return _material_cache[cache_key]
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = noise_texture(key, base, speckle, contrast)
+	mat.roughness = roughness
+	mat.uv1_scale = Vector3(uv_scale, uv_scale, uv_scale)
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	_material_cache[cache_key] = mat
+	return mat
+
+
+## Reflective facade glass. High metallic plus low roughness picks up the
+## sky ambient and sun specular, so towers read as glass, not painted boxes.
+static func glass_material(tint: Color, lit: bool = false) -> StandardMaterial3D:
+	var key := "glass|%s|%s" % [tint.to_html(), str(lit)]
+	if _material_cache.has(key):
+		return _material_cache[key]
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(tint.r, tint.g, tint.b, 0.94)
+	mat.metallic = 0.62
+	mat.roughness = 0.24
+	mat.metallic_specular = 0.9
+	if lit:
+		mat.emission_enabled = true
+		mat.emission = Color(1.0, 0.82, 0.52)
+		mat.emission_energy_multiplier = 0.55
+	_material_cache[key] = mat
+	return mat
+
+
+static func box_mat(parent: Node3D, size: Vector3, pos: Vector3,
+		mat: Material) -> MeshInstance3D:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh.material = mat
+	return _instance(parent, mesh, pos)
+
+
+static func box_mesh_mat(size: Vector3, mat: Material) -> BoxMesh:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh.material = mat
+	return mesh
+
+
+## Tapered limb between two points, for tree branches and roots.
+static func limb(parent: Node3D, from: Vector3, to: Vector3,
+		radius: float, color: Color) -> MeshInstance3D:
+	var length := from.distance_to(to)
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius * 0.55
+	mesh.bottom_radius = radius
+	mesh.height = length
+	mesh.radial_segments = 7
+	mesh.material = material(color, 0.95)
+	var node := _instance(parent, mesh, (from + to) * 0.5)
+	var dir := (to - from).normalized()
+	if dir.length() > 0.01 and absf(dir.dot(Vector3.UP)) < 0.999:
+		node.basis = Basis(Quaternion(Vector3.UP, dir))
+	return node
+
+
+## Flattened low segment leaf cluster. Several of these at varied offsets,
+## scales and greens replace the single canopy ball.
+static func leaf_cluster(parent: Node3D, pos: Vector3, radius: float,
+		color: Color, squash: Vector3) -> MeshInstance3D:
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	mesh.radial_segments = 9
+	mesh.rings = 6
+	mesh.material = material(color, 0.92)
+	var node := _instance(parent, mesh, pos)
+	node.scale = squash
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	return node

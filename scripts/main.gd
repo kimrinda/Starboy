@@ -30,7 +30,19 @@ var state := "menu" # menu, loading, playing, paused, settings, help, over
 var settings_return := "menu"
 var settings: Dictionary = Rules.default_settings()
 var sun: DirectionalLight3D
+var world_environment: WorldEnvironment
 var music_player: AudioStreamPlayer
+var building_boxes: Array = []
+var wound_counts: Dictionary = {}
+var wound_decals: Array = []
+var limp_timer := 0.0
+var head_flinch_timer := 0.0
+var bite_timer := 0.0
+var roar_cooldown := 0.0
+var effect_cap := MAX_EFFECTS
+var particle_scale := 1.0
+var player_shadow: MeshInstance3D
+var monster_shadow: MeshInstance3D
 
 # Player state.
 var player: CharacterBody3D
@@ -173,6 +185,7 @@ func _ready() -> void:
 	var city_data: Dictionary = City.build(self)
 	destructibles = city_data.get("destructibles", [])
 	obstacles = city_data.get("obstacles", [])
+	building_boxes = city_data.get("building_boxes", [])
 	crosswalks = city_data.get("crosswalks", crosswalks)
 	_build_player()
 	_build_monster()
@@ -186,20 +199,63 @@ func _ready() -> void:
 	equip_weapon(0, true)
 	_apply_settings()
 	_refresh_destruction()
+	var capture_path := ""
+	var capture_view := "front"
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--capture="):
-			state = "playing"
-			menu_panel.visible = false
-			monster_root.position.z = -38.0
-			player.position = Vector3(2.5, 0.2, 8.0)
-			cam_yaw = 0.08
-			cam_pitch = -0.08
-			await get_tree().create_timer(2.5).timeout
-			await RenderingServer.frame_post_draw
-			var image := get_viewport().get_texture().get_image()
-			image.save_png(arg.trim_prefix("--capture="))
-			get_tree().quit()
-			return
+			capture_path = arg.trim_prefix("--capture=")
+		elif arg.begins_with("--capture-view="):
+			capture_view = arg.trim_prefix("--capture-view=")
+	if capture_path != "":
+		state = "playing"
+		menu_panel.visible = false
+		hud_root.visible = false
+		monster_root.position = Vector3(0.0, 0.0, -34.0)
+		monster_root.rotation.y = 0.0
+		player.position = Vector3(2.5, 0.2, 10.0)
+		match capture_view:
+			"back":
+				cam_yaw = PI
+			"left":
+				cam_yaw = PI * 0.5
+			"right":
+				cam_yaw = -PI * 0.5
+			"weapon":
+				cam_yaw = 0.35
+				player.position = Vector3(0.0, 0.2, -14.0)
+			"monster":
+				cam_yaw = 0.0
+				player.position = Vector3(6.0, 0.2, -2.0)
+			"roar":
+				cam_yaw = 0.0
+				player.position = Vector3(7.0, 0.2, -4.0)
+			_:
+				cam_yaw = 0.08
+		cam_pitch = -0.05
+		player.rotation.y = Rules.facing_yaw(Rules.camera_forward(cam_yaw))
+		await get_tree().create_timer(1.2).timeout
+		monster_root.position = Vector3(0.0, 0.0, -34.0)
+		monster_root.rotation = Vector3.ZERO
+		monster_target = {}
+		if capture_view == "weapon":
+			equip_weapon(0, true)
+			_fire_weapon(Rules.weapon(0))
+			await get_tree().create_timer(0.35).timeout
+		elif capture_view == "monster":
+			_damage_monster(90.0, "head", monster_root.position
+				+ Vector3(1.2, 25.6, 2.2))
+			state = "paused"
+			await get_tree().create_timer(0.2).timeout
+		elif capture_view == "roar":
+			_monster_roar(1.0, "capture")
+			await get_tree().create_timer(0.45).timeout
+			monster_root.rotation = Vector3.ZERO
+			state = "paused"
+		await RenderingServer.frame_post_draw
+		var image := get_viewport().get_texture().get_image()
+		image.save_png(capture_path)
+		get_tree().quit()
+		return
 	_show_menu()
 	_check_for_updates()
 
@@ -219,42 +275,72 @@ func _setup_audio_buses() -> void:
 
 
 func _build_environment() -> void:
+	# One sun with soft shadows, sky ambient and reflections, ACES at
+	# natural exposure. Saturation near 1 keeps asphalt black, glass blue
+	# and shade readable instead of washed or neon.
+	var profile: Dictionary = Rules.LIGHTING_PROFILE
 	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-52.0, -32.0, 0.0)
-	sun.light_energy = 0.95
-	sun.light_color = Color(1.0, 0.94, 0.84)
+	sun.light_energy = float(profile["sun_energy"])
+	sun.light_color = profile["sun_color"]
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 170.0
+	sun.directional_shadow_max_distance = 150.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.shadow_bias = 0.06
+	sun.shadow_bias = 0.05
+	sun.shadow_normal_bias = 0.08
+	sun.shadow_opacity = float(profile["shadow_opacity"])
+	sun.shadow_blur = 1.2
 	add_child(sun)
 	var env := Environment.new()
 	var sky := Sky.new()
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.22, 0.48, 0.9)
-	sky_mat.sky_horizon_color = Color(0.55, 0.72, 0.92)
-	sky_mat.ground_bottom_color = Color(0.3, 0.34, 0.3)
-	sky_mat.ground_horizon_color = Color(0.74, 0.84, 0.92)
-	sky_mat.sun_angle_max = 18.0
+	sky_mat.sky_top_color = Color(0.2, 0.44, 0.84)
+	sky_mat.sky_horizon_color = Color(0.58, 0.72, 0.9)
+	sky_mat.ground_bottom_color = Color(0.24, 0.26, 0.28)
+	sky_mat.ground_horizon_color = Color(0.68, 0.78, 0.9)
+	sky_mat.sun_angle_max = 16.0
 	sky.sky_material = sky_mat
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.22
+	env.ambient_light_energy = float(profile["ambient_energy"])
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.72, 0.82, 0.94)
-	env.fog_density = 0.0009
+	env.fog_light_color = profile["fog_color"]
+	env.fog_density = float(profile["fog_density"])
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = float(profile["exposure"])
 	env.adjustment_enabled = true
-	env.tonemap_exposure = 0.82
-	env.adjustment_saturation = 1.14
-	env.adjustment_contrast = 1.04
+	env.adjustment_saturation = float(profile["saturation"])
+	env.adjustment_contrast = float(profile["contrast"])
 	env.glow_enabled = true
-	env.glow_intensity = 0.35
-	env.glow_strength = 0.8
-	var world_env := WorldEnvironment.new()
-	world_env.environment = env
-	add_child(world_env)
+	env.glow_intensity = float(profile["glow_intensity"])
+	env.glow_strength = 0.7
+	world_environment = WorldEnvironment.new()
+	world_environment.environment = env
+	add_child(world_environment)
+	# Soft contact shadow discs ground the hero and monster even where the
+	# shadow map is coarse or quality scaling shortens its range.
+	player_shadow = _contact_shadow(0.55)
+	monster_shadow = _contact_shadow(6.5)
+
+
+func _contact_shadow(radius: float) -> MeshInstance3D:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = 0.02
+	mesh.radial_segments = 24
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.02, 0.02, 0.03, 0.22)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mesh.material = mat
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+	return node
 
 
 func _build_player() -> void:
@@ -302,6 +388,7 @@ func _build_traffic() -> void:
 		root.rotation.y = 0.0 if direction > 0.0 else PI
 		var entry := {
 			"root": root, "wheels": car["wheels"], "body": car.get("body"),
+			"alarm": car.get("alarm"), "alarm_timer": 0.0,
 			"direction": direction, "speed": rng.randf_range(8.0, 13.0),
 			"current_speed": 0.0, "honk_cooldown": rng.randf_range(1.0, 5.0),
 			"wrecked": false, "velocity": Vector3.ZERO, "spin": 0.0,
@@ -391,32 +478,45 @@ func _build_pools() -> void:
 	flash_light.omni_range = 16.0
 	flash_light.shadow_enabled = false
 	add_child(flash_light)
-	for i in 10:
-		var particles := GPUParticles3D.new()
-		particles.amount = 30
-		particles.lifetime = 0.75
-		particles.one_shot = true
-		particles.explosiveness = 0.92
-		particles.visibility_aabb = AABB(Vector3(-16, -16, -16), Vector3(32, 32, 32))
-		var process := ParticleProcessMaterial.new()
-		process.direction = Vector3(0, 1, 0)
-		process.spread = 55.0
-		process.initial_velocity_min = 4.0
-		process.initial_velocity_max = 11.0
-		process.gravity = Vector3(0, -13, 0)
-		process.scale_min = 0.6
-		process.scale_max = 1.5
-		particles.process_material = process
-		var draw_mesh := SphereMesh.new()
-		draw_mesh.radius = 0.14
-		draw_mesh.height = 0.28
-		draw_mesh.radial_segments = 8
-		draw_mesh.rings = 5
-		draw_mesh.material = MF.material(Color(1.0, 0.62, 0.25), 0.7, 0.0, 1.3)
-		particles.draw_pass_1 = draw_mesh
-		particles.emitting = false
-		add_child(particles)
-		particle_pool.append(particles)
+	# Typed particle pools: fire, dust and blood each own a shaped soft
+	# sphere material, so bursts never read as square sprites.
+	var pool_specs: Array = [
+		["fire", Color(1.0, 0.58, 0.22), 1.5, 5.0, 12.0, -9.0],
+		["dust", Color(0.72, 0.68, 0.6, 0.55), 0.0, 3.0, 7.0, -2.0],
+		["blood", Color(0.55, 0.05, 0.06), 0.0, 4.0, 10.0, -18.0],
+		["sparks", Color(1.0, 0.82, 0.35), 2.2, 7.0, 15.0, -14.0],
+	]
+	for spec in pool_specs:
+		for i in 4:
+			var particles := GPUParticles3D.new()
+			particles.amount = 34
+			particles.lifetime = 0.8
+			particles.one_shot = true
+			particles.explosiveness = 0.92
+			particles.visibility_aabb = AABB(Vector3(-18, -18, -18),
+				Vector3(36, 36, 36))
+			var process := ParticleProcessMaterial.new()
+			process.direction = Vector3(0, 1, 0)
+			process.spread = 62.0
+			process.initial_velocity_min = float(spec[3])
+			process.initial_velocity_max = float(spec[4])
+			process.gravity = Vector3(0, float(spec[5]), 0)
+			process.scale_min = 0.55
+			process.scale_max = 1.45
+			process.damping_min = 1.2
+			process.damping_max = 2.6
+			particles.process_material = process
+			var draw_mesh := SphereMesh.new()
+			draw_mesh.radius = 0.13
+			draw_mesh.height = 0.26
+			draw_mesh.radial_segments = 8
+			draw_mesh.rings = 5
+			draw_mesh.material = MF.material(spec[1], 0.7, 0.0, float(spec[2]))
+			particles.draw_pass_1 = draw_mesh
+			particles.emitting = false
+			particles.set_meta("kind", String(spec[0]))
+			add_child(particles)
+			particle_pool.append(particles)
 	for i in 16:
 		var label := Label3D.new()
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -472,14 +572,21 @@ func _apply_settings() -> void:
 				linear_to_db(maxf(value, 0.001)))
 			AudioServer.set_bus_mute(index, value <= 0.01)
 	var quality := int(settings["quality"])
+	var profile := Rules.quality_profile(quality)
+	particle_scale = float(profile["particle_scale"])
+	effect_cap = int(profile["effect_cap"])
 	if sun != null:
-		sun.shadow_enabled = quality > 0
-		sun.directional_shadow_max_distance = [90.0, 140.0, 190.0][quality]
+		# Low quality keeps a shorter shadow range instead of dropping
+		# shadows, so shade and contact stay readable on Android.
+		sun.shadow_enabled = true
+		sun.directional_shadow_max_distance = float(profile["shadow_distance"])
+	if world_environment != null and world_environment.environment != null:
+		world_environment.environment.glow_enabled = bool(profile["glow"])
 	var viewport := get_viewport()
 	if viewport != null:
 		viewport.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X,
 			Viewport.MSAA_4X][quality]
-		viewport.scaling_3d_scale = [0.8, 1.0, 1.0][quality]
+		viewport.scaling_3d_scale = float(profile["scaling"])
 	if OS.get_name() != "Android":
 		DisplayServer.window_set_mode(
 			DisplayServer.WINDOW_MODE_FULLSCREEN if bool(settings["fullscreen"])
@@ -604,8 +711,7 @@ func _start_run(continue_run: bool) -> void:
 	show_message("A giant monster is smashing down the avenue.\nShoot its glowing knees, keep destruction under %d%%!" %
 		int(Rules.DESTRUCTION_LIMIT_PERCENT), 5.0)
 	play_sound("alarm", -6.0)
-	play_sound("roar", -3.0)
-	add_shake(0.3)
+	_monster_roar(0.8, "start")
 	_save_run()
 
 
@@ -659,6 +765,11 @@ func _reset_run_state() -> void:
 	kneel_timer = 0.0
 	monster_target = {}
 	monster_direction = 1.0
+	wound_counts.clear()
+	limp_timer = 0.0
+	for decal in wound_decals:
+		(decal as Node).queue_free()
+	wound_decals.clear()
 	npc_casualties = 0
 	npc_rescued = 0
 	npc_escaped = 0
@@ -903,11 +1014,32 @@ func _process(delta: float) -> void:
 				cam_pitch = clampf(cam_pitch - look.y * delta * 1.8 * sensitivity,
 					-0.95, 1.05)
 		_update_camera(delta)
+	_update_world_dressing(delta)
 	_update_hud(delta)
 	if message_timer > 0.0:
 		message_timer -= delta
 		if message_timer <= 0.0:
 			message_label.visible = false
+
+
+## Wind sway on tree canopies and contact shadows tracking their owners.
+func _update_world_dressing(_delta: float) -> void:
+	for entry in destructibles:
+		if String(entry["kind"]) != "tree" or float(entry["damage"]) > 0.5:
+			continue
+		var canopy := (entry["node"] as Node3D).get_node_or_null("Canopy") as Node3D
+		if canopy != null:
+			var phase := float(entry.get("sway_phase", 0.0))
+			canopy.rotation.z = sin(Time.get_ticks_msec() * 0.00115 + phase) * 0.028
+			canopy.rotation.x = cos(Time.get_ticks_msec() * 0.0009 + phase * 1.7) * 0.02
+	if player_shadow != null and player != null:
+		player_shadow.global_position = Vector3(player.global_position.x,
+			0.09, player.global_position.z)
+		var air := clampf(player.global_position.y, 0.0, 4.0)
+		player_shadow.scale = Vector3.ONE * (1.0 - air * 0.09)
+	if monster_shadow != null and monster_root != null:
+		monster_shadow.global_position = Vector3(monster_root.position.x,
+			0.08, monster_root.position.z)
 
 
 func _animate_idle_world(delta: float) -> void:
@@ -955,8 +1087,9 @@ func _update_player(delta: float) -> void:
 		dash_timer = 0.2
 		dash_cooldown = 1.1
 		dash_direction = wish if wish.length() > 0.1 else forward
+		player.rotation.y = Rules.facing_yaw(dash_direction)
 		play_sound("dash", -8.0)
-		burst(player.global_position + Vector3(0, 0.6, 0))
+		burst_kind("dust", player.global_position + Vector3(0, 0.4, 0))
 	if player.is_on_floor():
 		velocity_y = -1.0
 		if Input.is_key_pressed(KEY_SPACE) or touch_jump \
@@ -1152,39 +1285,114 @@ func _aim_direction(spread_deg: float) -> Vector3:
 func _fire_weapon(weapon: Dictionary) -> void:
 	var weapon_id := String(weapon["id"])
 	# Every shot snaps the body to the crosshair first, so attacks follow
-	# aim even when the camera started behind or beside the hero.
+	# aim even when the camera started behind or beside the hero. The GLB
+	# child yaw correction makes the visual face match this root yaw.
 	player.rotation.y = Rules.facing_yaw(Rules.camera_forward(cam_yaw))
 	shoot_timer = 0.28
 	play_sound(weapon_id, -4.0)
-	_flash(_muzzle_position(), weapon["color"], 1.6)
+	var muzzle := _muzzle_position()
+	var aim := _aim_direction(0.0)
+	_flash(muzzle, weapon["color"], 1.6)
+	_muzzle_fx(weapon_id, muzzle, aim, weapon["color"])
 	var origin := camera.global_position
 	match weapon_id:
 		"sword":
 			sword_swing = 1.0
+			_sword_arc_fx()
 			_sword_attack(weapon)
 		"bazooka", "rocket", "bow":
-			_spawn_projectile(weapon, _muzzle_position(),
+			_spawn_projectile(weapon, muzzle,
 				_aim_direction(float(weapon["spread_deg"])))
+			if weapon_id in ["bazooka", "rocket"]:
+				add_shake(0.16 if weapon_id == "bazooka" else 0.11)
 		"laser":
 			var dir := _aim_direction(float(weapon["spread_deg"]))
 			var hit := _raycast_monster(origin, dir, float(weapon["range"]))
-			var end: Vector3 = hit["point"] if hit["hit"] else origin + dir * float(weapon["range"])
-			_beam(_muzzle_position(), end, weapon["color"], 0.07, 0.09)
+			var end: Vector3 = hit["point"]
+			# Core plus wider glow sleeve so the beam reads as energy.
+			_beam(muzzle, end, Color(0.85, 1.0, 1.0), 0.035, 0.1)
+			_beam(muzzle, end, weapon["color"], 0.1, 0.12)
+			_impact_fx(end, weapon_id, bool(hit["hit"]))
 			if hit["hit"]:
-				_damage_monster(float(weapon["damage"]), String(hit["zone"]), hit["point"])
+				_damage_monster(float(weapon["damage"]), String(hit["zone"]), end)
 			else:
 				_collateral_at(end, weapon, 1.6)
-		_: # sniper and shotgun hitscan
+		_: # sniper and shotgun hitscan, blocked by building facades
 			var pellets := int(weapon["pellets"])
 			for i in pellets:
 				var dir := _aim_direction(float(weapon["spread_deg"]))
 				var hit := _raycast_monster(origin, dir, float(weapon["range"]))
-				var end: Vector3 = hit["point"] if hit["hit"] else origin + dir * float(weapon["range"])
-				_beam(_muzzle_position(), end, weapon["color"], 0.028, 0.07)
+				var end: Vector3 = hit["point"]
+				_beam(muzzle, end, weapon["color"],
+					0.02 if weapon_id == "sniper" else 0.014,
+					0.16 if weapon_id == "sniper" else 0.08)
+				if i == 0:
+					_impact_fx(end, weapon_id, bool(hit["hit"]))
 				if hit["hit"]:
-					_damage_monster(float(weapon["damage"]), String(hit["zone"]), hit["point"])
+					_damage_monster(float(weapon["damage"]), String(hit["zone"]), end)
 				elif i == 0:
 					_collateral_at(end, weapon, 1.8)
+			add_shake(0.14 if weapon_id == "sniper" else 0.18)
+
+
+## Muzzle dressing per weapon: shaped flash cone, smoke, backblast behind
+## the tube for launchers, ejected shells for guns.
+func _muzzle_fx(weapon_id: String, muzzle: Vector3, aim: Vector3,
+		color: Color) -> void:
+	match weapon_id:
+		"bazooka", "rocket":
+			_spawn_directional("muzzle", muzzle + aim * 0.5, aim,
+				Color(1.0, 0.62, 0.25), 0.55, 0.12)
+			# Backblast: flame cone and smoke jet behind the shooter.
+			_spawn_directional("muzzle", muzzle - aim * 0.8, -aim,
+				Color(1.0, 0.55, 0.2), 0.7, 0.16)
+			for i in 5:
+				_spawn_effect("smoke", muzzle - aim * (0.6 + float(i) * 0.55)
+					+ Vector3(rng.randf_range(-0.2, 0.2), rng.randf_range(0.0, 0.3),
+						rng.randf_range(-0.2, 0.2)),
+					Color(0.62, 0.61, 0.59, 0.34), 0.65 + float(i) * 0.22, 1.1)
+			burst_kind("dust", muzzle - aim * 1.6 + Vector3(0, -0.6, 0))
+		"sniper", "shotgun":
+			_spawn_directional("muzzle", muzzle + aim * 0.45, aim,
+				Color(1.0, 0.78, 0.35), 0.42, 0.09)
+			for i in 3:
+				_spawn_effect("smoke", muzzle + aim * 0.5
+					+ Vector3(rng.randf_range(-0.15, 0.15),
+						rng.randf_range(0.0, 0.25), rng.randf_range(-0.15, 0.15)),
+					Color(0.66, 0.66, 0.64, 0.34), 0.55, 0.9)
+			_spawn_effect("shell", muzzle + Rules.camera_right(cam_yaw) * 0.25,
+				Color(0.9, 0.72, 0.3), 0.16, 0.7)
+		"laser":
+			_spawn_effect("glow", muzzle, color, 0.4, 0.12)
+		"bow":
+			_spawn_effect("puff", muzzle, Color(0.7, 0.95, 0.6, 0.5), 0.4, 0.25)
+
+
+func _sword_arc_fx() -> void:
+	var center := player.global_position + Vector3(0, 1.25, 0) \
+		+ Rules.camera_forward(cam_yaw) * 1.1
+	var arc := _spawn_effect("arc", center, Color(0.85, 0.95, 1.0, 0.75),
+		2.6, 0.22)
+	arc.rotation.y = player.rotation.y
+	arc.rotation.z = 0.7
+
+
+## Impact dressing shared by hitscan weapons.
+func _impact_fx(point: Vector3, weapon_id: String, hit_monster: bool) -> void:
+	match weapon_id:
+		"laser":
+			burst_kind("sparks", point)
+			_spawn_effect("glow", point, Color(0.4, 0.95, 1.0), 0.8, 0.22)
+			_spawn_effect("smoke", point, Color(0.5, 0.5, 0.52, 0.5), 0.7, 0.8)
+			play_sound("sizzle", -12.0)
+		"sniper":
+			burst_kind("dust", point)
+			if not hit_monster:
+				_spawn_effect("scorch", point + Vector3(0, 0.03, 0),
+					Color(0.05, 0.05, 0.05, 0.7), 0.7, 6.0)
+		"shotgun":
+			burst_kind("sparks", point)
+			burst_kind("dust", point)
 
 
 func _sword_attack(weapon: Dictionary) -> void:
@@ -1205,30 +1413,40 @@ func _sword_attack(weapon: Dictionary) -> void:
 			best_zone = String(zone["zone"])
 			best_point = point
 	if best_zone != "" and best_dist <= reach:
+		play_sound("flesh_hit", -6.0, 1.15)
 		_damage_monster(float(weapon["damage"]), best_zone, best_point)
-		burst(best_point)
 	_collateral_at(center + facing * 2.2, weapon, 2.4)
 
 
 func _monster_zones() -> Array:
+	# Zones follow the monster +Z root convention. Small front zones (eye,
+	# jaw) sit ahead of the body sphere so surface distance picks them.
 	var zones: Array = []
 	var knee_left: Node3D = monster["knee_left"]
 	var knee_right: Node3D = monster["knee_right"]
 	var core: Node3D = monster["core"]
+	var facing := Rules.monster_forward(monster_root.rotation.y)
+	var side := Vector3(cos(monster_root.rotation.y), 0.0,
+		-sin(monster_root.rotation.y))
+	var base := monster_root.global_position
 	zones.append({"zone": "knee", "center": knee_left.global_position, "radius": 1.9})
 	zones.append({"zone": "knee", "center": knee_right.global_position, "radius": 1.9})
 	zones.append({"zone": "core", "center": core.global_position, "radius": 2.3})
-	var facing := Vector3(sin(monster_root.rotation.y), 0.0,
-		cos(monster_root.rotation.y))
 	zones.append({"zone": "head",
-		"center": monster_root.global_position + Vector3(0, 24.6, 0) + facing * 1.2,
-		"radius": 3.0})
+		"center": base + Vector3(0, 24.6, 0) + facing * 1.2, "radius": 3.0})
+	zones.append({"zone": "head",
+		"center": base + Vector3(0, 25.7, 0) + facing * 2.6 + side * 1.05,
+		"radius": 0.95})
+	zones.append({"zone": "head",
+		"center": base + Vector3(0, 23.2, 0) + facing * 2.7, "radius": 1.5})
 	zones.append({"zone": "body",
-		"center": monster_root.global_position + Vector3(0, 16.5, 0),
-		"radius": 5.6})
+		"center": base + Vector3(0, 15.5, 0) + side * 5.6, "radius": 2.6})
+	zones.append({"zone": "body",
+		"center": base + Vector3(0, 15.5, 0) - side * 5.6, "radius": 2.6})
+	zones.append({"zone": "body",
+		"center": base + Vector3(0, 16.5, 0), "radius": 5.6})
 	zones.append({"zone": "armor",
-		"center": monster_root.global_position + Vector3(0, 21.5, 0) - facing,
-		"radius": 4.6})
+		"center": base + Vector3(0, 21.5, 0) - facing, "radius": 4.6})
 	return zones
 
 
@@ -1242,21 +1460,46 @@ func _raycast_monster(origin: Vector3, dir: Vector3, max_range: float) -> Dictio
 			var radius := float(zone["radius"])
 			var to_center := center - origin
 			var t := to_center.dot(dir)
-			if t < 0.0 or t > best_t:
+			if t < 0.0:
 				continue
 			var closest := origin + dir * t
-			if closest.distance_to(center) <= radius:
-				best_t = t
-				best_zone = String(zone["zone"])
-				best_point = closest
+			var miss := closest.distance_to(center)
+			if miss <= radius:
+				# Surface distance, so small front zones beat the body.
+				var surface_t := t - sqrt(maxf(radius * radius - miss * miss, 0.0))
+				if surface_t < best_t:
+					best_t = surface_t
+					best_zone = String(zone["zone"])
+					best_point = origin + dir * surface_t
+	# Buildings block hitscan. A facade closer than the monster eats the
+	# shot, shatters glass and takes collateral instead.
+	var blocked := false
+	var building_t := Rules.ray_aabb_distance(origin, dir, building_boxes,
+		max_range)
+	if building_t > 0.0 and building_t < best_t:
+		best_t = building_t
+		best_zone = ""
+		best_point = origin + dir * building_t
+		blocked = true
+		_glass_shatter_fx(best_point)
 	if dir.y < -0.001:
 		var ground_t := -origin.y / dir.y
 		if ground_t > 0.0 and ground_t < best_t:
 			best_t = ground_t
 			best_zone = ""
 			best_point = origin + dir * ground_t
+			blocked = false
 	return {"hit": best_zone != "", "zone": best_zone, "point": best_point,
-		"distance": best_t}
+		"distance": best_t, "blocked": blocked}
+
+
+func _glass_shatter_fx(point: Vector3) -> void:
+	play_sound("glass_shatter", -10.0)
+	for i in 6:
+		_spawn_effect("shard", point + Vector3(rng.randf_range(-0.4, 0.4),
+			rng.randf_range(-0.4, 0.4), rng.randf_range(-0.4, 0.4)),
+			Color(0.65, 0.85, 0.98, 0.85), rng.randf_range(0.25, 0.6), 0.9)
+	burst_kind("sparks", point)
 
 
 func _spawn_projectile(weapon: Dictionary, from: Vector3, dir: Vector3) -> void:
@@ -1267,24 +1510,38 @@ func _spawn_projectile(weapon: Dictionary, from: Vector3, dir: Vector3) -> void:
 	node.position = from
 	add_child(node)
 	var color: Color = weapon["color"]
+	var flame: MeshInstance3D = null
 	match String(weapon["id"]):
 		"bazooka", "rocket":
 			var body := MF.cylinder(node, 0.14, 0.16, 0.85, Vector3.ZERO,
-				Color(0.35, 0.38, 0.3), 10)
+				Color(0.32, 0.35, 0.3), 10)
 			body.rotation.x = PI * 0.5
 			MF.cone(node, 0.14, 0.32, Vector3(0, 0, -0.58), color, 10).rotation.x = -PI * 0.5
-			MF.sphere(node, 0.2, Vector3(0, 0, 0.55), Color(1.0, 0.65, 0.25), 2.0)
+			for fin in 4:
+				var angle := TAU * float(fin) / 4.0
+				var fin_mesh := MF.box(node, Vector3(0.03, 0.34, 0.3),
+					Vector3(sin(angle) * 0.16, cos(angle) * 0.16, 0.42),
+					Color(0.25, 0.27, 0.25))
+				fin_mesh.rotation.z = -angle
+			flame = MF.cone(node, 0.17, 0.85, Vector3(0, 0, 0.85),
+				Color(1.0, 0.6, 0.2), 10)
+			flame.rotation.x = PI * 0.5
+			flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		"bow":
 			var shaft := MF.cylinder(node, 0.025, 0.025, 0.9, Vector3.ZERO,
 				Color(0.7, 0.72, 0.75), 6)
 			shaft.rotation.x = PI * 0.5
 			MF.cone(node, 0.07, 0.2, Vector3(0, 0, -0.55), color, 8).rotation.x = -PI * 0.5
+			for fletch in 3:
+				var angle := TAU * float(fletch) / 3.0
+				MF.box(node, Vector3(0.02, 0.16, 0.22),
+					Vector3(sin(angle) * 0.07, cos(angle) * 0.07, 0.42), color)
 	node.look_at(from + dir, Vector3.UP)
 	projectiles.append({
 		"node": node, "velocity": dir * float(weapon["projectile_speed"]),
 		"weapon": weapon, "life": 6.0, "trail_timer": 0.0,
+		"flame": flame, "roll": 0.0,
 	})
-	add_shake(0.12)
 
 
 func _update_projectiles(delta: float) -> void:
@@ -1292,18 +1549,39 @@ func _update_projectiles(delta: float) -> void:
 		var proj: Dictionary = projectiles[i]
 		var node: Node3D = proj["node"]
 		var weapon: Dictionary = proj["weapon"]
+		var weapon_id := String(weapon["id"])
 		var velocity: Vector3 = proj["velocity"]
-		if String(weapon["id"]) == "bazooka":
+		if weapon_id == "bazooka":
 			velocity.y -= 3.2 * delta
+		elif weapon_id == "bow":
+			velocity.y -= 6.5 * delta
 		proj["velocity"] = velocity
 		proj["life"] = float(proj["life"]) - delta
 		node.position += velocity * delta
 		if velocity.length() > 0.1:
 			node.look_at(node.position + velocity, Vector3.UP)
+			# Rockets roll around their flight axis, fins and all.
+			if weapon_id in ["bazooka", "rocket"]:
+				proj["roll"] = float(proj["roll"]) + delta * 9.0
+				node.rotate_object_local(Vector3.FORWARD, delta * 9.0)
+		var flame: MeshInstance3D = proj.get("flame")
+		if flame != null:
+			var flicker := 0.85 + 0.35 * sin(elapsed * 55.0 + float(i) * 2.0)
+			flame.scale = Vector3(1.0, flicker, 1.0)
 		proj["trail_timer"] = float(proj["trail_timer"]) - delta
 		if float(proj["trail_timer"]) <= 0.0:
-			proj["trail_timer"] = 0.05
-			_spawn_effect("puff", node.position, weapon["color"], 0.35, 0.4)
+			if weapon_id in ["bazooka", "rocket"]:
+				proj["trail_timer"] = 0.045
+				_spawn_effect("smoke", node.position - velocity.normalized() * 0.6,
+					Color(0.68, 0.67, 0.64, 0.36), 0.6, 1.15)
+				if rng.randf() < 0.5:
+					_spawn_effect("glow", node.position
+						- velocity.normalized() * 0.7,
+						Color(1.0, 0.62, 0.25), 0.5, 0.18)
+			else:
+				proj["trail_timer"] = 0.06
+				_spawn_effect("puff", node.position,
+					Color(0.65, 1.0, 0.55, 0.45), 0.3, 0.35)
 		var exploded := false
 		if monster_state != "dead":
 			for zone in _monster_zones():
@@ -1311,9 +1589,14 @@ func _update_projectiles(delta: float) -> void:
 				if node.position.distance_to(center) <= float(zone["radius"]) + 0.4:
 					exploded = true
 					break
-		# Buildings stop projectiles too, at a collateral cost.
-		if not exploded and absf(node.position.x) > 15.2 and node.position.y < 30.0:
+		# Facades stop projectiles at the real building box.
+		if not exploded and Rules.point_in_boxes(node.position,
+				building_boxes, 0.25):
 			exploded = true
+			if weapon_id == "bow":
+				play_sound("thock", -8.0)
+			else:
+				_glass_shatter_fx(node.position)
 		if node.position.y <= 0.15:
 			node.position.y = 0.15
 			exploded = true
@@ -1326,11 +1609,31 @@ func _update_projectiles(delta: float) -> void:
 func _explode(point: Vector3, weapon: Dictionary) -> void:
 	var splash := float(weapon["splash_radius"])
 	if splash > 0.0:
+		# Layered blast: fireball core, shockwave ring, debris chunks,
+		# sparks, dust, ground scorch, flash, shake and a short hitstop
+		# when the blast is close enough to feel.
 		play_sound("explosion", -3.0)
-		burst(point)
-		_spawn_effect("shockwave", point, Color(1.0, 0.6, 0.25), splash, 0.45)
-		_flash(point, Color(1.0, 0.6, 0.3), 3.2)
-		add_shake(clampf(0.55 - player.global_position.distance_to(point) * 0.008, 0.08, 0.5))
+		play_sound("debris", -8.0)
+		burst_kind("fire", point)
+		burst_kind("sparks", point)
+		burst_kind("dust", point + Vector3(0, 0.4, 0))
+		_spawn_effect("fireball", point, Color(1.0, 0.58, 0.2), splash * 0.85, 0.42)
+		_spawn_effect("shockwave", point, Color(1.0, 0.66, 0.3), splash, 0.5)
+		for i in 8:
+			_spawn_effect("debris", point + Vector3(rng.randf_range(-0.5, 0.5),
+				rng.randf_range(0.0, 0.8), rng.randf_range(-0.5, 0.5)),
+				Color(0.3, 0.29, 0.28), rng.randf_range(0.3, 0.8), 1.15)
+		for i in 4:
+			_spawn_effect("smoke", point + Vector3(rng.randf_range(-1.2, 1.2),
+				rng.randf_range(0.5, 1.8), rng.randf_range(-1.2, 1.2)),
+				Color(0.3, 0.29, 0.29, 0.42), 1.7, 1.8)
+		_spawn_effect("scorch", Vector3(point.x, 0.06, point.z),
+			Color(0.04, 0.04, 0.04, 0.78), splash * 0.8, 9.0)
+		_flash(point, Color(1.0, 0.62, 0.3), 3.4)
+		var player_dist := player.global_position.distance_to(point)
+		add_shake(clampf(0.6 - player_dist * 0.008, 0.1, 0.55))
+		if player_dist < 26.0:
+			_hitstop(0.045)
 		var best_zone := ""
 		var best_point := point
 		var best_dist := 1e9
@@ -1345,12 +1648,11 @@ func _explode(point: Vector3, weapon: Dictionary) -> void:
 		if best_zone != "" and best_dist <= splash:
 			var damage := Rules.splash_damage(float(weapon["damage"]),
 				maxf(best_dist, 0.0), splash)
-			_damage_monster(damage, best_zone, best_point)
-		# Your own splash chips the city. Aim high, hero.
+			_damage_monster(damage, best_zone, point)
 		_collateral_at(point, weapon, splash)
 	else:
-		play_sound("hit", -6.0)
-		burst(point)
+		play_sound("thock", -6.0)
+		burst_kind("sparks", point)
 		var hit_monster := false
 		if monster_state != "dead":
 			for zone in _monster_zones():
@@ -1387,23 +1689,116 @@ func _damage_monster(base_damage: float, zone: String, point: Vector3) -> void:
 	var core_exposed := monster_state == "kneel"
 	var damage := Rules.apply_damage(base_damage, zone, core_exposed)
 	monster_hp = maxf(monster_hp - damage, 0.0)
+	# Local hit coordinates refine the wound: eye, jaw, arm or leg.
+	var yaw := monster_root.rotation.y
+	var rel := point - monster_root.global_position
+	var local_x := rel.dot(Vector3(cos(yaw), 0.0, -sin(yaw)))
+	var local_z := rel.dot(Rules.monster_forward(yaw))
+	var wound := Rules.classify_wound(zone, local_x, point.y)
+	wound_counts[wound] = int(wound_counts.get(wound, 0)) + 1
 	_show_damage_number(point, damage, zone)
-	burst(point)
+	_wound_fx(wound, point, Vector3(local_x, point.y, local_z), damage)
 	if monster_hurt_timer <= 0.0:
 		monster_hurt_timer = 0.55
-	if zone == "core" and core_exposed:
-		play_sound("core_hit", -4.0)
-		_hitstop(0.055)
-		add_shake(0.22)
-	elif zone == "knee":
-		play_sound("hit", -5.0, 0.85)
-		leg_damage += damage
-		if monster_state == "walk" and Rules.should_stagger(leg_damage, staggers_done):
-			_start_kneel()
-	else:
-		play_sound("hit", -8.0)
+	match Rules.wound_reaction(wound):
+		"blind_flinch", "flinch":
+			head_flinch_timer = 0.7
+			play_sound("flesh_hit", -5.0, 1.2)
+		"bite_roar":
+			bite_timer = 0.8
+			attack_timer = maxf(attack_timer, 0.8)
+			if roar_cooldown <= 0.0:
+				_monster_roar(0.65, "jaw")
+		"limp":
+			play_sound("flesh_hit", -5.0, 0.85)
+			leg_damage += damage
+			if leg_damage > Rules.stagger_threshold(staggers_done) * 0.45:
+				limp_timer = maxf(limp_timer, 4.0)
+			if monster_state == "walk" and Rules.should_stagger(leg_damage, staggers_done):
+				_start_kneel()
+		"core_crack":
+			if core_exposed:
+				play_sound("core_hit", -4.0)
+				_hitstop(0.055)
+				add_shake(0.22)
+			else:
+				play_sound("hit", -6.0, 0.7)
+				burst_kind("sparks", point)
+		"arm_guard":
+			play_sound("flesh_hit", -6.0, 0.95)
+			attack_timer = maxf(attack_timer, 0.5)
+		_:
+			play_sound("flesh_hit", -8.0)
 	if Rules.monster_defeated(monster_hp):
 		_kill_monster()
+
+
+## Blood spray, a persistent wound mark on the body, a ground pool and
+## zone dressing: eye spray, jaw blood, core crack glow.
+func _wound_fx(wound: String, point: Vector3, local: Vector3,
+		damage: float) -> void:
+	burst_kind("blood", point)
+	if wound in ["head", "eye", "jaw"]:
+		for i in 3:
+			_spawn_effect("blood", point + Vector3(rng.randf_range(-0.6, 0.6),
+				rng.randf_range(-0.3, 0.6), rng.randf_range(-0.6, 0.6)),
+				Color(0.5, 0.04, 0.05, 0.9), rng.randf_range(0.35, 0.7), 0.85)
+	# Wound decal rides the monster root so it tracks the walk.
+	if wound_decals.size() >= 26:
+		var old: Node = wound_decals.pop_front()
+		old.queue_free()
+	var decal := MF.sphere(monster_root, clampf(0.35 + damage * 0.008, 0.4, 1.15),
+		Vector3(local.x, local.y, local.z + 0.25),
+		Color(0.42, 0.03, 0.04, 0.92), 0.0, Vector3(1.0, 1.0, 0.35))
+	decal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	wound_decals.append(decal)
+	if wound == "core":
+		var crack := MF.box(monster_root, Vector3(0.14, 2.6, 0.14),
+			Vector3(local.x, local.y, local.z + 0.5),
+			Color(1.0, 0.5, 0.15), 0.6, 1.8)
+		crack.rotation.z = rng.randf_range(-0.7, 0.7)
+		crack.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		wound_decals.append(crack)
+	# Blood reaches the street and pools there.
+	_spawn_effect("blood_pool", Vector3(point.x + rng.randf_range(-1.5, 1.5),
+		0.07, point.z + rng.randf_range(-1.5, 1.5)),
+		Color(0.4, 0.03, 0.04, 0.8), clampf(damage * 0.03, 0.8, 3.2), 10.0)
+
+
+## Layered roar: growl audio, visible sound rings rolling out from the
+## head, dust at the feet, camera shake, NPC panic and car alarms.
+func _monster_roar(intensity: float, reason: String) -> void:
+	if monster_state == "dead" and reason != "death":
+		return
+	roar_cooldown = 3.5
+	var profile: Dictionary = Rules.ROAR_PROFILE
+	play_sound("roar", -2.0, rng.randf_range(0.92, 1.05))
+	play_sound("stomp", -7.0, 0.6)
+	var head := monster_root.global_position + Vector3(0, 24.0, 0) \
+		+ Rules.monster_forward(monster_root.rotation.y) * 3.0
+	for i in int(profile["rings"]):
+		var ring := _spawn_effect("sound_ring", head,
+			Color(0.65, 0.88, 1.0, 0.65), 17.0 + float(i) * 8.0, 1.15)
+		ring.rotation.y = monster_root.rotation.y
+		ring.set_meta("delay", float(i) * 0.16)
+	for i in int(profile["dust_bursts"]):
+		var angle := TAU * float(i) / float(profile["dust_bursts"])
+		burst_kind("dust", monster_root.global_position
+			+ Vector3(sin(angle) * 5.0, 0.6, cos(angle) * 5.0))
+	var dist := player.global_position.distance_to(monster_root.global_position)
+	add_shake(clampf(float(profile["shake"]) * intensity
+		- dist * 0.004, 0.08, 0.7))
+	for npc in npcs:
+		var npc_pos: Vector3 = (npc["root"] as Node3D).position
+		if npc_pos.distance_to(monster_root.position) < float(profile["panic_radius"]):
+			_npc_start_panic(npc, monster_root.position)
+	for car in cars:
+		var car_pos: Vector3 = (car["root"] as Node3D).position
+		if car_pos.distance_to(monster_root.position) < float(profile["alarm_radius"]) \
+				and not bool(car["wrecked"]):
+			car["alarm_timer"] = rng.randf_range(2.5, 5.0)
+			if rng.randf() < 0.4:
+				play_sound("car_alarm", -16.0, rng.randf_range(0.9, 1.12))
 
 
 func _start_kneel() -> void:
@@ -1411,7 +1806,8 @@ func _start_kneel() -> void:
 	kneel_timer = Rules.KNEEL_TIME
 	staggers_done += 1
 	leg_damage = 0.0
-	play_sound("roar", -3.0, 0.8)
+	limp_timer = 0.0
+	_monster_roar(0.9, "kneel")
 	play_sound("stomp", -2.0)
 	add_shake(0.65)
 	_hitstop(0.09)
@@ -1422,9 +1818,10 @@ func _start_kneel() -> void:
 func _kill_monster() -> void:
 	monster_state = "dead"
 	death_timer = 0.0
-	play_sound("roar", 0.0, 0.65)
+	_monster_roar(1.0, "death")
 	play_sound("explosion", -2.0)
-	burst(monster_root.global_position + Vector3(0, 17, 0))
+	burst_kind("fire", monster_root.global_position + Vector3(0, 17, 0))
+	burst_kind("blood", monster_root.global_position + Vector3(0, 20, 0))
 	_spawn_effect("shockwave", monster_root.global_position + Vector3(0, 8, 0),
 		Color(1.0, 0.75, 0.35), 16.0, 0.9)
 	add_shake(0.9)
@@ -1490,13 +1887,17 @@ func _damage_entry(entry: Dictionary, fraction: float, from: Vector3,
 					+ Vector3(0, rng.randf_range(5.0, 9.0), 0)
 				car["spin"] = rng.randf_range(-3.5, 3.5)
 	elif kind == "building":
+		if before < 0.12 and after >= 0.12:
+			_glass_shatter_fx(_entry_position(entry)
+				+ Vector3(-float(entry.get("side", 1.0)) * 1.0,
+					rng.randf_range(4.0, 10.0), rng.randf_range(-4.0, 4.0)))
 		if before < 0.5 and after >= 0.5:
 			play_sound("crumble", -4.0)
 			add_shake(0.4)
 			show_message("A building is coming down!", 2.2)
 		if before < 1.0 and after >= 1.0:
 			play_sound("crumble", -1.0, 0.8)
-			burst(_entry_position(entry) + Vector3(0, 6, 0))
+			burst_kind("dust", _entry_position(entry) + Vector3(0, 6, 0))
 			add_shake(0.7)
 	_apply_entry_visual(entry)
 	_refresh_destruction()
@@ -1516,7 +1917,9 @@ func _apply_entry_visual(entry: Dictionary) -> void:
 		"building":
 			var side := float(entry.get("side", 1.0))
 			var height := float(entry.get("height", 24.0))
-			node.rotation = Vector3(0.0, 0.0, side * damage * 0.15)
+			var base_rot: Vector3 = entry.get("base_rotation", Vector3.ZERO)
+			node.rotation = Vector3(base_rot.x, base_rot.y,
+				base_rot.z + side * damage * 0.15)
 			node.position.y = -maxf(damage - 0.45, 0.0) * height * 0.42
 			node.scale = Vector3(1.0, 1.0 - maxf(damage - 0.55, 0.0) * 0.85, 1.0)
 			var collider: Node = entry.get("collider")
@@ -1526,8 +1929,13 @@ func _apply_entry_visual(entry: Dictionary) -> void:
 		"road":
 			node.position.y = -damage * 0.14
 		"tree":
-			node.rotation = Vector3(0.0, 0.0,
-				float(entry.get("fall_direction", 1.0)) * damage * 1.32)
+			var tree_base: Vector3 = entry.get("base_rotation", Vector3.ZERO)
+			node.rotation = Vector3(tree_base.x, tree_base.y,
+				tree_base.z + float(entry.get("fall_direction", 1.0))
+					* damage * 1.32)
+			var canopy := node.get_node_or_null("Canopy") as Node3D
+			if canopy != null:
+				canopy.visible = damage < 0.92
 			node.position.y = -damage * 0.15
 		"car":
 			var base_scale: Vector3 = entry.get("base_scale", Vector3.ONE)
@@ -1573,7 +1981,7 @@ func _update_destruction_fx(delta: float) -> void:
 			rng.randf_range(-3.0, 3.0))
 		_spawn_effect("puff", fire_point, Color(0.25, 0.24, 0.24, 0.8), 2.2, 1.3)
 		if rng.randf() < 0.55:
-			burst(fire_point)
+			burst_kind("fire", fire_point)
 
 
 func _end_game(player_won: bool) -> void:
@@ -1598,8 +2006,7 @@ func _end_game(player_won: bool) -> void:
 	if won:
 		play_sound("core_hit", -2.0, 0.8)
 	else:
-		play_sound("roar", -2.0, 0.7)
-		add_shake(0.8)
+		_monster_roar(0.9, "defeat")
 
 
 func _hurt_player(amount: float, from: Vector3) -> void:
@@ -1663,6 +2070,23 @@ func _update_monster(delta: float) -> void:
 		return
 	monster_hurt_timer = maxf(monster_hurt_timer - delta, 0.0)
 	attack_timer = maxf(attack_timer - delta, 0.0)
+	limp_timer = maxf(limp_timer - delta, 0.0)
+	head_flinch_timer = maxf(head_flinch_timer - delta, 0.0)
+	bite_timer = maxf(bite_timer - delta, 0.0)
+	roar_cooldown = maxf(roar_cooldown - delta, 0.0)
+	# Bite and swipe hooks: a hero standing in front of the jaws or arms
+	# gets snapped at, with the Attack clip driving the motion.
+	if state == "playing" and monster_state == "walk" and bite_timer <= 0.0:
+		var to_player := player.global_position - monster_root.position
+		to_player.y = 0.0
+		var facing := Rules.monster_forward(monster_root.rotation.y)
+		if to_player.length() < 13.0 and to_player.length() > 0.1 \
+				and facing.dot(to_player.normalized()) > 0.55:
+			bite_timer = 2.6
+			attack_timer = 0.9
+			play_sound("roar", -8.0, 1.35)
+			if to_player.length() < 9.5:
+				_hurt_player(12.0, monster_root.position)
 	var core_pulse := 1.0 + sin(elapsed * 5.0) * 0.08
 	var core: Node3D = monster["core"]
 	core.scale = Vector3.ONE * (1.3 if monster_state == "kneel" else 0.55) * core_pulse
@@ -1675,7 +2099,7 @@ func _update_monster(delta: float) -> void:
 		if kneel_timer <= 0.0:
 			monster_state = "walk"
 			_update_core_visual()
-			play_sound("roar", -5.0, 1.1)
+			_monster_roar(0.7, "rise")
 			show_message("It is back on its feet. Break its knees again!", 2.6)
 		return
 	if state != "playing":
@@ -1711,7 +2135,8 @@ func _update_monster(delta: float) -> void:
 			attack_timer = 0.9
 			_monster_smash()
 	else:
-		monster_root.position += move_dir * Rules.MONSTER_SPEED * delta
+		var speed_scale := 0.52 if limp_timer > 0.0 else 1.0
+		monster_root.position += move_dir * Rules.MONSTER_SPEED * speed_scale * delta
 		monster_root.position.x = clampf(monster_root.position.x, -10.5, 10.5)
 		monster_root.position.z = clampf(monster_root.position.z, -160.0, 160.0)
 		if absf(monster_root.position.z) > 158.0:
@@ -1719,7 +2144,7 @@ func _update_monster(delta: float) -> void:
 			monster_target = {}
 		monster_root.rotation.y = lerp_angle(monster_root.rotation.y,
 			atan2(move_dir.x, move_dir.z), 1.0 - exp(-2.6 * delta))
-		walk_phase += delta * 1.55
+		walk_phase += delta * (0.85 if limp_timer > 0.0 else 1.55)
 		var step_sign := signf(sin(walk_phase))
 		if step_sign != last_step_sign:
 			last_step_sign = step_sign
@@ -1735,7 +2160,8 @@ func _monster_smash() -> void:
 	var smash_point := Vector3(target_pos.x, 1.0, target_pos.z)
 	play_sound("stomp", -1.0, 0.75)
 	play_sound("crumble", -5.0)
-	burst(smash_point + Vector3(0, 2.5, 0))
+	burst_kind("dust", smash_point + Vector3(0, 2.5, 0))
+	burst_kind("sparks", smash_point + Vector3(0, 1.5, 0))
 	_spawn_effect("shockwave", smash_point, Color(0.8, 0.72, 0.6), 9.0, 0.55)
 	_flash(smash_point + Vector3(0, 3, 0), Color(1.0, 0.7, 0.4), 2.2)
 	var player_dist := player.global_position.distance_to(smash_point)
@@ -1766,7 +2192,7 @@ func _monster_step() -> void:
 	var foot := monster_root.global_position + side * 2.6 * last_step_sign \
 		+ Vector3(sin(monster_root.rotation.y), 0, cos(monster_root.rotation.y)) * 1.5
 	foot.y = 0.4
-	burst(foot)
+	burst_kind("dust", foot)
 	_spawn_effect("shockwave", foot, Color(0.75, 0.7, 0.62), 4.5, 0.5)
 	var dist := player.global_position.distance_to(monster_root.global_position)
 	play_sound("stomp", clampf(-16.0 + 26.0 / maxf(dist, 4.0), -16.0, -3.0))
@@ -1807,6 +2233,11 @@ func _pose_monster(delta: float, kneeling: bool) -> void:
 		if monster_state != "dead":
 			monster_root.rotation.x = lerpf(monster_root.rotation.x,
 				0.16 if kneeling else 0.0, 1.0 - exp(-4.0 * delta))
+			var limp_tilt := sin(walk_phase) * 0.05 if limp_timer > 0.0 else 0.0
+			var flinch := sin(elapsed * 26.0) * 0.035 \
+				if head_flinch_timer > 0.0 else 0.0
+			monster_root.rotation.z = lerpf(monster_root.rotation.z,
+				limp_tilt + flinch, 1.0 - exp(-8.0 * delta))
 		return
 	var body: Node3D = monster["body"]
 	var leg_left: Node3D = monster["leg_left"]
@@ -1857,13 +2288,18 @@ func _update_cars(delta: float) -> void:
 				root.position.y = 0.05
 				if absf(velocity.y) > 3.0:
 					velocity.y = -velocity.y * 0.32
-					burst(root.position + Vector3(0, 0.6, 0))
+					burst_kind("sparks", root.position + Vector3(0, 0.6, 0))
 					play_sound("crumble", -10.0, 1.3)
 				else:
 					velocity = Vector3.ZERO
 					root.rotation.z = clampf(root.rotation.z, -0.5, 0.5)
 			car["velocity"] = velocity
 			continue
+		car["alarm_timer"] = maxf(float(car.get("alarm_timer", 0.0)) - delta, 0.0)
+		var alarm_node: Node3D = car.get("alarm")
+		if alarm_node != null:
+			alarm_node.visible = float(car["alarm_timer"]) > 0.0 \
+				and sin(elapsed * 14.0 + float(cars.find(car))) > 0.0
 		if bool(car["wrecked"]):
 			continue
 		var direction := float(car["direction"])
@@ -2221,9 +2657,16 @@ func _animate_npc(npc: Dictionary, clip: String, speed: float, delta: float) -> 
 # --- Effects ---------------------------------------------------------------------------
 
 func burst(point: Vector3) -> void:
+	burst_kind("fire", point)
+
+
+## Typed pooled burst. Amount scales with the quality profile so Android
+## low keeps the same read with fewer particles.
+func burst_kind(kind: String, point: Vector3) -> void:
 	for particles in particle_pool:
 		var node := particles as GPUParticles3D
-		if not node.emitting:
+		if String(node.get_meta("kind", "")) == kind and not node.emitting:
+			node.amount = maxi(int(34.0 * particle_scale), 8)
 			node.global_position = point
 			node.restart()
 			return
@@ -2257,45 +2700,183 @@ func _beam(from: Vector3, to: Vector3, color: Color, width: float, life: float) 
 	var z_axis := x_axis.cross(dir).normalized()
 	node.global_transform = Transform3D(
 		Basis(x_axis, dir * length, z_axis), (from + to) * 0.5)
-	_register_effect(node, "beam", life, 1.0)
+	_register_effect(node, "beam", life, 1.0, Vector3.ZERO, 0.0)
 
 
-func _spawn_effect(kind: String, point: Vector3, color: Color,
-		size: float, life: float) -> void:
+## Shaped cone flash aimed along a direction, for muzzles and backblast.
+func _spawn_directional(kind: String, point: Vector3, dir: Vector3,
+		color: Color, size: float, life: float) -> Node3D:
 	var node := Node3D.new()
 	node.position = point
 	add_child(node)
-	if kind == "shockwave":
-		var ring := MF.torus(node, 0.82, 1.0, Vector3.ZERO, color, 1.1)
-		ring.rotation.x = PI * 0.5
-		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	else:
-		var puff := MF.sphere(node, 0.32, Vector3.ZERO,
-			Color(color.r, color.g, color.b, 0.55), 0.9)
-		puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var cone := MF.cone(node, 0.32, 1.0, Vector3(0, 0, -0.5), color, 10)
+	cone.rotation.x = -PI * 0.5
+	cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	MF.sphere(node, 0.22, Vector3.ZERO, Color(1.0, 0.9, 0.6), 2.6)
+	if dir.length() > 0.01:
+		node.look_at(point + dir, Vector3.UP)
+	node.scale = Vector3.ONE * size
+	_register_effect(node, kind, life, size, Vector3.ZERO, 0.0)
+	return node
+
+
+## One effect entry point for smoke, fireball, shockwave, sound rings,
+## debris, shards, shells, blood, pools, scorch, glow and sword arcs.
+## Each gets its own fading material so lifetimes never leak.
+func _spawn_effect(kind: String, point: Vector3, color: Color,
+		size: float, life: float) -> Node3D:
+	var node := Node3D.new()
+	node.position = point
+	add_child(node)
+	var velocity := Vector3.ZERO
+	var gravity := 0.0
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 0.85
+	if color.a < 0.999:
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	match kind:
+		"shockwave", "sound_ring":
+			var ring_mesh := TorusMesh.new()
+			ring_mesh.inner_radius = 0.8
+			ring_mesh.outer_radius = 1.0
+			ring_mesh.rings = 28
+			ring_mesh.ring_segments = 8
+			mat.emission_enabled = true
+			mat.emission = color
+			mat.emission_energy_multiplier = 0.9
+			ring_mesh.material = mat
+			var ring := MeshInstance3D.new()
+			ring.mesh = ring_mesh
+			ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node.add_child(ring)
+			if kind == "shockwave":
+				ring.rotation.x = PI * 0.5
+		"fireball", "glow":
+			mat.emission_enabled = true
+			mat.emission = color
+			mat.emission_energy_multiplier = 2.0
+			var ball := MF.sphere(node, 0.5, Vector3.ZERO, color, 2.0)
+			ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		"scorch", "blood_pool":
+			var disc := MF.cylinder(node, 0.5, 0.5, 0.03, Vector3.ZERO,
+				color, 20)
+			disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		"debris", "shard", "shell":
+			var chunk := MF.box(node, Vector3.ONE * 0.32, Vector3.ZERO, color, 0.9)
+			chunk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			velocity = Vector3(rng.randf_range(-4.5, 4.5),
+				rng.randf_range(3.5, 8.5), rng.randf_range(-4.5, 4.5))
+			if kind == "shell":
+				velocity = Rules.camera_right(cam_yaw) * 2.2 \
+					+ Vector3(0, 2.6, 0)
+			gravity = 17.0
+		"blood":
+			var drop := MF.sphere(node, 0.3, Vector3.ZERO, color, 0.0,
+				Vector3(1.0, 1.5, 1.0))
+			drop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			velocity = Vector3(rng.randf_range(-2.5, 2.5),
+				rng.randf_range(0.5, 3.0), rng.randf_range(-2.5, 2.5))
+			gravity = 15.0
+		"arc":
+			var arc_mesh := TorusMesh.new()
+			arc_mesh.inner_radius = 0.72
+			arc_mesh.outer_radius = 1.0
+			arc_mesh.rings = 24
+			arc_mesh.ring_segments = 6
+			mat.emission_enabled = true
+			mat.emission = color
+			mat.emission_energy_multiplier = 1.6
+			arc_mesh.material = mat
+			var arc := MeshInstance3D.new()
+			arc.mesh = arc_mesh
+			arc.scale = Vector3(1.0, 1.0, 0.18)
+			arc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node.add_child(arc)
+		_: # smoke and puff
+			var puff := MF.sphere(node, 0.42, Vector3.ZERO, color, 0.0,
+				Vector3(1.15, 0.8, 1.15))
+			puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			velocity = Vector3(rng.randf_range(-0.4, 0.4), 1.5,
+				rng.randf_range(-0.4, 0.4))
+	# Unique fading material on the visible mesh so smoke, rings and
+	# fireballs dissolve instead of popping out at end of life.
+	if kind in ["smoke", "puff", "fireball", "glow", "scorch", "blood_pool"]:
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		for child in node.get_children():
+			if child is MeshInstance3D:
+				(child as MeshInstance3D).material_override = mat
 	node.scale = Vector3.ONE * 0.2
-	_register_effect(node, kind, life, size)
+	_register_effect(node, kind, life, size, velocity, gravity)
+	var entry: Dictionary = effects[effects.size() - 1]
+	entry["fade_material"] = mat
+	entry["base_alpha"] = color.a
+	return node
 
 
-func _register_effect(node: Node3D, kind: String, life: float, size: float) -> void:
-	if effects.size() >= MAX_EFFECTS:
+func _register_effect(node: Node3D, kind: String, life: float, size: float,
+		velocity: Vector3, gravity: float) -> void:
+	if effects.size() >= effect_cap:
 		var old: Dictionary = effects.pop_front()
 		(old["node"] as Node).queue_free()
-	effects.append({"node": node, "kind": kind, "timer": life, "life": life, "size": size})
+	effects.append({"node": node, "kind": kind, "timer": life, "life": life,
+		"size": size, "velocity": velocity, "gravity": gravity,
+		"spin": Vector3(rng.randf_range(-6.0, 6.0),
+			rng.randf_range(-6.0, 6.0), rng.randf_range(-6.0, 6.0))})
 
 
 func _update_effects(delta: float) -> void:
 	flash_light.light_energy = maxf(flash_light.light_energy - delta * 26.0, 0.0)
 	for i in range(effects.size() - 1, -1, -1):
 		var effect: Dictionary = effects[i]
-		effect["timer"] = float(effect["timer"]) - delta
 		var node: Node3D = effect["node"]
+		var delay := float(node.get_meta("delay", 0.0))
+		if delay > 0.0:
+			node.set_meta("delay", delay - delta)
+			node.visible = false
+			continue
+		node.visible = true
+		effect["timer"] = float(effect["timer"]) - delta
 		var t := 1.0 - float(effect["timer"]) / maxf(float(effect["life"]), 0.01)
-		if String(effect["kind"]) == "shockwave":
-			node.scale = Vector3.ONE * lerpf(0.2, float(effect["size"]), t)
-		elif String(effect["kind"]) == "puff":
-			node.scale = Vector3.ONE * lerpf(0.4, float(effect["size"]) * 1.6, t)
-			node.position.y += delta * 1.6
+		var size := float(effect["size"])
+		var velocity: Vector3 = effect["velocity"]
+		velocity.y -= float(effect["gravity"]) * delta
+		effect["velocity"] = velocity
+		node.position += velocity * delta
+		match String(effect["kind"]):
+			"shockwave", "sound_ring":
+				node.scale = Vector3.ONE * lerpf(0.4, size, sqrt(t))
+			"fireball":
+				node.scale = Vector3.ONE * lerpf(0.5, size, sqrt(t))
+			"glow":
+				node.scale = Vector3.ONE * size * (1.0 - t * 0.5)
+			"smoke", "puff":
+				node.scale = Vector3.ONE * lerpf(0.5, size * 1.7, t)
+			"scorch":
+				node.scale = Vector3(size, 1.0, size)
+			"blood_pool":
+				var grow := size * minf(t * 3.0, 1.0)
+				node.scale = Vector3(grow, 1.0, grow * 0.8)
+			"debris", "shard", "shell", "blood":
+				node.scale = Vector3.ONE * size
+				var spin: Vector3 = effect["spin"]
+				node.rotation += spin * delta
+				if node.position.y < 0.12:
+					node.position.y = 0.12
+					velocity.y = absf(velocity.y) * 0.3
+					effect["velocity"] = velocity
+			"arc":
+				node.scale = Vector3.ONE * lerpf(0.6, size, t)
+				node.rotation.z -= delta * 7.0
+			"muzzle":
+				node.scale = Vector3.ONE * size * (1.0 + t * 0.8)
+		var fade_mat: StandardMaterial3D = effect.get("fade_material")
+		if fade_mat != null and String(effect["kind"]) in \
+				["smoke", "puff", "fireball", "glow", "shockwave",
+				"sound_ring", "arc"]:
+			var c := fade_mat.albedo_color
+			c.a = float(effect.get("base_alpha", 1.0)) * (1.0 - t * t)
+			fade_mat.albedo_color = c
 		if float(effect["timer"]) <= 0.0:
 			node.queue_free()
 			effects.remove_at(i)

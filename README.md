@@ -12,7 +12,7 @@ checks GitHub once for a newer release; everything else works offline.
 
 ![Starboy poster](docs/images/poster.png)
 
-![Starboy prototype staging screenshot](docs/images/prototype-staging.png)
+![Starboy 0.3.0 staging screenshot](docs/images/prototype-staging.png)
 
 Staging screenshot from a scripted camera with software rendering. It is
 not a capture from a phone or a gaming PC.
@@ -125,7 +125,7 @@ preset targets arm64, immersive landscape, package name
 `com.starboy.citydefense`, with internet permission only for the update
 check and install permission only for update installs.
 
-Tagged releases are built by GitHub Actions. Pushing a tag like `v0.2.0`
+Tagged releases are built by GitHub Actions. Pushing a tag like `v0.3.0`
 builds the Android APK and the single Windows exe, then publishes them
 on the Releases page with notes from the matching CHANGELOG section.
 Linux is not part of releases.
@@ -176,15 +176,18 @@ shaped procedural meshes and simpler clips, so the project always runs.
 
 ## Prototype status
 
-Version 0.2.0 replaces the single city core objective with weighted city
-destruction, living pedestrian behavior, facing and strafe aiming, a
-pause menu, a radial weapon wheel, a main menu with loading and
-continue, settings, a single file Windows build, and an in game update
-notifier.
+Version 0.3.0 answers the first Windows playtest: the hero no longer
+runs backward, the avenue is black asphalt, buildings are reflective
+glass towers with storefronts, trees have branches and layered leaves,
+weapon fire and explosions are much heavier, and the monster is a
+scarier spiked kaiju with zone wounds, blood spray and a roar that
+shakes the street. Lighting follows one sun direction with readable
+shade instead of flat glare.
 
-Known limits: flat color materials without texture detail, hitscan
-shots are not blocked by buildings, and balance is still rough. Phone
-frame rate and touch feel need real device playtesting.
+Known limits: balance, phone frame rate, touch feel and final sound
+still need real device playtesting. The monster is stylized rather
+than photoreal, and wound marks follow the monster root instead of
+deforming with the skin.
 
 All characters, models, and sounds are original. Starboy is not
 affiliated with any existing animated series or film.

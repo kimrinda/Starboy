@@ -1,17 +1,27 @@
-"""Original stylized Blender assets for the Starboy Godot prototype, v0.2.0.
+"""Original Blender assets for the Starboy Godot game, v0.3.0.
 
-Everything here is modelled from primitives in this script. No external
-models, textures, or copied character designs are used. The 0.2.0 pass
-rebuilds the hero, titan, NPCs, and city kit with stronger silhouettes,
-layered outfit and muscle detail, emissive accents, and fuller clip sets.
+Everything here is modelled from primitives in this script and every
+texture is generated procedurally in this script. No external models,
+textures, or copied character designs are used. The 0.3.0 pass fixes the
+hero facing, remodels the monster as an original T rex plan kaiju with
+scale skin PBR textures, gives the city glass curtain wall buildings,
+layered alpha card trees in four species, and black asphalt roads.
+The hero facing fix lives in gameplay child yaw, not in the GLB.
 
-Conventions
-- Meters, Z up, characters and weapons face -Y in Blender.
-- Character origins sit on the ground between the feet.
-- Weapon origins sit at the main grip, muzzle or tip toward -Y, up is +Z.
-- City kit pieces are separate named objects, each with its origin at the
-  ground center of the piece, laid out in a row only for preview.
-- Armatures export with pose_position POSE so glTF actions keep their motion.
+Orientation contract, measured from the exported GLB files. Blender -Y
+forward becomes +Z in Godot after glTF conversion. Gameplay code owns
+the correction, so do not flip these models in the asset script or the
+facing bug returns.
+- Hero, NPCs and weapons face +Z in Godot. Gameplay applies child yaw
+  PI to the loaded GLB node. Weapon muzzles point +Z in the GLB.
+- The monster faces +Z in Godot with child yaw 0, matching monster
+  steering atan2(x, z) and weak points at positive Z.
+- City buildings, cars and props face +Z in Godot. A building on the
+  east side of a Z avenue needs yaw -PI/2, west side yaw +PI/2.
+- RoadSegment length runs along Godot Z, carriageway width along X.
+- Origins sit on the ground. City pieces are separate named objects in
+  a preview grid; extract by name and reset the node translation.
+- Armatures export with pose_position POSE so glTF actions keep motion.
 
 Run:
   blender -b --factory-startup -noaudio --python build_starboy_assets.py
@@ -20,6 +30,7 @@ Run:
 import json
 import math
 import os
+import struct
 
 import bpy
 from mathutils import Euler, Quaternion, Vector
@@ -32,9 +43,8 @@ BLEND_DIR = os.path.join(ROOT, "blender")
 for path in (MODELS, WEAPONS, DOCS):
     os.makedirs(path, exist_ok=True)
 
-METRICS = {"generator": "blender/build_starboy_assets.py", "version": "0.2.0",
-           "units": "meters", "forward_blender": "-Y", "fps": 24,
-           "assets": {}}
+METRICS = {"generator": "blender/build_starboy_assets.py", "version": "0.3.0",
+           "units": "meters", "fps": 24, "assets": {}, "textures": {}}
 D = math.radians
 
 
@@ -60,6 +70,471 @@ def mat(name, color, roughness=0.72, metallic=0.0, emission=None,
     if alpha < 1.0:
         m.surface_render_method = "BLENDED"
     return m
+
+
+# ------------------------------------------------- procedural PBR textures
+# Original textures generated in this script with numpy and embedded in the
+# GLB files. No external image files are used. Array row 0 is the top of
+# the image; make_image flips rows because Blender image pixels start at
+# the bottom left.
+
+import numpy as _np
+
+TEXTURE_INVENTORY = {}
+
+
+def _rng(seed):
+    return _np.random.default_rng(seed)
+
+
+def _value_noise(w, h, cells, rng):
+    grid = rng.random((cells + 1, cells + 1)).astype(_np.float32)
+    ys = _np.linspace(0, cells, h, endpoint=False)
+    xs = _np.linspace(0, cells, w, endpoint=False)
+    y0 = _np.floor(ys).astype(int)
+    x0 = _np.floor(xs).astype(int)
+    fy = (ys - y0)[:, None]
+    fx = (xs - x0)[None, :]
+    top = grid[y0][:, x0] * (1 - fx) + grid[y0][:, x0 + 1] * fx
+    bot = grid[y0 + 1][:, x0] * (1 - fx) + grid[y0 + 1][:, x0 + 1] * fx
+    return (top * (1 - fy) + bot * fy).astype(_np.float32)
+
+
+def _fbm(w, h, seed, octaves=(4, 8, 16, 32, 64)):
+    rng = _rng(seed)
+    total = _np.zeros((h, w), dtype=_np.float32)
+    amp = 0.55
+    norm = 0.0
+    for cells in octaves:
+        if cells > min(w, h):
+            break
+        total += _value_noise(w, h, cells, rng) * amp
+        norm += amp
+        amp *= 0.55
+    return total / max(norm, 1e-6)
+
+
+def make_image(name, arr, colorspace="sRGB"):
+    """arr: float array h x w x 4, row 0 at the top, values 0..1."""
+    h, w = arr.shape[0], arr.shape[1]
+    img = bpy.data.images.new(name, w, h, alpha=True)
+    # Colorspace first: assigning it after writing pixels regenerates
+    # the image and wipes the data in Blender 5.3.
+    img.colorspace_settings.name = colorspace
+    flipped = _np.ascontiguousarray(arr[::-1], dtype=_np.float32)
+    img.pixels.foreach_set(flipped.ravel())
+    img.update()
+    # Opaque textures embed as JPEG, which keeps the GLB files light on
+    # Android; alpha leaf cards stay PNG. The blend file packs the image
+    # either way, so no external texture files ship with the game.
+    fmt = "PNG" if float(arr[..., 3].min()) < 0.999 else "JPEG"
+    if fmt == "JPEG":
+        tex_dir = "/tmp/starboy_textures"
+        os.makedirs(tex_dir, exist_ok=True)
+        scene = bpy.context.scene
+        old_quality = scene.render.image_settings.quality
+        scene.render.image_settings.quality = 90
+        img.filepath_raw = os.path.join(tex_dir, name + ".jpg")
+        img.file_format = "JPEG"
+        img.save()
+        scene.render.image_settings.quality = old_quality
+    img.pack()
+    TEXTURE_INVENTORY[name] = {"width": w, "height": h,
+                               "colorspace": colorspace, "format": fmt}
+    return img
+
+
+def _normal_from_height(height, strength=2.2):
+    gy, gx = _np.gradient(height.astype(_np.float32))
+    nx = -gx * strength
+    ny = gy * strength
+    nz = _np.ones_like(height)
+    length = _np.sqrt(nx * nx + ny * ny + nz * nz)
+    arr = _np.stack([nx / length * 0.5 + 0.5,
+                     ny / length * 0.5 + 0.5,
+                     nz / length * 0.5 + 0.5,
+                     _np.ones_like(height)], axis=2)
+    return arr.astype(_np.float32)
+
+
+def _rough_image(name, rough_field, size=None):
+    if size and rough_field.shape[0] != size:
+        step = rough_field.shape[0] // size
+        rough_field = rough_field[::step, ::step][:size, :size]
+    h, w = rough_field.shape
+    arr = _np.zeros((h, w, 4), dtype=_np.float32)
+    arr[..., 1] = _np.clip(rough_field, 0.03, 1.0)
+    arr[..., 3] = 1.0
+    return make_image(name, arr, "Non-Color")
+
+
+def tex_mat(name, image, roughness=0.85, metallic=0.0, normal=None,
+            rough_image=None, emission_image=None, emission_strength=1.0,
+            alpha_mask=False):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    bsdf = m.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs["Roughness"].default_value = roughness
+    bsdf.inputs["Metallic"].default_value = metallic
+    tex = m.node_tree.nodes.new("ShaderNodeTexImage")
+    tex.image = image
+    tex.extension = "REPEAT"
+    m.node_tree.links.new(tex.outputs["Color"],
+                          bsdf.inputs["Base Color"])
+    if alpha_mask:
+        clip = m.node_tree.nodes.new("ShaderNodeMath")
+        clip.operation = "GREATER_THAN"
+        clip.inputs[1].default_value = 0.42
+        m.node_tree.links.new(tex.outputs["Alpha"], clip.inputs[0])
+        m.node_tree.links.new(clip.outputs[0], bsdf.inputs["Alpha"])
+        m.surface_render_method = "DITHERED"
+    if normal is not None:
+        ntex = m.node_tree.nodes.new("ShaderNodeTexImage")
+        ntex.image = normal
+        ntex.extension = "REPEAT"
+        nmap = m.node_tree.nodes.new("ShaderNodeNormalMap")
+        nmap.inputs["Strength"].default_value = 0.9
+        m.node_tree.links.new(ntex.outputs["Color"], nmap.inputs["Color"])
+        m.node_tree.links.new(nmap.outputs["Normal"],
+                              bsdf.inputs["Normal"])
+    if rough_image is not None:
+        rtex = m.node_tree.nodes.new("ShaderNodeTexImage")
+        rtex.image = rough_image
+        rtex.extension = "REPEAT"
+        m.node_tree.links.new(rtex.outputs["Color"],
+                              bsdf.inputs["Roughness"])
+        bsdf.inputs["Roughness"].default_value = 1.0
+    if emission_image is not None:
+        etex = m.node_tree.nodes.new("ShaderNodeTexImage")
+        etex.image = emission_image
+        etex.extension = "REPEAT"
+        m.node_tree.links.new(etex.outputs["Color"],
+                              bsdf.inputs["Emission Color"])
+        bsdf.inputs["Emission Strength"].default_value = emission_strength
+    return m
+
+
+def monster_skin_textures(prefix, base, dark, light, seed, size=1024):
+    """Cracked scale hide: jittered voronoi cells with dark grooves."""
+    rng = _rng(seed)
+    cells = 22
+    pts = []
+    ids = []
+    for cy in range(-1, cells + 1):
+        for cx in range(-1, cells + 1):
+            pts.append(((cx + 0.5 + rng.uniform(-0.32, 0.32)) / cells,
+                        (cy + 0.5 + rng.uniform(-0.32, 0.32)) / cells))
+            ids.append(rng.random())
+    pts = _np.array(pts, dtype=_np.float32)
+    ids = _np.array(ids, dtype=_np.float32)
+    ys, xs = _np.mgrid[0:size, 0:size].astype(_np.float32) / size
+    f1 = _np.full((size, size), 9.0, dtype=_np.float32)
+    f2 = _np.full((size, size), 9.0, dtype=_np.float32)
+    owner = _np.zeros((size, size), dtype=_np.float32)
+    for i in range(len(pts)):
+        d = (xs - pts[i, 0]) ** 2 + (ys - pts[i, 1]) ** 2
+        closer = d < f1
+        f2 = _np.where(closer, f1, _np.minimum(f2, d))
+        owner = _np.where(closer, ids[i], owner)
+        f1 = _np.minimum(f1, d)
+    edge = _np.sqrt(f2) - _np.sqrt(f1)
+    groove = _np.clip(1.0 - edge * size / 7.0, 0.0, 1.0) ** 1.6
+    dome = _np.clip(1.0 - _np.sqrt(f1) * cells * 1.15, 0.0, 1.0)
+    grain = _fbm(size, size, seed + 7)
+    speckle = (rng.random((size, size)) > 0.985).astype(_np.float32)
+    tone = 0.72 + owner * 0.5 + (grain - 0.5) * 0.35 + dome * 0.22
+    arr = _np.zeros((size, size, 4), dtype=_np.float32)
+    for c in range(3):
+        col = base[c] * tone
+        col = col * (1 - groove * 0.75) + dark[c] * groove * 0.75
+        col = col * (1 - speckle * 0.35) + light[c] * speckle * 0.35
+        arr[..., c] = _np.clip(col, 0.0, 1.0)
+    arr[..., 3] = 1.0
+    height = dome * 0.8 - groove * 1.4 + grain * 0.25
+    rough = 0.82 + groove * 0.14 - dome * 0.10 + (grain - 0.5) * 0.08
+    return {
+        "albedo": make_image(prefix + "_albedo", arr),
+        "normal": make_image(prefix + "_normal",
+                             _normal_from_height(height, 2.6),
+                             "Non-Color"),
+        "rough": _rough_image(prefix + "_rough", rough, size=512),
+    }
+
+
+def belly_textures(size=512):
+    """Segmented pale belly plates with dark seams."""
+    rng = _rng(41)
+    grain = _fbm(size, size, 43)
+    ys = _np.linspace(0, 1, size)[:, None] * _np.ones((1, size))
+    band = _np.abs(((ys * 7.0) % 1.0) - 0.5) * 2.0
+    seam = _np.clip(1.0 - (1.0 - band) * 9.0, 0, 1)
+    scale = monster_skin_textures("belly_scale_tmp", (0.62, 0.57, 0.44),
+                                  (0.30, 0.27, 0.20), (0.78, 0.72, 0.56),
+                                  47, size=size)
+    # Reuse the scale albedo and darken the plate seams into it.
+    px = _np.empty(size * size * 4, dtype=_np.float32)
+    scale["albedo"].pixels.foreach_get(px)
+    arr = px.reshape(size, size, 4)[::-1].copy()
+    for c in range(3):
+        arr[..., c] *= (1.0 - seam * 0.55)
+        arr[..., c] *= 0.92 + grain * 0.16
+    arr[..., 3] = 1.0
+    TEXTURE_INVENTORY.pop("belly_scale_tmp_albedo", None)
+    for old, new in (("belly_scale_tmp_normal", "monster_belly_normal"),
+                     ("belly_scale_tmp_rough", "monster_belly_rough")):
+        scale["normal" if "normal" in old else "rough"].name = new
+        TEXTURE_INVENTORY[new] = TEXTURE_INVENTORY.pop(old)
+        TEXTURE_INVENTORY[new]["name"] = new
+    return {"albedo": make_image("monster_belly_albedo", arr),
+            "normal": scale["normal"], "rough": scale["rough"]}
+
+
+def glass_facade_textures(prefix, cols, rows, seed, lit_ratio=0.16,
+                          tint=(0.36, 0.52, 0.66), size=1024):
+    """Curtain wall: blue grey reflective panes, dark mullions, lit rooms.
+
+    Returns albedo, emissive (lit panes only) and roughness images. The
+    texture is one full facade, so box UVs map it per building face.
+    """
+    rng = _rng(seed)
+    arr = _np.zeros((size, size, 4), dtype=_np.float32)
+    emis = _np.zeros((size, size, 4), dtype=_np.float32)
+    rough = _np.full((size, size), 0.55, dtype=_np.float32)
+    arr[..., 0], arr[..., 1], arr[..., 2] = 0.13, 0.16, 0.19
+    arr[..., 3] = 1.0
+    emis[..., 3] = 1.0
+    cw, ch = size / cols, size / rows
+    streak = _fbm(size, size, seed + 3, octaves=(2, 4, 8))
+    for r in range(rows):
+        for c in range(cols):
+            x0, x1 = int(c * cw + cw * 0.10), int((c + 1) * cw - cw * 0.10)
+            y0, y1 = int(r * ch + ch * 0.14), int((r + 1) * ch - ch * 0.10)
+            lit = rng.random() < lit_ratio
+            blind = rng.random() < 0.30
+            shade = rng.uniform(0.72, 1.18)
+            grad = _np.linspace(1.18, 0.72, y1 - y0)[:, None]
+            pane = _np.zeros((y1 - y0, x1 - x0, 3), dtype=_np.float32)
+            if lit:
+                warm = (0.98, 0.76, 0.42)
+                for i in range(3):
+                    pane[..., i] = warm[i] * shade * (0.75 + 0.25 * grad)
+                emis[y0:y1, x0:x1, 0] = 1.0 * shade
+                emis[y0:y1, x0:x1, 1] = 0.62 * shade
+                emis[y0:y1, x0:x1, 2] = 0.22 * shade
+            else:
+                for i in range(3):
+                    pane[..., i] = tint[i] * shade * grad
+                pane *= (0.82 + streak[y0:y1, x0:x1][..., None] * 0.45)
+            if blind:
+                lines = (_np.arange(y1 - y0) % 7 < 3)[:, None]
+                pane = _np.where(lines[..., None], pane * 0.62, pane)
+                if lit:
+                    emis[y0:y1, x0:x1, :3] *= _np.where(
+                        lines[..., None], 0.55, 1.0)
+            arr[y0:y1, x0:x1, :3] = _np.clip(pane, 0, 1)
+            rough[y0:y1, x0:x1] = 0.12 if not lit else 0.35
+    # Spandrel shadow line under each floor.
+    for r in range(rows + 1):
+        y = min(size - 3, int(r * ch))
+        arr[y:y + 3, :, :3] *= 0.55
+    return {"albedo": make_image(prefix + "_albedo", arr),
+            "emissive": make_image(prefix + "_emissive", emis),
+            "rough": _rough_image(prefix + "_rough", rough, size=512)}
+
+
+def storefront_texture(seed=97, w=1024, h=512):
+    """Ground floor glass: doors, warm interior, shelves and counters."""
+    rng = _rng(seed)
+    arr = _np.zeros((h, w, 4), dtype=_np.float32)
+    arr[..., 0], arr[..., 1], arr[..., 2] = 0.10, 0.13, 0.16
+    arr[..., 3] = 1.0
+    emis = _np.zeros((h, w, 4), dtype=_np.float32)
+    emis[..., 3] = 1.0
+    bays = 5
+    bw = w / bays
+    for b in range(bays):
+        x0, x1 = int(b * bw + 10), int((b + 1) * bw - 10)
+        door = b in (1, 3)
+        grad = _np.linspace(0.95, 0.55, h - 70)[:, None]
+        interior = _np.zeros((h - 70, x1 - x0, 3), dtype=_np.float32)
+        base = (0.55, 0.62, 0.70) if door else (0.86, 0.66, 0.42)
+        for i in range(3):
+            interior[..., i] = base[i] * grad
+        if not door:
+            for shelf in range(4):
+                sy = 70 + shelf * 78
+                interior[sy:sy + 10, :, :] *= 0.35
+                for item in range(9):
+                    ix = int(rng.uniform(8, x1 - x0 - 34))
+                    col = [(0.75, 0.30, 0.22), (0.20, 0.55, 0.60),
+                           (0.90, 0.72, 0.25), (0.35, 0.60, 0.35)][
+                        rng.integers(0, 4)]
+                    interior[sy - 46:sy, ix:ix + 24, :] = col
+            emis[30:h - 40, x0:x1, 0] = 0.55
+            emis[30:h - 40, x0:x1, 1] = 0.34
+            emis[30:h - 40, x0:x1, 2] = 0.12
+        arr[30:h - 40, x0:x1, :3] = interior
+        if door:
+            mid = (x0 + x1) // 2
+            arr[30:h - 40, mid - 4:mid + 4, :3] = (0.08, 0.10, 0.12)
+            arr[h // 2 - 40:h // 2 + 40, mid - 26:mid - 16, :3] = (
+                0.75, 0.78, 0.80)
+            arr[h // 2 - 40:h // 2 + 40, mid + 16:mid + 26, :3] = (
+                0.75, 0.78, 0.80)
+    arr[:26, :, :3] = (0.16, 0.20, 0.24)
+    arr[h - 36:, :, :3] = (0.22, 0.23, 0.25)
+    return {"albedo": make_image("storefront_albedo", arr),
+            "emissive": make_image("storefront_emissive", emis)}
+
+
+def masonry_texture(prefix, base, mortar, seed, rows=10, cols=5,
+                    size=512):
+    rng = _rng(seed)
+    grain = _fbm(size, size, seed + 1)
+    arr = _np.zeros((size, size, 4), dtype=_np.float32)
+    for i in range(3):
+        arr[..., i] = mortar[i]
+    arr[..., 3] = 1.0
+    bh, bw = size / rows, size / cols
+    for r in range(rows):
+        offset = (r % 2) * bw * 0.5
+        for c in range(-1, cols + 1):
+            x0 = int(c * bw + offset + 3)
+            x1 = int((c + 1) * bw + offset - 3)
+            y0, y1 = int(r * bh + 3), int((r + 1) * bh - 3)
+            shade = rng.uniform(0.82, 1.12)
+            sx0, sx1 = max(0, x0), min(size, x1)
+            if sx1 <= sx0:
+                continue
+            for i in range(3):
+                arr[y0:y1, sx0:sx1, i] = base[i] * shade * (
+                    0.88 + grain[y0:y1, sx0:sx1] * 0.24)
+    height = grain * 0.4
+    return {"albedo": make_image(prefix + "_albedo",
+                                 _np.clip(arr, 0, 1)),
+            "normal": make_image(prefix + "_normal",
+                                 _normal_from_height(height, 1.4),
+                                 "Non-Color")}
+
+
+def concrete_texture(prefix, base, seed, size=512, panels=2):
+    grain = _fbm(size, size, seed)
+    fine = _rng(seed + 5).random((size, size)).astype(_np.float32)
+    tone = 0.86 + grain * 0.26 + (fine - 0.5) * 0.07
+    arr = _np.zeros((size, size, 4), dtype=_np.float32)
+    for i in range(3):
+        arr[..., i] = base[i] * tone
+    arr[..., 3] = 1.0
+    step = size // panels
+    for k in range(panels + 1):
+        p = min(size - 2, k * step)
+        arr[p:p + 2, :, :3] *= 0.55
+        arr[:, p:p + 2, :3] *= 0.55
+    stains = _fbm(size, size, seed + 9, octaves=(2, 4))
+    arr[..., :3] *= (1.0 - _np.clip(stains - 0.62, 0, 1)[..., None] * 0.35)
+    return {"albedo": make_image(prefix + "_albedo",
+                                 _np.clip(arr, 0, 1)),
+            "normal": make_image(prefix + "_normal",
+                                 _normal_from_height(grain * 0.3, 1.2),
+                                 "Non-Color")}
+
+
+def asphalt_texture(size=1024):
+    rng = _rng(131)
+    grain = _fbm(size, size, 137)
+    agg = rng.random((size, size)).astype(_np.float32)
+    base = 0.055 + grain * 0.045 + (agg > 0.93) * 0.16 + (
+        agg < 0.04) * 0.05
+    arr = _np.zeros((size, size, 4), dtype=_np.float32)
+    arr[..., 0] = base * 0.96
+    arr[..., 1] = base
+    arr[..., 2] = base * 1.10
+    arr[..., 3] = 1.0
+    # Repair patches and oil stains.
+    for _ in range(7):
+        x0, y0 = rng.integers(0, size - 260, 2)
+        w0, h0 = rng.integers(120, 300, 2)
+        arr[y0:y0 + h0, x0:x0 + w0, :3] *= rng.uniform(0.62, 0.85)
+    ys, xs = _np.mgrid[0:size, 0:size].astype(_np.float32)
+    for _ in range(9):
+        cx, cy = rng.uniform(0, size, 2)
+        rad = rng.uniform(45, 150)
+        d = ((xs - cx) / rad) ** 2 + ((ys - cy) / (rad * 0.62)) ** 2
+        arr[..., :3] *= (1.0 - _np.clip(1 - d, 0, 1)[..., None] * 0.45)
+    # Jagged cracks drawn as dark polylines.
+    for _ in range(14):
+        x, y = rng.uniform(0, size, 2)
+        ang = rng.uniform(0, 6.28)
+        for _step in range(46):
+            ang += rng.uniform(-0.55, 0.55)
+            x += math.cos(ang) * 7
+            y += math.sin(ang) * 7
+            ix, iy = int(x) % size, int(y) % size
+            arr[max(0, iy - 1):iy + 2, max(0, ix - 1):ix + 2, :3] *= 0.35
+    rough = 0.92 + (grain - 0.5) * 0.08
+    return {"albedo": make_image("asphalt_albedo", _np.clip(arr, 0, 1)),
+            "normal": make_image("asphalt_normal",
+                                 _normal_from_height(grain * 0.35, 1.6),
+                                 "Non-Color"),
+            "rough": _rough_image("asphalt_rough", rough, size=512)}
+
+
+def bark_texture(size=512):
+    rng = _rng(149)
+    grain = _fbm(size, size, 151, octaves=(8, 16, 32, 64))
+    xs = _np.linspace(0, 1, size)[None, :] * _np.ones((size, 1))
+    furrow = _np.abs(_np.sin((xs * 14 + grain * 1.6) * math.pi))
+    tone = 0.45 + furrow * 0.75 + (grain - 0.5) * 0.4
+    arr = _np.zeros((size, size, 4), dtype=_np.float32)
+    arr[..., 0] = 0.30 * tone
+    arr[..., 1] = 0.21 * tone
+    arr[..., 2] = 0.14 * tone
+    arr[..., 3] = 1.0
+    return {"albedo": make_image("bark_albedo", _np.clip(arr, 0, 1)),
+            "normal": make_image("bark_normal",
+                                 _normal_from_height(furrow, 2.4),
+                                 "Non-Color")}
+
+
+def leaf_card_texture(prefix, palette, seed, size=512, count=520,
+                      needle=False):
+    """Alpha leaf cluster card. Palette is a list of RGB tuples."""
+    rng = _rng(seed)
+    arr = _np.zeros((size, size, 4), dtype=_np.float32)
+    ys, xs = _np.mgrid[0:size, 0:size].astype(_np.float32)
+    cx, cy = size / 2, size / 2
+    for _ in range(count):
+        ang = rng.uniform(0, 6.283)
+        rad = (rng.random() ** 0.55) * size * 0.46
+        lx, ly = cx + math.cos(ang) * rad, cy + math.sin(ang) * rad * 0.92
+        length = rng.uniform(26, 58) if not needle else rng.uniform(38, 74)
+        width = length * (0.30 if not needle else 0.10)
+        rot = rng.uniform(0, 6.283)
+        dx, dy = xs - lx, ys - ly
+        u = dx * math.cos(rot) + dy * math.sin(rot)
+        v = -dx * math.sin(rot) + dy * math.cos(rot)
+        taper = _np.clip(1.0 - _np.abs(u) / (length / 2), 0, 1)
+        mask = (_np.abs(u) < length / 2) & (
+            _np.abs(v) < width / 2 * (0.25 + taper * 0.75))
+        col = palette[rng.integers(0, len(palette))]
+        shade = rng.uniform(0.72, 1.18)
+        vein = _np.abs(v) < 1.4
+        for i in range(3):
+            arr[..., i] = _np.where(mask, col[i] * shade, arr[..., i])
+            arr[..., i] = _np.where(mask & vein, col[i] * shade * 0.62,
+                                    arr[..., i])
+        arr[..., 3] = _np.where(mask, 1.0, arr[..., 3])
+    return make_image(prefix + "_albedo", _np.clip(arr, 0, 1))
+
+
+def leaf_clump_texture(size=256):
+    grain = _fbm(size, size, 167, octaves=(16, 32, 64))
+    arr = _np.zeros((size, size, 4), dtype=_np.float32)
+    arr[..., 0] = 0.10 + grain * 0.16
+    arr[..., 1] = 0.30 + grain * 0.34
+    arr[..., 2] = 0.10 + grain * 0.12
+    arr[..., 3] = 1.0
+    return make_image("leaf_clump_albedo", arr)
 
 
 def finish(obj, material, group=None, smooth=False, bevel=0.0):
@@ -90,14 +565,17 @@ def box(name, loc, size, material, rot=(0, 0, 0), group=None, bevel=0.0):
 
 
 def sphere(name, loc, scale, material, group=None, seg=14, rings=10,
-           rot=(0, 0, 0)):
+           rot=(0, 0, 0), rough=0.0, rough_seed=1):
     bpy.ops.mesh.primitive_uv_sphere_add(segments=seg, ring_count=rings,
                                          location=loc)
     obj = bpy.context.active_object
     obj.name = name
     obj.scale = scale
     obj.rotation_euler = Euler(rot)
-    return finish(obj, material, group, smooth=True)
+    obj = finish(obj, material, group, smooth=True)
+    if rough:
+        roughen(obj, rough, rough_seed)
+    return obj
 
 
 def segment(name, p1, p2, r1, r2, material, group=None, verts=10):
@@ -150,6 +628,16 @@ def custom_mesh(name, verts, faces, material, group=None, loc=(0, 0, 0),
     obj = bpy.data.objects.new(name, mesh)
     bpy.context.collection.objects.link(obj)
     obj.location = loc
+    # Box projected UVs so textured materials work on custom geometry.
+    uv = mesh.uv_layers.new(name="UVMap")
+    for poly in mesh.polygons:
+        n = poly.normal
+        axis = max(range(3), key=lambda i: abs(n[i]))
+        others = [i for i in range(3) if i != axis]
+        for loop_index in poly.loop_indices:
+            vert = mesh.vertices[mesh.loops[loop_index].vertex_index]
+            uv.data[loop_index].uv = (vert.co[others[0]] * 0.25 + 0.5,
+                                      vert.co[others[1]] * 0.25 + 0.5)
     return finish(obj, material, group, smooth=smooth)
 
 
@@ -204,6 +692,80 @@ def join_parts(parts, name):
     bpy.context.view_layer.objects.active = joined
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     return joined
+
+
+
+def roughen(obj, amp, seed):
+    """Deterministic vertex jitter along normals, breaks balloon forms."""
+    rng = _rng(seed)
+    mesh = obj.data
+    mesh.calc_loop_triangles()
+    for vert in mesh.vertices:
+        n = vert.normal
+        d = float(rng.uniform(-amp, amp))
+        vert.co = (vert.co.x + n.x * d, vert.co.y + n.y * d,
+                   vert.co.z + n.z * d)
+    mesh.update()
+    return obj
+
+
+def quad(name, center, right, up, material, group=None, wind=0.0):
+    """Single UV quad from center plus right and up half vectors."""
+    c, r, u = Vector(center), Vector(right), Vector(up)
+    verts = [tuple(c - r - u), tuple(c + r - u), tuple(c + r + u),
+             tuple(c - r + u)]
+    obj = custom_mesh(name, verts, [(0, 1, 2, 3)], material, group=group)
+    uv = obj.data.uv_layers.active
+    if uv is None:
+        uv = obj.data.uv_layers.new(name="UVMap")
+    for loop, coord in zip(obj.data.loops,
+                           [(0, 0), (1, 0), (1, 1), (0, 1)]):
+        uv.data[loop.index].uv = coord
+    if wind:
+        set_wind_color(obj, wind, wind_tip=wind)
+    return obj
+
+
+def set_wind_color(obj, base_wind, wind_tip=None):
+    """COLOR_0 red channel is the wind sway weight, 0 at trunk, 1 at tips.
+
+    Green and blue carry a soft tint near 1 so the attribute stays safe
+    if a shader multiplies vertex color into albedo.
+    """
+    mesh = obj.data
+    attr = mesh.color_attributes.get("Wind")
+    if attr is None:
+        attr = mesh.color_attributes.new(name="Wind", type="FLOAT_COLOR",
+                                         domain="POINT")
+    tip = base_wind if wind_tip is None else wind_tip
+    zs = [v.co.z for v in mesh.vertices]
+    z0, z1 = min(zs), max(zs)
+    for i, vert in enumerate(mesh.vertices):
+        t = 0.0 if z1 - z0 < 1e-6 else (vert.co.z - z0) / (z1 - z0)
+        w = base_wind + (tip - base_wind) * t
+        attr.data[i].color = (w, 0.92 + 0.08 * w, 0.92 + 0.08 * w, 1.0)
+    mesh.color_attributes.active_color = attr
+    return obj
+
+
+def leaf_cluster(P, center, radius, material, seed, cards=4):
+    """Crossed alpha cards around a branch end, wind weighted to tips."""
+    rng = _rng(seed)
+    cx, cy, cz = center
+    for i in range(cards):
+        yaw = i * math.pi / cards + float(rng.uniform(-0.25, 0.25))
+        tilt = float(rng.uniform(-0.35, 0.35))
+        r = radius * float(rng.uniform(0.82, 1.08))
+        right = (math.cos(yaw) * r, math.sin(yaw) * r, tilt * r * 0.4)
+        up = (-math.sin(yaw) * tilt * r * 0.5,
+              math.cos(yaw) * tilt * r * 0.5, r * 0.82)
+        card = quad("LeafCard", (cx + float(rng.uniform(-0.14, 0.14)),
+                                 cy + float(rng.uniform(-0.14, 0.14)),
+                                 cz + float(rng.uniform(-0.10, 0.16))),
+                    right, up, material, wind=0.85)
+        set_wind_color(card, 0.45, wind_tip=1.0)
+        P.append(card)
+
 
 
 def build_armature(name, bones):
@@ -353,15 +915,15 @@ def bbox(objects):
     for obj in objects:
         if obj.type != "MESH":
             continue
-        for corner in obj.bound_box:
-            world = obj.matrix_world @ Vector(corner)
+        for vert in obj.data.vertices:
+            world = obj.matrix_world @ vert.co
             lo = Vector(map(min, lo, world))
             hi = Vector(map(max, hi, world))
     return [round(v, 3) for v in lo], [round(v, 3) for v in hi]
 
 
 def export_glb(key, objects, filepath, armature=None, clips=None,
-               blend_name=None):
+               blend_name=None, forward_godot=None, child_yaw_rad=None):
     bpy.context.view_layer.update()
     lo, hi = bbox(objects)
     entry = {
@@ -389,8 +951,34 @@ def export_glb(key, objects, filepath, armature=None, clips=None,
         export_apply=False, export_animations=bool(armature),
         export_animation_mode="ACTIONS", export_skins=bool(armature),
         export_morph=False, export_cameras=False, export_lights=False,
+        # Active vertex color only: tree Wind weights land in COLOR_0
+        # instead of a fake white COLOR_0 plus COLOR_1.
+        export_vertex_color="ACTIVE", export_all_vertex_colors=False,
         use_selection=True)
     entry["bytes"] = os.path.getsize(filepath)
+    if forward_godot is not None:
+        entry["forward_godot"] = forward_godot
+        entry["child_yaw_rad"] = child_yaw_rad
+    # Embedded texture inventory straight from the exported file.
+    with open(filepath, "rb") as fh:
+        data = fh.read()
+    json_len = struct.unpack("<I", data[12:16])[0]
+    gltf = json.loads(data[20:20 + json_len])
+    images = []
+    for image in gltf.get("images", []):
+        view = gltf["bufferViews"][image["bufferView"]]
+        info = dict(TEXTURE_INVENTORY.get(image.get("name", ""), {}))
+        info.update({"name": image.get("name", ""),
+                     "mime": image.get("mimeType", ""),
+                     "embedded_bytes": view["byteLength"]})
+        images.append(info)
+        METRICS["textures"][image.get("name", "")] = info
+    if images:
+        entry["images"] = images
+        entry["embedded_texture_bytes"] = sum(
+            i["embedded_bytes"] for i in images)
+    entry["materials"] = [m.get("name", "")
+                          for m in gltf.get("materials", [])]
     METRICS["assets"][key] = entry
     print("ASSET", key, entry["triangles"], "tris", entry["bytes"], "bytes")
     return entry
@@ -797,447 +1385,504 @@ def build_starboy():
     arm.animation_data.action = bpy.data.actions["Idle"]
     bpy.context.scene.frame_set(1)
     export_glb("starboy", [arm, body], os.path.join(MODELS, "starboy.glb"),
-               armature=arm, clips=clips, blend_name="starboy.blend")
+               armature=arm, clips=clips, blend_name="starboy.blend",
+               forward_godot="+Z", child_yaw_rad=math.pi)
 
 
 # ------------------------------------------------------------- Giant monster
 
 def build_monster():
+    """Original kaiju with a T rex body plan, not a robot and not Godzilla.
+
+    Forward is -Y in Blender, which is +Z in Godot. That matches the
+    monster steering code, which yaws with atan2(x, z) and places weak
+    points at positive Z. Do not flip this model. Native height is about
+    11.4 m; the game scales it to 27 m, which puts the knee weak points
+    near 6.5 m and the chest core near 17.5 m as actors.gd expects.
+    """
     clear_scene()
-    hide = mat("MonsterHide", (0.23, 0.30, 0.27), 0.92)
-    hide_dark = mat("MonsterHideDark", (0.13, 0.17, 0.16), 0.95)
-    belly = mat("MonsterBelly", (0.55, 0.52, 0.42), 0.9)
-    plate = mat("BasaltPlate", (0.10, 0.11, 0.13), 0.85)
-    bone_mat = mat("MonsterBone", (0.82, 0.76, 0.62), 0.8)
-    core = mat("ChestCore", (0.1, 0.8, 0.9), 0.25,
-               emission=(0.05, 0.75, 0.95), emission_strength=3.2)
-    weak = mat("WeakPoint", (1.0, 0.55, 0.08), 0.3,
-               emission=(1.0, 0.42, 0.04), emission_strength=3.0)
-    eye = mat("MonsterEye", (1.0, 0.65, 0.1), 0.3,
-              emission=(1.0, 0.5, 0.05), emission_strength=2.4)
-    mouth_mat = mat("MonsterMouth", (0.25, 0.05, 0.06), 0.9)
-    crack = mat("MagmaCrack", (1.0, 0.42, 0.06), 0.35,
-                emission=(1.0, 0.36, 0.03), emission_strength=2.8)
-    hide_patch = mat("MonsterHidePatch", (0.30, 0.36, 0.28), 0.95)
-    scar = mat("MonsterScar", (0.62, 0.48, 0.40), 0.9)
+    skin = monster_skin_textures("monster_skin", (0.30, 0.36, 0.29),
+                                 (0.10, 0.13, 0.11), (0.55, 0.58, 0.46),
+                                 seed=211)
+    skin_dark = monster_skin_textures("monster_skin_dark",
+                                      (0.19, 0.24, 0.21),
+                                      (0.06, 0.08, 0.07),
+                                      (0.38, 0.42, 0.34), seed=223)
+    belly_tex = belly_textures()
+    hide = tex_mat("MonsterHide", skin["albedo"], roughness=0.9,
+                   normal=skin["normal"], rough_image=skin["rough"])
+    hide_dark = tex_mat("MonsterHideDark", skin_dark["albedo"],
+                        roughness=0.92, normal=skin_dark["normal"],
+                        rough_image=skin_dark["rough"])
+    belly = tex_mat("MonsterBelly", belly_tex["albedo"], roughness=0.88,
+                    normal=belly_tex["normal"],
+                    rough_image=belly_tex["rough"])
+    bone_mat = mat("MonsterBone", (0.80, 0.74, 0.58), 0.72)
+    thorn_mat = mat("MonsterThorn", (0.16, 0.17, 0.15), 0.62)
+    core = mat("ChestCore", (0.95, 0.42, 0.05), 0.28,
+               emission=(0.95, 0.34, 0.02), emission_strength=2.3)
+    weak = mat("WeakPoint", (0.95, 0.46, 0.06), 0.3,
+               emission=(0.95, 0.36, 0.03), emission_strength=2.2)
+    eye = mat("MonsterEye", (1.0, 0.62, 0.08), 0.25,
+              emission=(1.0, 0.45, 0.03), emission_strength=2.6)
+    mouth_mat = mat("MonsterMouth", (0.30, 0.05, 0.07), 0.85)
+    tongue_mat = mat("MonsterTongue", (0.55, 0.16, 0.18), 0.55)
+    scar = mat("MonsterScar", (0.66, 0.55, 0.44), 0.9)
 
     bones = [
-        ("Hips", (0, 0, 5.1), (0, 0, 6.2), None),
-        ("Spine", (0, 0, 6.2), (0, 0, 7.3), "Hips"),
-        ("Chest", (0, 0, 7.3), (0, 0, 8.5), "Spine"),
-        ("Head", (0, 0, 8.6), (0, -0.15, 9.9), "Chest"),
-        ("Jaw", (0, 0.25, 9.15), (0, -0.95, 8.95), "Head"),
-        ("Tail", (0, 0.9, 5.3), (0, 3.6, 2.2), "Hips"),
+        ("Hips", (0, 0.15, 5.05), (0, -0.15, 6.15), None),
+        ("Spine", (0, -0.15, 6.15), (0, -0.45, 7.15), "Hips"),
+        ("Chest", (0, -0.45, 7.15), (0, -0.80, 8.25), "Spine"),
+        ("Neck", (0, -0.80, 8.25), (0, -1.30, 9.05), "Chest"),
+        ("Head", (0, -1.30, 9.05), (0, -2.35, 9.45), "Neck"),
+        ("Jaw", (0, -1.15, 8.85), (0, -2.75, 8.45), "Head"),
+        ("Tail", (0, 0.85, 5.15), (0, 2.75, 4.35), "Hips"),
+        ("TailMid", (0, 2.75, 4.35), (0, 4.85, 3.15), "Tail"),
+        ("TailTip", (0, 4.85, 3.15), (0, 6.90, 2.05), "TailMid"),
     ]
     for side, s in (("L", 1), ("R", -1)):
         bones += [
-            ("UpperArm." + side, (2.05*s, 0, 8.15), (3.0*s, 0.25, 5.7),
-             "Chest"),
-            ("Forearm." + side, (3.0*s, 0.25, 5.7), (3.25*s, -0.15, 3.15),
-             "UpperArm." + side),
-            ("Thigh." + side, (1.12*s, 0, 5.0), (1.35*s, -0.1, 2.75), "Hips"),
-            ("Shin." + side, (1.35*s, -0.1, 2.75), (1.45*s, 0.05, 0.7),
+            ("UpperArm." + side, (1.95*s, -0.70, 7.95),
+             (2.55*s, -0.35, 6.15), "Chest"),
+            ("Forearm." + side, (2.55*s, -0.35, 6.15),
+             (2.35*s, -1.05, 4.85), "UpperArm." + side),
+            ("Thigh." + side, (1.12*s, 0.05, 5.0), (1.35*s, -0.15, 2.75),
+             "Hips"),
+            ("Shin." + side, (1.35*s, -0.15, 2.75), (1.45*s, 0.05, 0.70),
              "Thigh." + side),
-            ("Foot." + side, (1.45*s, 0.05, 0.7), (1.45*s, -1.25, 0.35),
+            ("Foot." + side, (1.45*s, 0.05, 0.70), (1.45*s, -1.30, 0.32),
              "Shin." + side),
         ]
     arm = build_armature("GiantMonsterRig", bones)
     P = []
+    seed = [300]
 
-    # Massive torso, pelvis, belly, chest core with armored ring.
-    P.append(sphere("Pelvis", (0, 0.1, 5.35), (1.85, 1.35, 1.35), hide,
-                    group="Hips", seg=16, rings=12))
-    P.append(sphere("Torso", (0, 0, 7.15), (2.35, 1.60, 2.05), hide,
-                    group="Chest", seg=18, rings=12))
-    P.append(sphere("Belly", (0, -0.85, 6.15), (1.55, 0.95, 1.35), belly,
-                    group="Spine", seg=16, rings=12))
-    for i in range(3):
-        P.append(box("BellyPlate", (0, -1.62 + i*0.10, 5.55 + i*0.72),
-                     (1.7 - i*0.25, 0.22, 0.5), hide_dark, rot=(D(-12), 0, 0),
-                     group="Spine", bevel=0.06))
+    def hide_sphere(name, loc, scale, material, group, seg=18, rings=13,
+                    rough=0.035):
+        seed[0] += 1
+        obj = sphere(name, loc, scale, material, group=group, seg=seg,
+                     rings=rings)
+        if rough:
+            roughen(obj, rough, seed[0])
+        P.append(obj)
+        return obj
+
+    # Pelvis, leaning torso, belly and chest. The spine runs from the
+    # hips up and forward, counterbalanced by the tail behind.
+    hide_sphere("Pelvis", (0, 0.25, 5.30), (1.80, 1.45, 1.35), hide,
+                "Hips")
+    hide_sphere("Torso", (0, -0.42, 7.05), (2.25, 1.62, 1.95), hide,
+                "Chest", seg=20, rings=14, rough=0.045)
+    hide_sphere("Belly", (0, -1.05, 6.05), (1.45, 0.92, 1.35), belly,
+                "Spine", rough=0.02)
+    for i in range(4):
+        P.append(box("BellyPlate", (0, -1.78 + i*0.13, 5.30 + i*0.62),
+                     (1.62 - i*0.20, 0.20, 0.44), belly,
+                     rot=(D(-16), 0, 0), group="Spine", bevel=0.07))
     for s in (1, -1):
-        P.append(sphere("Pec", (1.25*s, -1.15, 8.05), (1.05, 0.72, 0.85),
-                        hide, group="Chest", seg=14, rings=10))
-        P.append(box("ChestPlate", (1.55*s, -1.52, 8.35), (1.35, 0.28, 1.15),
-                     plate, rot=(D(-14), 0, D(10*s)), group="Chest",
-                     bevel=0.08))
-        P.append(spike("ShoulderSpike", (2.25*s, 0.35, 8.75),
-                       (2.85*s, 0.75, 10.15), 0.42, plate, group="Chest"))
-        P.append(spike("ShoulderSpikeSmall", (1.75*s, 0.65, 8.9),
-                       (2.05*s, 1.05, 10.0), 0.30, plate, group="Chest"))
-    P.append(sphere("ChestCoreMesh", (0, -1.62, 7.55), (0.62, 0.42, 0.72),
-                    core, group="Chest", seg=16, rings=12))
-    P.append(torus("CoreRing", (0, -1.70, 7.55), 0.78, 0.14, plate,
+        hide_sphere("Pec", (1.18*s, -1.55, 7.95), (1.02, 0.68, 0.82),
+                    hide, "Chest")
+        hide_sphere("Trap", (1.05*s, 0.05, 8.45), (1.05, 0.95, 0.72),
+                    hide, "Chest")
+        hide_sphere("Lat", (1.80*s, 0.35, 7.05), (0.72, 0.78, 1.30),
+                    hide_dark, "Chest")
+        hide_sphere("Glute", (0.95*s, 1.05, 5.15), (0.88, 0.66, 0.88),
+                    hide, "Hips")
+        # Shoulder ridge of small thorns, no armor plates.
+        for j in range(3):
+            P.append(spike("ShoulderThorn",
+                           (1.85*s, -0.15 + j*0.42, 8.45 - j*0.12),
+                           (2.45*s, 0.35 + j*0.45, 9.25 - j*0.18),
+                           0.20 - j*0.03, thorn_mat, group="Chest",
+                           verts=7))
+    # Chest core: amber weak point in a ring of bone shards and torn hide.
+    hide_sphere("ChestCoreMesh", (0, -1.92, 7.35), (0.58, 0.40, 0.68),
+                core, "Chest", seg=16, rings=12, rough=0.0)
+    P.append(torus("CoreRing", (0, -1.98, 7.35), 0.74, 0.13, bone_mat,
                    group="Chest"))
-    for i in range(6):
-        a = i * math.pi / 3
+    for i in range(8):
+        a = i * math.pi / 4 + 0.2
         P.append(spike("CoreShard",
-                       (0.82*math.cos(a), -1.66, 7.55 + 0.82*math.sin(a)),
-                       (1.12*math.cos(a), -1.72, 7.55 + 1.12*math.sin(a)),
-                       0.13, plate, group="Chest", verts=6))
-    # Back plates down the spine.
-    for i, (z, size) in enumerate(((9.0, 1.15), (8.15, 1.35), (7.25, 1.3),
-                                   (6.35, 1.1), (5.55, 0.9))):
-        P.append(spike("BackPlate", (0, 1.15, z - 0.4),
-                       (0, 1.85, z + size*0.55), 0.34 + size*0.16, plate,
-                       group="Chest" if z > 6.8 else "Spine", verts=6))
+                       (0.78*math.cos(a), -1.95, 7.35 + 0.78*math.sin(a)),
+                       (1.08*math.cos(a), -2.02, 7.35 + 1.08*math.sin(a)),
+                       0.12, bone_mat, group="Chest", verts=6))
+    for a, b in (((-0.62, -2.05, 8.15), (-0.30, -2.12, 7.75)),
+                 ((0.66, -2.02, 8.05), (0.34, -2.10, 7.70)),
+                 ((-0.55, -1.95, 6.55), (-0.22, -2.02, 6.95))):
+        P.append(segment("CoreScar", a, b, 0.055, 0.04, scar,
+                         group="Chest", verts=6))
 
-    # Head: heavy brow, glowing eyes, jaw with teeth, crest and ear fins.
-    P.append(segment("Neck", (0, 0.15, 8.35), (0, 0, 9.25), 0.85, 0.72, hide,
-                     group="Head", verts=12))
-    P.append(sphere("Skull", (0, -0.05, 9.55), (0.98, 0.92, 0.82), hide,
-                    group="Head", seg=16, rings=12))
-    P.append(box("Brow", (0, -0.82, 9.85), (1.55, 0.42, 0.42), hide_dark,
-                 rot=(D(10), 0, 0), group="Head", bevel=0.09))
-    P.append(box("Snout", (0, -0.88, 9.30), (1.05, 0.62, 0.55), hide,
-                 group="Head", bevel=0.12))
+    # Dorsal thorns: irregular curved cones down neck, back and tail.
+    # Deliberately not flat plates and not a copied silhouette.
+    thorn_row = [
+        (0.10, 0.55, 8.95, 0.95, "Neck"), (-0.08, 0.85, 8.35, 1.25,
+                                           "Chest"),
+        (0.09, 1.10, 7.65, 1.45, "Chest"), (-0.10, 1.28, 6.90, 1.40,
+                                             "Spine"),
+        (0.08, 1.42, 6.15, 1.22, "Spine"), (-0.07, 1.55, 5.45, 1.02,
+                                             "Hips"),
+        (0.06, 2.15, 4.95, 0.88, "Tail"), (-0.05, 3.05, 4.35, 0.74,
+                                            "Tail"),
+        (0.05, 4.05, 3.80, 0.60, "TailMid"), (-0.04, 5.10, 3.25, 0.47,
+                                               "TailMid"),
+        (0.03, 6.10, 2.70, 0.36, "TailTip"), (0.0, 6.95, 2.20, 0.27,
+                                               "TailTip"),
+    ]
+    for x, y, z, h, group in thorn_row:
+        mid = (x * 1.6, y + h * 0.34, z + h * 0.62)
+        tip = (x * 2.2, y + h * 0.78, z + h * 1.05)
+        P.append(segment("DorsalThorn", (x, y, z), mid, 0.30 * h + 0.08,
+                         0.17 * h + 0.04, thorn_mat, group=group, verts=7))
+        P.append(spike("DorsalThornTip", mid, tip, 0.17 * h + 0.04,
+                       thorn_mat, group=group, verts=7))
+
+    # Neck and head: long T rex skull, heavy brow, nostrils, full teeth.
+    P.append(segment("NeckMesh", (0, -0.55, 8.05), (0, -1.35, 9.05), 0.92,
+                     0.78, hide, group="Neck", verts=14))
+    hide_sphere("NeckMuscle", (0, -0.85, 8.55), (0.95, 0.85, 0.85), hide,
+                "Neck")
+    hide_sphere("Skull", (0, -1.55, 9.45), (0.88, 1.05, 0.80), hide,
+                "Head", seg=20, rings=14, rough=0.03)
+    hide_sphere("Snout", (0, -2.45, 9.28), (0.66, 0.85, 0.58), hide,
+                "Head", seg=18, rings=13, rough=0.025)
+    P.append(box("SnoutBridge", (0, -2.30, 9.78), (0.72, 1.55, 0.34),
+                 hide_dark, rot=(D(7), 0, 0), group="Head", bevel=0.10))
     for s in (1, -1):
-        P.append(sphere("MonsterEyeMesh", (0.42*s, -0.92, 9.72),
-                        (0.13, 0.09, 0.13), eye, group="Head", seg=10,
-                        rings=8))
-        P.append(sphere("Nostril", (0.24*s, -1.16, 9.42), (0.09, 0.06, 0.07),
-                        mouth_mat, group="Head", seg=8, rings=6))
-        P.append(spike("EarFin", (0.92*s, 0.15, 9.65), (1.65*s, 0.55, 10.25),
-                       0.30, hide_dark, group="Head", verts=6))
-        P.append(spike("CheekSpike", (0.88*s, -0.35, 9.25),
-                       (1.45*s, -0.55, 9.05), 0.16, bone_mat, group="Head",
+        # Angled brow ridge over a small amber eye.
+        P.append(box("BrowRidge", (0.50*s, -2.02, 9.92), (0.62, 0.55, 0.30),
+                     hide_dark, rot=(D(12), 0, D(-16*s)), group="Head",
+                     bevel=0.08))
+        hide_sphere("MonsterEyeMesh", (0.52*s, -2.18, 9.72),
+                    (0.13, 0.10, 0.13), eye, "Head", seg=10, rings=8,
+                    rough=0.0)
+        hide_sphere("Nostril", (0.30*s, -3.08, 9.62), (0.13, 0.16, 0.10),
+                    mouth_mat, "Head", seg=9, rings=7, rough=0.0)
+        P.append(torus("NostrilRim", (0.30*s, -3.12, 9.62), 0.13, 0.035,
+                       hide_dark, group="Head", rot=(D(72), 0, 0)))
+        hide_sphere("CheekMuscle", (0.78*s, -1.45, 9.05),
+                    (0.42, 0.62, 0.55), hide, "Head")
+        P.append(spike("CheekThorn", (0.82*s, -1.15, 9.35),
+                       (1.38*s, -0.75, 9.55), 0.15, bone_mat, group="Head",
                        verts=6))
-        for j in range(3):
-            P.append(spike("UpperTooth", (0.42*s - j*0.05*s, -1.02 - j*0.04,
-                                          9.08),
-                           (0.42*s - j*0.05*s, -1.05 - j*0.04, 8.72),
-                           0.075, bone_mat, group="Head", verts=6))
-    for i, (x, z, h) in enumerate(((-0.45, 10.15, 0.85), (0, 10.3, 1.15),
-                                   (0.45, 10.15, 0.85))):
-        P.append(spike("CrestSpike", (x, 0.25, z), (x*1.25, 0.75, z + h),
-                       0.24, plate, group="Head", verts=6))
-    P.append(box("JawMesh", (0, -0.62, 8.92), (1.0, 1.05, 0.34), hide_dark,
-                 group="Jaw", bevel=0.10))
-    P.append(box("MouthCavity", (0, -0.78, 9.12), (0.82, 0.75, 0.20),
+        P.append(spike("BrowThorn", (0.55*s, -1.85, 10.08),
+                       (0.78*s, -1.45, 10.72), 0.14, thorn_mat,
+                       group="Head", verts=6))
+        # Upper teeth along the jaw line, longest near the front.
+        for j in range(7):
+            ty = -3.05 + j * 0.27
+            tlen = 0.42 - abs(j - 2) * 0.045
+            P.append(spike("UpperTooth", (0.44*s, ty, 8.98),
+                           (0.46*s, ty - 0.04, 8.98 - tlen), 0.075,
+                           bone_mat, group="Head", verts=6))
+    for i, (x, z, h) in enumerate(((-0.34, 10.02, 0.62), (0, 10.12, 0.82),
+                                   (0.34, 10.02, 0.62))):
+        P.append(spike("CrestThorn", (x, -1.05, z), (x * 1.3, -0.55, z + h),
+                       0.17, thorn_mat, group="Head", verts=6))
+    P.append(segment("FaceScar", (-0.62, -2.25, 10.02),
+                     (-0.34, -2.55, 9.55), 0.045, 0.035, scar,
+                     group="Head", verts=6))
+    # Lower jaw: narrower than the skull, teeth up, tongue inside.
+    hide_sphere("JawMesh", (0, -2.05, 8.55), (0.58, 1.05, 0.34), hide_dark,
+                "Jaw", seg=16, rings=12, rough=0.02)
+    P.append(box("MouthCavity", (0, -2.20, 8.86), (0.86, 1.55, 0.22),
                  mouth_mat, group="Jaw"))
+    hide_sphere("Tongue", (0, -2.35, 8.78), (0.34, 0.72, 0.14),
+                tongue_mat, "Jaw", seg=12, rings=9, rough=0.0)
     for s in (1, -1):
-        for j in range(3):
-            P.append(spike("LowerTooth", (0.36*s, -0.95 + j*0.22, 9.05),
-                           (0.36*s, -0.95 + j*0.22, 9.38), 0.07, bone_mat,
-                           group="Jaw", verts=6))
+        for j in range(6):
+            ty = -2.95 + j * 0.28
+            P.append(spike("LowerTooth", (0.36*s, ty, 8.78),
+                           (0.37*s, ty - 0.03, 9.10 - abs(j - 2) * 0.03),
+                           0.065, bone_mat, group="Jaw", verts=6))
 
     for side, s in (("L", 1), ("R", -1)):
-        shoulder = (2.05*s, 0, 8.15)
-        elbow = (3.0*s, 0.25, 5.7)
-        wrist = (3.25*s, -0.15, 3.15)
-        P.append(sphere("Deltoid", shoulder, (0.95, 0.92, 0.98), hide,
-                        group="UpperArm." + side, seg=14, rings=10))
-        P.append(segment("UpperArmMesh", shoulder, elbow, 0.72, 0.58, hide,
-                         group="UpperArm." + side, verts=12))
-        P.append(sphere("Elbow", elbow, (0.58, 0.58, 0.58), hide_dark,
-                        group="Forearm." + side, seg=12, rings=10))
-        P.append(spike("ElbowSpike", elbow, (3.55*s, 0.95, 5.95), 0.24,
-                       plate, group="Forearm." + side, verts=6))
-        P.append(segment("ForearmMesh", elbow, wrist, 0.66, 0.52, hide,
-                         group="Forearm." + side, verts=12))
-        P.append(sphere("Fist", (3.3*s, -0.25, 2.55), (0.68, 0.72, 0.78),
-                        hide_dark, group="Forearm." + side, seg=14, rings=10))
+        # Arms: shorter than the old titan, thick, two big claws.
+        shoulder = (1.95*s, -0.70, 7.95)
+        elbow = (2.55*s, -0.35, 6.15)
+        wrist = (2.35*s, -1.05, 4.85)
+        hide_sphere("Deltoid", shoulder, (0.88, 0.85, 0.92), hide,
+                    "UpperArm." + side)
+        P.append(segment("UpperArmMesh", shoulder, elbow, 0.66, 0.52, hide,
+                         group="UpperArm." + side, verts=13))
+        hide_sphere("Bicep", (2.42*s, -0.78, 7.05), (0.62, 0.58, 0.92),
+                    hide, "UpperArm." + side)
+        hide_sphere("Elbow", elbow, (0.52, 0.52, 0.52), hide_dark,
+                    "Forearm." + side, seg=12, rings=10)
+        P.append(spike("ElbowThorn", elbow, (3.05*s, 0.35, 6.45), 0.20,
+                       thorn_mat, group="Forearm." + side, verts=6))
+        P.append(segment("ForearmMesh", elbow, wrist, 0.58, 0.44, hide,
+                         group="Forearm." + side, verts=13))
+        hide_sphere("ForearmBulge", (2.55*s, -0.72, 5.45),
+                    (0.58, 0.55, 0.85), hide, "Forearm." + side)
+        hide_sphere("Fist", (2.32*s, -1.18, 4.45), (0.56, 0.60, 0.62),
+                    hide_dark, "Forearm." + side)
         for f in range(3):
-            fx = 3.3*s + (f - 1) * 0.42
-            P.append(segment("Finger", (fx, -0.55, 2.15), (fx, -0.85, 1.55),
-                             0.17, 0.14, hide_dark,
+            fx = 2.32*s + (f - 1) * 0.36
+            P.append(segment("Finger", (fx, -1.42, 4.15),
+                             (fx, -1.68, 3.68), 0.15, 0.12, hide_dark,
                              group="Forearm." + side, verts=8))
-            P.append(spike("Claw", (fx, -0.85, 1.58), (fx, -1.25, 1.12),
-                           0.13, bone_mat, group="Forearm." + side, verts=6))
-        P.append(spike("ThumbClaw", (2.75*s, -0.75, 2.35),
-                       (2.35*s, -1.25, 1.95), 0.15, bone_mat,
-                       group="Forearm." + side, verts=6))
-        # Legs with glowing weak points on knee and shin.
-        hip = (1.12*s, 0, 5.0)
-        knee = (1.35*s, -0.1, 2.75)
-        ankle = (1.45*s, 0.05, 0.7)
-        P.append(segment("ThighMesh", hip, knee, 0.98, 0.78, hide,
-                         group="Thigh." + side, verts=12))
-        P.append(sphere("KneeMesh", knee, (0.72, 0.68, 0.72), hide_dark,
-                        group="Shin." + side, seg=12, rings=10))
-        P.append(segment("ShinMesh", knee, ankle, 0.72, 0.55, hide,
-                         group="Shin." + side, verts=12))
-        P.append(sphere("KneeWeakPoint", (1.35*s, -0.78, 2.78),
-                        (0.34, 0.20, 0.38), weak, group="Shin." + side,
-                        seg=12, rings=10))
-        P.append(torus("KneeWeakRing", (1.35*s, -0.82, 2.78), 0.44, 0.09,
-                       plate, group="Shin." + side))
-        P.append(sphere("ShinWeakPoint", (1.42*s, -0.62, 1.55),
-                        (0.28, 0.17, 0.34), weak, group="Shin." + side,
-                        seg=12, rings=10))
-        P.append(torus("ShinWeakRing", (1.42*s, -0.66, 1.55), 0.38, 0.08,
-                       plate, group="Shin." + side))
+            P.append(spike("Claw", (fx, -1.68, 3.70), (fx, -2.02, 3.28),
+                           0.12, bone_mat, group="Forearm." + side,
+                           verts=6))
+        # Legs: massive thigh, knee and shin weak points, three toe claws.
+        hip = (1.12*s, 0.05, 5.0)
+        knee = (1.35*s, -0.15, 2.75)
+        ankle = (1.45*s, 0.05, 0.70)
+        P.append(segment("ThighMesh", hip, knee, 1.02, 0.76, hide,
+                         group="Thigh." + side, verts=14))
+        hide_sphere("Quad", (1.30*s, -0.78, 4.05), (0.84, 0.62, 1.18),
+                    hide, "Thigh." + side)
+        hide_sphere("Hamstring", (1.30*s, 0.72, 4.10), (0.72, 0.55, 1.05),
+                    hide_dark, "Thigh." + side)
+        hide_sphere("KneeMesh", knee, (0.70, 0.66, 0.70), hide_dark,
+                    "Shin." + side, seg=14, rings=11)
+        P.append(segment("ShinMesh", knee, ankle, 0.68, 0.50, hide,
+                         group="Shin." + side, verts=13))
+        hide_sphere("Calf", (1.48*s, 0.52, 1.90), (0.60, 0.52, 0.85),
+                    hide_dark, "Shin." + side)
+        hide_sphere("KneeWeakPoint", (1.35*s, -0.82, 2.78),
+                    (0.34, 0.20, 0.38), weak, "Shin." + side, seg=12,
+                    rings=10, rough=0.0)
+        P.append(torus("KneeWeakRing", (1.35*s, -0.86, 2.78), 0.44, 0.09,
+                       bone_mat, group="Shin." + side))
+        hide_sphere("ShinWeakPoint", (1.42*s, -0.66, 1.55),
+                    (0.28, 0.17, 0.34), weak, "Shin." + side, seg=12,
+                    rings=10, rough=0.0)
+        P.append(torus("ShinWeakRing", (1.42*s, -0.70, 1.55), 0.38, 0.08,
+                       bone_mat, group="Shin." + side))
         for j in range(3):
-            P.append(spike("ShinPlate", (1.45*s, 0.55, 2.3 - j*0.62),
-                           (1.45*s, 1.05, 2.55 - j*0.62), 0.20, plate,
+            P.append(spike("ShinThorn", (1.45*s, 0.55, 2.35 - j*0.62),
+                           (1.45*s, 1.02, 2.62 - j*0.62), 0.17, thorn_mat,
                            group="Shin." + side, verts=6))
-        P.append(box("FootMesh", (1.45*s, -0.42, 0.32), (1.15, 1.95, 0.62),
+        P.append(box("FootMesh", (1.45*s, -0.45, 0.32), (1.18, 1.95, 0.62),
                      hide_dark, group="Foot." + side, bevel=0.16))
         for f in range(3):
-            fx = 1.45*s + (f - 1) * 0.40
-            P.append(spike("ToeClaw", (fx, -1.30, 0.30), (fx, -1.95, 0.12),
+            fx = 1.45*s + (f - 1) * 0.42
+            hide_sphere("Toe", (fx, -1.28, 0.30), (0.24, 0.34, 0.24),
+                        hide_dark, "Foot." + side, seg=10, rings=8)
+            P.append(spike("ToeClaw", (fx, -1.52, 0.30), (fx, -2.12, 0.10),
                            0.16, bone_mat, group="Foot." + side, verts=6))
-    # Tail segments dragging behind.
-    tail_pts = [(0, 0.9, 5.3), (0, 2.1, 4.1), (0, 3.2, 2.7), (0, 4.2, 1.5),
-                (0, 5.2, 0.65)]
-    for i in range(len(tail_pts) - 1):
-        P.append(segment("TailMesh", tail_pts[i], tail_pts[i+1],
-                         0.72 - i*0.14, 0.58 - i*0.14, hide, group="Tail",
-                         verts=10))
-    P.append(spike("TailBlade", (0, 5.1, 0.7), (0, 6.3, 1.15), 0.30, plate,
-                   group="Tail", verts=6))
+        P.append(spike("DewClaw", (1.05*s, 0.42, 0.55), (0.82*s, 0.78, 0.30),
+                       0.11, bone_mat, group="Foot." + side, verts=6))
+        # Pale scars on thigh and forearm.
+        P.append(segment("ThighScar", (0.95*s, -1.30, 4.55),
+                         (1.45*s, -1.34, 3.85), 0.06, 0.045, scar,
+                         group="Thigh." + side, verts=6))
+        P.append(segment("ArmScar", (2.85*s, -1.05, 5.85),
+                         (2.62*s, -1.18, 5.20), 0.05, 0.04, scar,
+                         group="Forearm." + side, verts=6))
 
-    # 0.2.0 titan layer: muscle masses, cracked glowing skin, ribs, horns,
-    # armor shards, and scar tissue so the silhouette reads as a threat.
-    for s in (1, -1):
-        side = "L" if s > 0 else "R"
-        P.append(sphere("Trap", (1.15*s, 0.55, 8.65), (1.05, 0.85, 0.75),
-                        hide, group="Chest", seg=14, rings=10))
-        P.append(sphere("Lat", (1.85*s, 0.75, 7.15), (0.75, 0.70, 1.25),
-                        hide_dark, group="Chest", seg=12, rings=10))
-        P.append(sphere("Bicep", (2.62*s, -0.28, 6.95), (0.72, 0.66, 1.05),
-                        hide, group="UpperArm." + side, seg=14, rings=10))
-        P.append(sphere("ForearmBulge", (3.18*s, -0.28, 4.55),
-                        (0.68, 0.62, 1.0), hide,
-                        group="Forearm." + side, seg=14, rings=10))
-        P.append(sphere("Quad", (1.28*s, -0.72, 4.05), (0.82, 0.62, 1.15),
-                        hide, group="Thigh." + side, seg=14, rings=10))
-        P.append(sphere("Calf", (1.45*s, 0.52, 1.85), (0.62, 0.55, 0.85),
-                        hide_dark, group="Shin." + side, seg=12, rings=10))
-        P.append(sphere("Glute", (0.92*s, 0.95, 5.15), (0.85, 0.62, 0.85),
-                        hide, group="Hips", seg=12, rings=10))
-        # Curved horns sweeping up and back from the skull.
-        P.append(segment("HornBase", (0.82*s, 0.28, 10.05),
-                         (1.45*s, 0.62, 10.75), 0.30, 0.20, bone_mat,
-                         group="Head", verts=8))
-        P.append(spike("HornTip", (1.45*s, 0.62, 10.75),
-                       (1.72*s, 1.05, 11.55), 0.20, bone_mat, group="Head",
-                       verts=8))
-        # Shoulder armor plates and hip shards.
-        P.append(box("ShoulderArmor", (2.35*s, -0.55, 8.55),
-                     (1.55, 0.42, 1.25), plate, rot=(D(-18), 0, D(16*s)),
-                     group="Chest", bevel=0.10))
-        P.append(spike("HipShard", (1.85*s, 0.45, 5.65),
-                       (2.55*s, 0.85, 6.45), 0.34, plate, group="Hips",
-                       verts=6))
-        P.append(spike("KnuckleSpike", (3.3*s, -0.72, 2.85),
-                       (3.3*s, -1.25, 3.15), 0.18, bone_mat,
-                       group="Forearm." + side, verts=6))
-        # Glowing cracks zigzag down arm, thigh, and shin.
-        crack_runs = [
-            ([(2.45*s, -0.85, 7.55), (2.75*s, -0.92, 6.85),
-              (2.55*s, -0.88, 6.15)], "UpperArm." + side, 0.055),
-            ([(3.05*s, -0.85, 5.15), (3.35*s, -0.90, 4.45),
-              (3.15*s, -0.85, 3.75)], "Forearm." + side, 0.05),
-            ([(1.05*s, -1.28, 4.75), (1.45*s, -1.34, 4.05),
-              (1.15*s, -1.28, 3.35)], "Thigh." + side, 0.06),
-            ([(1.72*s, -0.62, 2.35), (1.30*s, -0.72, 1.85),
-              (1.62*s, -0.60, 1.25)], "Shin." + side, 0.045),
-        ]
-        for pts, group, radius in crack_runs:
-            for a, b in zip(pts, pts[1:]):
-                P.append(segment("SkinCrack", a, b, radius, radius * 0.8,
-                                 crack, group=group, verts=6))
-        # Dark hide patches break up the flat color.
-        P.append(sphere("HidePatch", (2.15*s, -0.55, 7.9),
-                        (0.55, 0.30, 0.70), hide_patch, group="Chest",
-                        seg=10, rings=8))
-        P.append(sphere("HidePatchLeg", (1.75*s, -0.45, 3.9),
-                        (0.42, 0.28, 0.75), hide_patch,
-                        group="Thigh." + side, seg=10, rings=8))
-    # Abs, ribs, chest cracks, and a scar across the pec.
-    for row in range(3):
-        for s in (1, -1):
-            P.append(box("Abs", (0.52*s, -1.48 + row*0.06, 6.55 - row*0.62),
-                         (0.82, 0.30, 0.48), hide_dark, rot=(D(-10), 0, 0),
-                         group="Spine", bevel=0.09))
-    for i, z in enumerate((8.15, 7.55, 6.95)):
-        rib = torus("Rib", (0, -0.25, z), 1.95 - i*0.16, 0.13, bone_mat,
-                    group="Chest", rot=(0, 0, 0))
-        rib.scale = (1.0, 0.72, 1.0)
-        P.append(rib)
-    chest_cracks = [(-0.55, -1.95, 8.35), (-0.25, -2.02, 7.85),
-                    (-0.62, -1.95, 7.35), (-0.30, -1.85, 6.85)]
-    for a, b in zip(chest_cracks, chest_cracks[1:]):
-        P.append(segment("ChestCrack", a, b, 0.06, 0.05, crack,
-                         group="Chest", verts=6))
-    mirror_cracks = [(0.62, -1.92, 8.2), (0.35, -2.0, 7.7), (0.68, -1.9, 7.2)]
-    for a, b in zip(mirror_cracks, mirror_cracks[1:]):
-        P.append(segment("ChestCrack", a, b, 0.055, 0.045, crack,
-                         group="Chest", verts=6))
-    P.append(segment("PecScar", (0.75, -1.86, 8.55), (1.65, -1.72, 7.95),
-                     0.075, 0.06, scar, group="Chest", verts=6))
-    P.append(segment("FaceScar", (-0.62, -0.95, 10.05), (-0.30, -1.02, 9.45),
-                     0.05, 0.04, scar, group="Head", verts=6))
-    # Bigger dorsal plates alternating with magma seams.
-    for i, (z, size) in enumerate(((9.35, 1.5), (8.5, 1.8), (7.6, 1.75),
-                                   (6.7, 1.45), (5.9, 1.15))):
-        P.append(spike("DorsalPlate", (0, 1.35, z - 0.55),
-                       (0, 2.35, z + size*0.6), 0.30 + size*0.20, plate,
-                       group="Chest" if z > 6.9 else "Spine", verts=6))
-        P.append(segment("DorsalSeam", (0, 1.72, z - 0.25), (0, 2.05, z + 0.35),
-                         0.05, 0.04, crack,
-                         group="Chest" if z > 6.9 else "Spine", verts=6))
+    # Tail: thick base tapering to a thorned tip, three bones for lag.
+    tail_runs = [
+        ([(0, 0.85, 5.15), (0, 1.95, 4.70), (0, 2.75, 4.35)], "Tail",
+         (0.92, 0.74, 0.60)),
+        ([(0, 2.75, 4.35), (0, 3.85, 3.72), (0, 4.85, 3.15)], "TailMid",
+         (0.60, 0.47, 0.37)),
+        ([(0, 4.85, 3.15), (0, 5.95, 2.55), (0, 6.95, 2.05)], "TailTip",
+         (0.37, 0.26, 0.16)),
+    ]
+    for pts, group, radii in tail_runs:
+        for i in range(len(pts) - 1):
+            P.append(segment("TailMesh", pts[i], pts[i + 1], radii[i],
+                             radii[i + 1], hide, group=group, verts=12))
+    P.append(spike("TailBlade", (0, 6.90, 2.05), (0, 7.85, 2.45), 0.22,
+                   thorn_mat, group="TailTip", verts=6))
 
+    # Scale the whole head and jaw up around the neck pivot so the skull
+    # reads at gameplay distance against the massive torso.
+    bpy.context.view_layer.update()
+    pivot = Vector((0, -1.30, 9.05))
+    from mathutils import Matrix
+    head_scale = (Matrix.Translation(pivot) @
+                  Matrix.Diagonal((1.20, 1.14, 1.18, 1.0)) @
+                  Matrix.Translation(-pivot))
+    for part in P:
+        groups = [vg.name for vg in part.vertex_groups]
+        if groups and groups[0] in ("Head", "Jaw"):
+            part.matrix_world = head_scale @ part.matrix_world
+    bpy.context.view_layer.update()
     body = join_parts(P, "GiantMonster")
     mod = body.modifiers.new("Armature", "ARMATURE")
     mod.object = arm
     body.parent = arm
 
-    # Heavy 2 second walk: sampled gait with hip sway and drop on each
-    # foot plant, long arm swing, head bob, jaw and tail follow-through.
+    # Heavy walk with weight: hip drop on each plant, spine roll, head
+    # counter bob, jaw breathing, tail lag through three bones.
     walk = []
     for frame, pose, offset in gait_keys(
-            48, thigh_amp=27, shin_bend=34, arm_amp=19, arm_bend=10,
-            lean=7, bob=0.16, roll=4.2, sway=0.16):
+            48, thigh_amp=26, shin_bend=32, arm_amp=15, arm_bend=16,
+            lean=9, bob=0.17, roll=4.6, sway=0.17):
         t = (frame - 1) / 48
         swing = math.sin(2 * math.pi * t)
-        pose["Jaw"] = (7 + 4 * math.cos(4 * math.pi * t), 0, 0)
-        pose["Tail"] = (0, 0, 9 * swing)
-        pose["Head"] = (-8 + 3.5 * math.cos(4 * math.pi * t), 0,
+        lag = math.sin(2 * math.pi * t - 0.85)
+        pose["Jaw"] = (6 + 3.5 * math.cos(4 * math.pi * t), 0, 0)
+        pose["Neck"] = (-6 + 3 * math.cos(4 * math.pi * t), 0, 2 * swing)
+        pose["Head"] = (-7 + 3.5 * math.cos(4 * math.pi * t), 0,
                         2.5 * swing)
-        # Flatter planted foot: cancel most thigh pitch during stance.
+        pose["Tail"] = (2 * math.cos(4 * math.pi * t), 0, 8 * swing)
+        pose["TailMid"] = (0, 0, 11 * lag)
+        pose["TailTip"] = (0, 0, 14 * math.sin(2 * math.pi * t - 1.6))
         pose["Foot.L"] = (-pose["Thigh.L"][0] * 0.72, 0, 0)
         pose["Foot.R"] = (-pose["Thigh.R"][0] * 0.72, 0, 0)
         walk.append((frame, pose, offset))
-    attack = [(1, {"Chest": (6, 0, 0), "Head": (-7, 0, 0), "Jaw": (8, 0, 0)},
-               (0, 0, 0)),
-              (10, {"Hips": (-6, 0, -7), "Spine": (-7, 0, -5),
-                    "Chest": (-12, 0, -11), "Head": (-20, 0, 8),
-                    "Jaw": (34, 0, 0), "Tail": (0, 0, -13),
-                    "Thigh.L": (-30, 0, 5), "Shin.L": (36, 0, 0),
-                    "Thigh.R": (24, 0, -6), "Shin.R": (20, 0, 0),
-                    "UpperArm.R": (-168, 26, 0), "Forearm.R": (-34, 0, 0),
-                    "UpperArm.L": (44, -30, 0), "Forearm.L": (-28, 0, 0)},
-               (-0.25, 0.30, 0.28)),
-              (16, {"Hips": (16, 0, 6), "Spine": (13, 0, 5),
-                    "Chest": (20, 0, 10), "Head": (12, 0, -7),
-                    "Jaw": (26, 0, 0), "Tail": (0, 0, 12),
-                    "Thigh.L": (-44, 0, 6), "Shin.L": (54, 0, 0),
-                    "Thigh.R": (18, 0, -7), "Shin.R": (34, 0, 0),
-                    "UpperArm.R": (-38, 8, 0), "Forearm.R": (-6, 0, 0),
-                    "UpperArm.L": (-52, -36, 0), "Forearm.L": (-42, 0, 0)},
-               (0.30, -0.85, -0.72)),
-              (22, {"Hips": (19, 0, 7), "Spine": (15, 0, 6),
-                    "Chest": (24, 0, 11), "Head": (17, 0, -8),
-                    "Jaw": (38, 0, 0), "Tail": (0, 0, 15),
-                    "Thigh.L": (-48, 0, 6), "Shin.L": (60, 0, 0),
-                    "Thigh.R": (22, 0, -7), "Shin.R": (40, 0, 0),
-                    "UpperArm.R": (-24, 6, 0), "Forearm.R": (-2, 0, 0),
-                    "UpperArm.L": (-64, -40, 0), "Forearm.L": (-48, 0, 0)},
-               (0.34, -1.0, -0.88)),
-              (32, {"Hips": (8, 0, 3), "Chest": (12, 0, 5),
-                    "Head": (-2, 0, -3), "Jaw": (18, 0, 0),
-                    "Tail": (0, 0, 7),
-                    "Thigh.L": (-34, 0, 4), "Shin.L": (42, 0, 0),
-                    "UpperArm.R": (-58, 14, 0), "Forearm.R": (-24, 0, 0),
-                    "UpperArm.L": (-30, -24, 0), "Forearm.L": (-30, 0, 0)},
-               (0.12, -0.55, -0.38)),
-              (43, {"Chest": (6, 0, 0), "Head": (-7, 0, 0), "Jaw": (9, 0, 0)},
-               (0, -0.25, -0.05))]
-    death = [(1, {"Chest": (6, 0, 0), "Head": (-7, 0, 0), "Jaw": (10, 0, 0)},
-              (0, 0, 0)),
-             (12, {"Hips": (-9, 0, 8), "Spine": (-9, 0, 6),
-                   "Chest": (-15, 0, 10), "Head": (-28, 0, -11),
-                   "Jaw": (40, 0, 0), "Tail": (0, 0, -16),
-                   "Thigh.L": (-26, 0, 7), "Shin.L": (44, 0, 0),
-                   "Thigh.R": (28, 0, -8), "Shin.R": (30, 0, 0),
-                   "UpperArm.L": (-92, -42, 0), "Forearm.L": (-36, 0, 0),
-                   "UpperArm.R": (-74, 46, 0), "Forearm.R": (-48, 0, 0)},
-              (-0.4, 0.75, 0.10)),
-             (26, {"Hips": (24, 0, -6), "Spine": (16, 0, -4),
-                   "Chest": (22, 0, -8), "Head": (20, 0, 7),
-                   "Jaw": (30, 0, 0), "Tail": (0, 0, 13),
-                   "Thigh.L": (-64, 0, 8), "Shin.L": (86, 0, 0),
-                   "Thigh.R": (-38, 0, -9), "Shin.R": (104, 0, 0),
-                   "Foot.R": (48, 0, 0),
-                   "UpperArm.L": (-58, -34, 0), "Forearm.L": (-22, 0, 0),
-                   "UpperArm.R": (36, 38, 0), "Forearm.R": (-30, 0, 0)},
-              (0.3, 0.35, -1.85)),
-             (40, {"Hips": (66, 0, -4), "Spine": (14, 0, -3),
-                   "Chest": (18, 0, -6), "Head": (26, 0, 6),
-                   "Jaw": (36, 0, 0), "Tail": (-18, 0, 9),
-                   "Thigh.L": (-22, 0, 9), "Shin.L": (38, 0, 0),
-                   "Thigh.R": (14, 0, -10), "Shin.R": (52, 0, 0),
-                   "UpperArm.L": (-88, -48, 0), "Forearm.L": (-18, 0, 0),
-                   "UpperArm.R": (-96, 52, 0), "Forearm.R": (-24, 0, 0)},
-              (0.2, -1.15, -3.35)),
-             (54, {"Hips": (76, 0, -3), "Spine": (10, 0, -2),
-                   "Chest": (12, 0, -5), "Head": (32, 0, 8),
-                   "Jaw": (28, 0, 0), "Tail": (-24, 0, 6),
-                   "Thigh.L": (-16, 0, 10), "Shin.L": (30, 0, 0),
-                   "Thigh.R": (20, 0, -11), "Shin.R": (44, 0, 0),
-                   "UpperArm.L": (-102, -54, 0), "Forearm.L": (-12, 0, 0),
-                   "UpperArm.R": (-108, 58, 0), "Forearm.R": (-16, 0, 0)},
-              (0.15, -1.55, -3.75)),
-             (68, {"Hips": (78, 0, -3), "Spine": (9, 0, -2),
-                   "Chest": (11, 0, -5), "Head": (35, 0, 9),
-                   "Jaw": (24, 0, 0), "Tail": (-26, 0, 5),
-                   "Thigh.L": (-14, 0, 10), "Shin.L": (27, 0, 0),
-                   "Thigh.R": (22, 0, -11), "Shin.R": (41, 0, 0),
-                   "UpperArm.L": (-104, -55, 0), "Forearm.L": (-10, 0, 0),
-                   "UpperArm.R": (-110, 59, 0), "Forearm.R": (-14, 0, 0)},
-              (0.15, -1.60, -3.82))]
-    stagger = [(1, {"Chest": (6, 0, 0), "Head": (-6, 0, 0)}, (0, 0, 0)),
-               (9, {"Hips": (-8, 0, 6), "Spine": (-8, 0, 4),
-                    "Chest": (-13, 0, 8), "Head": (-22, 0, -8),
-                    "Jaw": (30, 0, 0), "Tail": (0, 0, -12),
-                    "Thigh.L": (-34, 0, 6), "Shin.L": (30, 0, 0),
-                    "Thigh.R": (26, 0, -8), "Shin.R": (18, 0, 0),
-                    "UpperArm.L": (-58, -34, 0), "Forearm.L": (-38, 0, 0),
-                    "UpperArm.R": (42, 38, 0), "Forearm.R": (-24, 0, 0)},
-                (-0.35, 0.85, 0.12)),
-               (19, {"Hips": (7, 0, -5), "Chest": (11, 0, -7),
-                     "Head": (9, 0, 6), "Jaw": (16, 0, 0),
-                     "Tail": (0, 0, 10),
-                     "Thigh.L": (20, 0, 0), "Shin.L": (34, 0, 0),
-                     "Thigh.R": (-30, 0, 0), "Shin.R": (24, 0, 0),
-                     "UpperArm.L": (30, -18, 0), "Forearm.L": (-20, 0, 0),
-                     "UpperArm.R": (-36, 20, 0), "Forearm.R": (-30, 0, 0)},
-                (0.25, 1.15, -0.28)),
-               (29, {"Chest": (-6, 0, 4), "Head": (-12, 0, -4),
-                     "Jaw": (22, 0, 0),
-                     "UpperArm.L": (-30, -22, 0), "UpperArm.R": (22, 24, 0)},
-                (0, 1.30, -0.05)),
-               (37, {"Chest": (5, 0, 0), "Head": (-5, 0, 0), "Jaw": (8, 0, 0)},
-                (0, 1.35, -0.02))]
+
+    def with_tail(keys):
+        out = []
+        for frame, pose, offset in keys:
+            pose = dict(pose)
+            rz = pose.get("Tail", (0, 0, 0))[2]
+            pose.setdefault("TailMid", (0, 0, rz * 1.35))
+            pose.setdefault("TailTip", (0, 0, rz * 1.7))
+            pose.setdefault("Neck", (pose.get("Head", (0, 0, 0))[0] * 0.45,
+                                     0, pose.get("Head", (0, 0, 0))[2]
+                                     * 0.5))
+            out.append((frame, pose, offset))
+        return out
+
+    # Attack is a roar windup into a bite lunge and claw smash.
+    attack = with_tail([
+        (1, {"Chest": (7, 0, 0), "Head": (-8, 0, 0), "Jaw": (8, 0, 0)},
+         (0, 0, 0)),
+        (10, {"Hips": (-7, 0, -7), "Spine": (-8, 0, -5),
+              "Chest": (-13, 0, -11), "Head": (-26, 0, 8), "Jaw": (42, 0, 0),
+              "Tail": (-6, 0, -13),
+              "Thigh.L": (-30, 0, 5), "Shin.L": (36, 0, 0),
+              "Thigh.R": (24, 0, -6), "Shin.R": (20, 0, 0),
+              "UpperArm.R": (-150, 24, 0), "Forearm.R": (-38, 0, 0),
+              "UpperArm.L": (40, -28, 0), "Forearm.L": (-30, 0, 0)},
+         (-0.25, 0.32, 0.30)),
+        (16, {"Hips": (17, 0, 6), "Spine": (14, 0, 5),
+              "Chest": (21, 0, 10), "Head": (18, 0, -7), "Jaw": (30, 0, 0),
+              "Tail": (8, 0, 12),
+              "Thigh.L": (-44, 0, 6), "Shin.L": (54, 0, 0),
+              "Thigh.R": (18, 0, -7), "Shin.R": (34, 0, 0),
+              "UpperArm.R": (-40, 8, 0), "Forearm.R": (-8, 0, 0),
+              "UpperArm.L": (-54, -34, 0), "Forearm.L": (-44, 0, 0)},
+         (0.30, -0.90, -0.74)),
+        (22, {"Hips": (20, 0, 7), "Spine": (16, 0, 6),
+              "Chest": (25, 0, 11), "Head": (24, 0, -8), "Jaw": (12, 0, 0),
+              "Tail": (10, 0, 15),
+              "Thigh.L": (-48, 0, 6), "Shin.L": (60, 0, 0),
+              "Thigh.R": (22, 0, -7), "Shin.R": (40, 0, 0),
+              "UpperArm.R": (-26, 6, 0), "Forearm.R": (-4, 0, 0),
+              "UpperArm.L": (-66, -38, 0), "Forearm.L": (-50, 0, 0)},
+         (0.34, -1.05, -0.90)),
+        (32, {"Hips": (9, 0, 3), "Chest": (13, 0, 5),
+              "Head": (2, 0, -3), "Jaw": (20, 0, 0), "Tail": (4, 0, 7),
+              "Thigh.L": (-34, 0, 4), "Shin.L": (42, 0, 0),
+              "UpperArm.R": (-58, 14, 0), "Forearm.R": (-26, 0, 0),
+              "UpperArm.L": (-32, -22, 0), "Forearm.L": (-32, 0, 0)},
+         (0.12, -0.58, -0.40)),
+        (43, {"Chest": (7, 0, 0), "Head": (-8, 0, 0), "Jaw": (9, 0, 0)},
+         (0, -0.25, -0.05))])
+    death = with_tail([
+        (1, {"Chest": (7, 0, 0), "Head": (-8, 0, 0), "Jaw": (10, 0, 0)},
+         (0, 0, 0)),
+        (12, {"Hips": (-9, 0, 8), "Spine": (-9, 0, 6),
+              "Chest": (-15, 0, 10), "Head": (-30, 0, -11),
+              "Jaw": (44, 0, 0), "Tail": (-8, 0, -16),
+              "Thigh.L": (-26, 0, 7), "Shin.L": (44, 0, 0),
+              "Thigh.R": (28, 0, -8), "Shin.R": (30, 0, 0),
+              "UpperArm.L": (-88, -40, 0), "Forearm.L": (-38, 0, 0),
+              "UpperArm.R": (-70, 44, 0), "Forearm.R": (-50, 0, 0)},
+         (-0.4, 0.75, 0.10)),
+        (26, {"Hips": (24, 0, -6), "Spine": (16, 0, -4),
+              "Chest": (22, 0, -8), "Head": (22, 0, 7), "Jaw": (32, 0, 0),
+              "Tail": (6, 0, 13),
+              "Thigh.L": (-64, 0, 8), "Shin.L": (86, 0, 0),
+              "Thigh.R": (-38, 0, -9), "Shin.R": (104, 0, 0),
+              "Foot.R": (48, 0, 0),
+              "UpperArm.L": (-56, -32, 0), "Forearm.L": (-24, 0, 0),
+              "UpperArm.R": (34, 36, 0), "Forearm.R": (-32, 0, 0)},
+         (0.3, 0.35, -1.85)),
+        (40, {"Hips": (66, 0, -4), "Spine": (14, 0, -3),
+              "Chest": (18, 0, -6), "Head": (30, 0, 6), "Jaw": (38, 0, 0),
+              "Tail": (-20, 0, 9),
+              "Thigh.L": (-22, 0, 9), "Shin.L": (38, 0, 0),
+              "Thigh.R": (14, 0, -10), "Shin.R": (52, 0, 0),
+              "UpperArm.L": (-86, -46, 0), "Forearm.L": (-20, 0, 0),
+              "UpperArm.R": (-94, 50, 0), "Forearm.R": (-26, 0, 0)},
+         (0.2, -1.15, -3.35)),
+        (54, {"Hips": (76, 0, -3), "Spine": (10, 0, -2),
+              "Chest": (12, 0, -5), "Head": (36, 0, 8), "Jaw": (30, 0, 0),
+              "Tail": (-26, 0, 6),
+              "Thigh.L": (-16, 0, 10), "Shin.L": (30, 0, 0),
+              "Thigh.R": (20, 0, -11), "Shin.R": (44, 0, 0),
+              "UpperArm.L": (-100, -52, 0), "Forearm.L": (-14, 0, 0),
+              "UpperArm.R": (-106, 56, 0), "Forearm.R": (-18, 0, 0)},
+         (0.15, -1.55, -3.75)),
+        (68, {"Hips": (78, 0, -3), "Spine": (9, 0, -2),
+              "Chest": (11, 0, -5), "Head": (39, 0, 9), "Jaw": (26, 0, 0),
+              "Tail": (-28, 0, 5),
+              "Thigh.L": (-14, 0, 10), "Shin.L": (27, 0, 0),
+              "Thigh.R": (22, 0, -11), "Shin.R": (41, 0, 0),
+              "UpperArm.L": (-102, -53, 0), "Forearm.L": (-12, 0, 0),
+              "UpperArm.R": (-108, 57, 0), "Forearm.R": (-16, 0, 0)},
+         (0.15, -1.60, -3.82))])
+    stagger = with_tail([
+        (1, {"Chest": (7, 0, 0), "Head": (-7, 0, 0)}, (0, 0, 0)),
+        (9, {"Hips": (-8, 0, 6), "Spine": (-8, 0, 4),
+             "Chest": (-13, 0, 8), "Head": (-24, 0, -8), "Jaw": (34, 0, 0),
+             "Tail": (-6, 0, -12),
+             "Thigh.L": (-34, 0, 6), "Shin.L": (30, 0, 0),
+             "Thigh.R": (26, 0, -8), "Shin.R": (18, 0, 0),
+             "UpperArm.L": (-56, -32, 0), "Forearm.L": (-40, 0, 0),
+             "UpperArm.R": (40, 36, 0), "Forearm.R": (-26, 0, 0)},
+         (-0.35, 0.85, 0.12)),
+        (19, {"Hips": (7, 0, -5), "Chest": (11, 0, -7),
+              "Head": (11, 0, 6), "Jaw": (18, 0, 0), "Tail": (5, 0, 10),
+              "Thigh.L": (20, 0, 0), "Shin.L": (34, 0, 0),
+              "Thigh.R": (-30, 0, 0), "Shin.R": (24, 0, 0),
+              "UpperArm.L": (28, -16, 0), "Forearm.L": (-22, 0, 0),
+              "UpperArm.R": (-34, 18, 0), "Forearm.R": (-32, 0, 0)},
+         (0.25, 1.15, -0.28)),
+        (29, {"Chest": (-6, 0, 4), "Head": (-14, 0, -4), "Jaw": (24, 0, 0),
+              "Tail": (0, 0, -6),
+              "UpperArm.L": (-28, -20, 0), "UpperArm.R": (20, 22, 0)},
+         (0, 1.30, -0.05)),
+        (37, {"Chest": (6, 0, 0), "Head": (-6, 0, 0), "Jaw": (8, 0, 0)},
+         (0, 1.35, -0.02))])
     kneel_pose = {"Hips": (14, 0, 0), "Spine": (10, 0, 0),
-                  "Chest": (16, 0, 0), "Head": (20, 0, 0), "Jaw": (14, 0, 0),
-                  "Tail": (0, 0, 6),
+                  "Chest": (16, 0, 0), "Head": (24, 0, 0), "Jaw": (16, 0, 0),
+                  "Tail": (6, 0, 6),
                   "Thigh.L": (-82, 0, 4), "Shin.L": (72, 0, 0),
                   "Foot.L": (8, 0, 0),
                   "Thigh.R": (28, 0, -5), "Shin.R": (112, 0, 0),
                   "Foot.R": (52, 0, 0),
-                  "UpperArm.L": (-46, -8, 0), "Forearm.L": (-18, 0, 0),
-                  "UpperArm.R": (18, 10, 0), "Forearm.R": (-26, 0, 0)}
-    kneel = [(1, {"Chest": (6, 0, 0)}, (0, 0, 0)),
-             (13, {"Hips": (8, 0, 4), "Chest": (12, 0, 0), "Head": (10, 0, 0),
-                   "Thigh.L": (-44, 0, 0), "Shin.L": (52, 0, 0),
-                   "Thigh.R": (16, 0, 0), "Shin.R": (66, 0, 0),
-                   "UpperArm.L": (-30, -10, 0), "UpperArm.R": (14, 12, 0)},
-              (0, 0.25, -1.15)),
-             (25, kneel_pose, (0, 0.45, -2.35)),
-             (37, dict(kneel_pose, Chest=(19, 0, 0), Head=(25, 0, 0),
-                       Jaw=(20, 0, 0)), (0, 0.45, -2.45)),
-             (49, dict(kneel_pose, Chest=(17, 0, 0), Head=(22, 0, 0)),
-              (0, 0.45, -2.40))]
-    hurt = [(1, {"Chest": (6, 0, 0), "Head": (-6, 0, 0)}, (0, 0, 0)),
-            (5, {"Hips": (-5, 0, 7), "Spine": (-7, 0, 5),
-                 "Chest": (-11, 0, 9), "Head": (-24, 0, -10),
-                 "Jaw": (34, 0, 0), "Tail": (0, 0, -14),
-                 "UpperArm.L": (-66, -30, 0), "Forearm.L": (-44, 0, 0),
-                 "UpperArm.R": (-48, 34, 0), "Forearm.R": (-52, 0, 0),
-                 "Thigh.L": (-18, 0, 0), "Shin.L": (26, 0, 0)},
-             (-0.2, 0.38, 0.10)),
-            (11, {"Chest": (13, 0, -8), "Head": (14, 0, 8), "Jaw": (12, 0, 0),
-                  "UpperArm.L": (26, -14, 0), "UpperArm.R": (20, 16, 0),
-                  "Forearm.L": (-28, 0, 0), "Forearm.R": (-24, 0, 0)},
-             (0.1, 0.30, -0.22)),
-            (17, {"Chest": (-4, 0, 5), "Head": (-13, 0, -5), "Jaw": (24, 0, 0),
-                  "UpperArm.L": (-34, -20, 0), "UpperArm.R": (-26, 22, 0)},
-             (0, 0.34, -0.04)),
-            (25, {"Chest": (6, 0, 0), "Head": (-6, 0, 0), "Jaw": (7, 0, 0)},
-             (0, 0.36, 0))]
+                  "UpperArm.L": (-44, -8, 0), "Forearm.L": (-20, 0, 0),
+                  "UpperArm.R": (16, 10, 0), "Forearm.R": (-28, 0, 0)}
+    kneel = with_tail([
+        (1, {"Chest": (7, 0, 0)}, (0, 0, 0)),
+        (13, {"Hips": (8, 0, 4), "Chest": (12, 0, 0), "Head": (12, 0, 0),
+              "Thigh.L": (-44, 0, 0), "Shin.L": (52, 0, 0),
+              "Thigh.R": (16, 0, 0), "Shin.R": (66, 0, 0),
+              "UpperArm.L": (-28, -10, 0), "UpperArm.R": (12, 12, 0)},
+         (0, 0.25, -1.15)),
+        (25, kneel_pose, (0, 0.45, -2.35)),
+        (37, dict(kneel_pose, Chest=(19, 0, 0), Head=(29, 0, 0),
+                  Jaw=(22, 0, 0)), (0, 0.45, -2.45)),
+        (49, dict(kneel_pose, Chest=(17, 0, 0), Head=(26, 0, 0)),
+         (0, 0.45, -2.40))])
+    hurt = with_tail([
+        (1, {"Chest": (7, 0, 0), "Head": (-7, 0, 0)}, (0, 0, 0)),
+        (5, {"Hips": (-5, 0, 7), "Spine": (-7, 0, 5),
+             "Chest": (-11, 0, 9), "Head": (-26, 0, -10), "Jaw": (38, 0, 0),
+             "Tail": (-6, 0, -14),
+             "UpperArm.L": (-64, -28, 0), "Forearm.L": (-46, 0, 0),
+             "UpperArm.R": (-46, 32, 0), "Forearm.R": (-54, 0, 0),
+             "Thigh.L": (-18, 0, 0), "Shin.L": (26, 0, 0)},
+         (-0.2, 0.38, 0.10)),
+        (11, {"Chest": (13, 0, -8), "Head": (16, 0, 8), "Jaw": (14, 0, 0),
+              "Tail": (4, 0, 8),
+              "UpperArm.L": (24, -12, 0), "UpperArm.R": (18, 14, 0),
+              "Forearm.L": (-30, 0, 0), "Forearm.R": (-26, 0, 0)},
+         (0.1, 0.30, -0.22)),
+        (17, {"Chest": (-4, 0, 5), "Head": (-15, 0, -5), "Jaw": (26, 0, 0),
+              "Tail": (0, 0, -7),
+              "UpperArm.L": (-32, -18, 0), "UpperArm.R": (-24, 20, 0)},
+         (0, 0.34, -0.04)),
+        (25, {"Chest": (7, 0, 0), "Head": (-7, 0, 0), "Jaw": (7, 0, 0)},
+         (0, 0.36, 0))])
     clips = add_clips(arm, {"Walk": walk, "Stagger": stagger,
                             "Kneel": kneel, "Hurt": hurt,
                             "Attack": attack, "Death": death})
@@ -1245,7 +1890,8 @@ def build_monster():
     bpy.context.scene.frame_set(1)
     export_glb("giant_monster", [arm, body],
                os.path.join(MODELS, "giant_monster.glb"),
-               armature=arm, clips=clips, blend_name="giant_monster.blend")
+               armature=arm, clips=clips, blend_name="giant_monster.blend",
+               forward_godot="+Z", child_yaw_rad=0.0)
 
 
 # ------------------------------------------------------------- Rigged NPCs
@@ -1483,7 +2129,8 @@ def build_npc(key, label, height, width, skin_c, top_c, bottom_c, hair_c,
     arm.animation_data.action = bpy.data.actions["Idle"]
     bpy.context.scene.frame_set(1)
     export_glb(key, [arm, body], os.path.join(MODELS, key + ".glb"),
-               armature=arm, clips=clips, blend_name=key + ".blend")
+               armature=arm, clips=clips, blend_name=key + ".blend",
+               forward_godot="+Z", child_yaw_rad=math.pi)
 
 
 def build_npcs():
@@ -1737,64 +2384,152 @@ def build_weapons():
         obj = builder(m)
         export_glb("weapon_" + key, [obj],
                    os.path.join(WEAPONS, key + ".glb"),
-                   blend_name="weapon_" + key + ".blend")
+                   blend_name="weapon_" + key + ".blend",
+                   forward_godot="+Z muzzle", child_yaw_rad=math.pi)
 
 
 # ----------------------------------------------------------------- City kit
 
 def city_materials():
+    glass_tall = glass_facade_textures("glass_tower", 8, 16, seed=307,
+                                       lit_ratio=0.15)
+    glass_mid = glass_facade_textures("glass_midrise", 7, 10, seed=313,
+                                      lit_ratio=0.20,
+                                      tint=(0.42, 0.56, 0.66))
+    store = storefront_texture()
+    stone = masonry_texture("stone_facade", (0.52, 0.55, 0.58),
+                            (0.34, 0.36, 0.39), seed=317, rows=12, cols=5)
+    brick = masonry_texture("brick_muted", (0.46, 0.32, 0.27),
+                            (0.55, 0.53, 0.50), seed=331, rows=22, cols=6)
+    concrete = concrete_texture("concrete_panel", (0.58, 0.59, 0.60),
+                                seed=337, panels=2)
+    concrete_dark = concrete_texture("concrete_dark", (0.36, 0.37, 0.39),
+                                     seed=347, panels=2)
+    sidewalk = concrete_texture("sidewalk_slab", (0.56, 0.56, 0.55),
+                                seed=353, panels=4)
+    asphalt = asphalt_texture()
+    bark = bark_texture()
+    leaves = leaf_card_texture(
+        "leaves_broadleaf",
+        [(0.13, 0.42, 0.16), (0.20, 0.55, 0.20), (0.30, 0.64, 0.24),
+         (0.10, 0.34, 0.14), (0.42, 0.68, 0.26)], seed=359)
+    leaves_light = leaf_card_texture(
+        "leaves_light",
+        [(0.24, 0.58, 0.22), (0.36, 0.70, 0.28), (0.16, 0.48, 0.18),
+         (0.52, 0.74, 0.30)], seed=367, count=460)
+    blossom = leaf_card_texture(
+        "leaves_blossom",
+        [(0.96, 0.62, 0.74), (0.98, 0.76, 0.84), (0.92, 0.48, 0.62),
+         (0.35, 0.62, 0.30), (0.98, 0.88, 0.90)], seed=373, count=560)
+    pine = leaf_card_texture(
+        "leaves_pine",
+        [(0.08, 0.30, 0.16), (0.12, 0.40, 0.20), (0.18, 0.48, 0.24),
+         (0.06, 0.24, 0.13)], seed=379, count=700, needle=True)
+    palm = leaf_card_texture(
+        "leaves_palm",
+        [(0.16, 0.52, 0.24), (0.26, 0.64, 0.28), (0.12, 0.42, 0.20),
+         (0.44, 0.70, 0.30)], seed=383, count=420, needle=True)
     return {
-        "concrete": mat("Concrete", (0.62, 0.63, 0.64), 0.9),
-        "concrete_dark": mat("ConcreteDark", (0.38, 0.39, 0.41), 0.9),
-        "glass": mat("BuildingGlass", (0.16, 0.38, 0.55), 0.25,
-                     metallic=0.35),
+        "concrete": tex_mat("Concrete", concrete["albedo"], 0.9,
+                            normal=concrete["normal"]),
+        "concrete_dark": tex_mat("ConcreteDark", concrete_dark["albedo"],
+                                 0.92, normal=concrete_dark["normal"]),
+        "glass_tower": tex_mat("GlassCurtainTower", glass_tall["albedo"],
+                               0.32, metallic=0.55,
+                               rough_image=glass_tall["rough"],
+                               emission_image=glass_tall["emissive"],
+                               emission_strength=0.85),
+        "glass_mid": tex_mat("GlassCurtainMidrise", glass_mid["albedo"],
+                             0.32, metallic=0.55,
+                             rough_image=glass_mid["rough"],
+                             emission_image=glass_mid["emissive"],
+                             emission_strength=0.85),
+        "glass": mat("BuildingGlass", (0.20, 0.42, 0.58), 0.16,
+                     metallic=0.55),
         "glass_lit": mat("WindowLit", (0.95, 0.78, 0.42), 0.4,
-                         emission=(0.9, 0.65, 0.25), emission_strength=0.55),
-        "brick": mat("Brick", (0.55, 0.28, 0.20), 0.9),
-        "cream": mat("CreamWall", (0.88, 0.80, 0.66), 0.9),
-        "roof": mat("Roof", (0.30, 0.16, 0.13), 0.9),
-        "teal": mat("CityTeal", (0.05, 0.48, 0.52), 0.7),
-        "coral": mat("CityCoral", (0.88, 0.36, 0.24), 0.7),
-        "yellow": mat("CityYellow", (0.98, 0.72, 0.10), 0.65),
-        "asphalt": mat("Asphalt", (0.13, 0.13, 0.15), 0.95),
-        "sidewalk": mat("Sidewalk", (0.55, 0.55, 0.54), 0.95),
-        "white": mat("CityWhite", (0.93, 0.93, 0.91), 0.7),
-        "dark": mat("CityDark", (0.07, 0.07, 0.09), 0.6),
-        "trunk": mat("Trunk", (0.32, 0.20, 0.12), 0.95),
-        "leaf": mat("Leaves", (0.16, 0.48, 0.20), 0.9),
-        "leaf_light": mat("LeavesLight", (0.30, 0.62, 0.24), 0.9),
+                         emission=(0.9, 0.65, 0.25), emission_strength=0.7),
+        "storefront": tex_mat("StorefrontGlass", store["albedo"], 0.30,
+                              metallic=0.25,
+                              emission_image=store["emissive"],
+                              emission_strength=0.8),
+        "stone": tex_mat("StoneFacade", stone["albedo"], 0.88,
+                         normal=stone["normal"]),
+        "brick": tex_mat("BrickMuted", brick["albedo"], 0.92,
+                         normal=brick["normal"]),
+        "cream": tex_mat("StoneLight", stone["albedo"], 0.88,
+                         normal=stone["normal"]),
+        "roof": mat("RoofSlate", (0.20, 0.24, 0.30), 0.9),
+        "teal": mat("CityTeal", (0.08, 0.42, 0.48), 0.7),
+        "coral": mat("CityCoral", (0.85, 0.34, 0.24), 0.7),
+        "yellow": mat("CityYellow", (0.95, 0.70, 0.12), 0.65),
+        "asphalt": tex_mat("AsphaltBlack", asphalt["albedo"], 0.95,
+                           normal=asphalt["normal"],
+                           rough_image=asphalt["rough"]),
+        "sidewalk": tex_mat("SidewalkConcrete", sidewalk["albedo"], 0.95,
+                            normal=sidewalk["normal"]),
+        "white": mat("CityWhite", (0.92, 0.92, 0.90), 0.7),
+        "road_white": mat("RoadPaintWhite", (0.88, 0.88, 0.84), 0.9),
+        "dark": mat("CityDark", (0.08, 0.09, 0.11), 0.55, metallic=0.35),
+        "trunk": tex_mat("Bark", bark["albedo"], 0.95,
+                         normal=bark["normal"]),
+        "leaf": tex_mat("LeavesWindAlpha", leaves, 0.9, alpha_mask=True),
+        "leaf_light": tex_mat("LeavesLightWindAlpha", leaves_light, 0.9,
+                              alpha_mask=True),
+        "leaf_clump": tex_mat("LeafClump", leaf_clump_texture(), 0.92),
         "lamp_glow": mat("LampGlow", (1.0, 0.85, 0.55), 0.3,
                          emission=(1.0, 0.8, 0.45), emission_strength=2.2),
         "red_light": mat("TrafficRed", (0.9, 0.1, 0.08), 0.3,
                          emission=(0.9, 0.08, 0.05), emission_strength=2.0),
         "amber_light": mat("TrafficAmber", (0.95, 0.6, 0.08), 0.3,
-                           emission=(0.95, 0.55, 0.05),
-                           emission_strength=1.2),
+                          emission=(0.95, 0.55, 0.05),
+                          emission_strength=1.2),
         "green_light": mat("TrafficGreen", (0.1, 0.85, 0.3), 0.3,
-                           emission=(0.05, 0.8, 0.25),
-                           emission_strength=2.0),
+                         emission=(0.05, 0.8, 0.25),
+                         emission_strength=2.0),
         "skin_a": mat("NpcSkinA", (0.72, 0.45, 0.30), 0.65),
         "skin_b": mat("NpcSkinB", (0.45, 0.28, 0.18), 0.65),
         "hair": mat("NpcHair", (0.08, 0.06, 0.05), 0.7),
-        "glass_cool": mat("WindowCool", (0.55, 0.82, 0.95), 0.3,
-                          emission=(0.30, 0.62, 0.85),
-                          emission_strength=0.5),
+        "glass_cool": mat("WindowCool", (0.45, 0.72, 0.88), 0.18,
+                          metallic=0.4, emission=(0.22, 0.50, 0.72),
+                          emission_strength=0.45),
         "sign_pink": mat("SignPink", (1.0, 0.35, 0.72), 0.4,
                          emission=(1.0, 0.25, 0.62), emission_strength=1.6),
         "sign_cyan": mat("SignCyan", (0.20, 0.85, 1.0), 0.4,
                          emission=(0.10, 0.75, 1.0), emission_strength=1.6),
         "sign_green": mat("SignGreen", (0.35, 1.0, 0.55), 0.4,
                           emission=(0.20, 0.95, 0.42), emission_strength=1.4),
-        "taxi": mat("TaxiYellow", (1.0, 0.72, 0.06), 0.42, metallic=0.15),
-        "van": mat("VanWhite", (0.90, 0.91, 0.90), 0.45, metallic=0.12),
-        "metal": mat("CityMetal", (0.52, 0.55, 0.58), 0.38, metallic=0.7),
-        "leaf_dark": mat("LeavesDark", (0.09, 0.34, 0.16), 0.92),
-        "blossom": mat("Blossom", (0.96, 0.62, 0.74), 0.9),
-        "flower": mat("Flowers", (0.98, 0.45, 0.20), 0.8),
-        "soil": mat("Soil", (0.24, 0.16, 0.10), 0.98),
-        "bike_lane": mat("BikeLane", (0.12, 0.55, 0.34), 0.95),
-        "hydrant": mat("HydrantRed", (0.85, 0.12, 0.10), 0.55),
+        "taxi": mat("TaxiYellow", (0.98, 0.70, 0.08), 0.38, metallic=0.2),
+        "van": mat("VanWhite", (0.88, 0.89, 0.90), 0.42, metallic=0.15),
+        "metal": mat("CityMetal", (0.52, 0.56, 0.60), 0.34, metallic=0.75),
+        "leaf_dark": mat("LeavesDark", (0.09, 0.32, 0.15), 0.92),
+        "blossom": tex_mat("BlossomWindAlpha", blossom, 0.9,
+                           alpha_mask=True),
+        "pine": tex_mat("PineNeedlesWindAlpha", pine, 0.92,
+                        alpha_mask=True),
+        "palm": tex_mat("PalmFrondsWindAlpha", palm, 0.9, alpha_mask=True),
+        "flower": mat("Flowers", (0.95, 0.42, 0.24), 0.8),
+        "soil": mat("Soil", (0.22, 0.15, 0.10), 0.98),
+        "hydrant": mat("HydrantRed", (0.82, 0.12, 0.10), 0.55),
     }
+
+
+def storefront_front(P, m, face_y, width, z_center=1.75, height=3.5):
+    """Textured ground floor glass plane facing -Y in Blender."""
+    P.append(quad("StorefrontGlass", (0, face_y, z_center),
+                  (width / 2, 0, 0), (0, 0, height / 2), m["storefront"]))
+    for x in (-width / 2, width / 2):
+        P.append(box("StorefrontPier", (x, face_y + 0.05, z_center),
+                     (0.42, 0.30, height + 0.3), m["stone"]))
+
+
+def facade_fins(P, m, face_y, width, height, count, z0=3.6):
+    for i in range(count + 1):
+        x = -width / 2 + i * width / count
+        P.append(box("CurtainMullion", (x, face_y, z0 + height / 2),
+                     (0.14, 0.16, height), m["dark"]))
+    for f in range(int(height / 2.9) + 1):
+        P.append(box("CurtainTransom", (0, face_y, z0 + f * 2.9),
+                     (width, 0.14, 0.13), m["dark"]))
 
 
 def window_grid(P, m, face_y, width, floors, cols, z0, floor_h,
@@ -1847,19 +2582,14 @@ def sign_board(P, m, center, width, height, board_mat, letter_mat,
 
 
 def building_a(m):
-    P = [box("TowerBody", (0, 0, 13), (11, 11, 26), m["concrete"],
+    P = [box("TowerBody", (0, 0, 13), (11, 11, 26), m["glass_tower"],
              bevel=0.12)]
-    window_grid(P, m, -5.54, 10.2, 9, 5, 3.2, 2.55)
-    for f in range(9):
-        for c in range(5):
-            y = -4.08 + c * 2.04
-            material = m["glass_lit"] if (f + c) % 6 == 0 else m["glass"]
-            P.append(box("WindowSide", (5.54, y, 3.2 + f*2.55),
-                         (0.08, 1.18, 1.4), material))
+    facade_fins(P, m, -5.56, 11.0, 22.2, 8)
+    facade_fins(P, m, 5.56, 11.0, 22.2, 8)
     P.append(box("TowerBase", (0, 0, 1.1), (12.2, 12.2, 2.2),
                  m["concrete_dark"], bevel=0.1))
-    P.append(box("Entrance", (0, -6.0, 1.35), (3.4, 0.5, 2.7), m["glass"]))
-    P.append(box("Canopy", (0, -6.45, 2.95), (4.4, 1.5, 0.22), m["teal"]))
+    storefront_front(P, m, -6.16, 9.6, z_center=1.35, height=2.7)
+    P.append(box("Canopy", (0, -6.45, 2.95), (4.4, 1.5, 0.22), m["metal"]))
     P.append(box("RoofSlab", (0, 0, 26.35), (11.7, 11.7, 0.7),
                  m["concrete_dark"]))
     P.append(box("RoofUnit", (-2.6, 1.8, 27.4), (3.2, 2.6, 1.4),
@@ -1873,13 +2603,10 @@ def building_a(m):
     P.append(box("TowerSign", (0, -5.62, 24.6), (5.6, 0.18, 1.1), m["teal"]))
     P.append(star_prism("TowerStar", (0, -5.76, 24.6), 0.42, 0.1,
                         m["yellow"]))
-    # 0.2.0 detail: floor bands, entrance columns, roof clutter, helipad.
-    for f in range(9):
-        P.append(box("FloorBand", (0, -5.56, 2.15 + f*2.55),
-                     (11.15, 0.10, 0.30), m["concrete_dark"]))
+    # Entrance columns, roof clutter, helipad.
     for x in (-2.6, 2.6):
         P.append(segment("EntranceColumn", (x, -6.55, 0), (x, -6.55, 3.0),
-                         0.22, 0.22, m["cream"], verts=10))
+                         0.22, 0.22, m["stone"], verts=10))
     P.append(box("EntranceSteps", (0, -6.6, 0.16), (5.2, 1.5, 0.32),
                  m["concrete_dark"]))
     sign_board(P, m, (0, -6.18, 3.75), 5.4, 0.85, m["dark"],
@@ -1897,9 +2624,10 @@ def building_a(m):
 
 
 def building_b(m):
-    P = [box("MidBody", (0, 0, 7.5), (13, 10, 15), m["brick"], bevel=0.1)]
-    window_grid(P, m, -5.04, 12.0, 4, 6, 5.4, 2.7, lit_every=4)
-    P.append(box("Storefront", (0, -5.15, 1.7), (11.4, 0.35, 3.2), m["glass"]))
+    P = [box("MidBody", (0, 0, 7.5), (13, 10, 15), m["glass_mid"],
+             bevel=0.1)]
+    facade_fins(P, m, -5.06, 13.0, 10.8, 7, z0=4.0)
+    storefront_front(P, m, -5.22, 11.4, z_center=1.7, height=3.2)
     for x in (-4.4, -2.2, 0, 2.2, 4.4):
         P.append(box("StoreMullion", (x, -5.36, 1.7), (0.16, 0.1, 3.2),
                      m["dark"]))
@@ -1907,7 +2635,7 @@ def building_b(m):
                  rot=(D(-16), 0, 0)))
     P.append(box("ShopSign", (0, -5.18, 4.35), (7.5, 0.22, 0.85),
                  m["yellow"]))
-    P.append(box("Cornice", (0, 0, 15.25), (13.7, 10.7, 0.55), m["cream"]))
+    P.append(box("Cornice", (0, 0, 15.25), (13.7, 10.7, 0.55), m["stone"]))
     P.append(box("RoofBox", (-3.4, 1.5, 16.1), (3.4, 2.8, 1.2),
                  m["concrete_dark"], bevel=0.08))
     P.append(segment("WaterTankLegs", (3.8, 2.2, 15.5), (3.8, 2.2, 17.0),
@@ -1916,7 +2644,7 @@ def building_b(m):
                      1.05, m["trunk"], verts=12))
     P.append(spike("TankRoof", (3.8, 2.2, 19.0), (3.8, 2.2, 19.9), 1.3,
                    m["roof"], verts=12))
-    # 0.2.0 detail: fire escape, window AC units, striped awning, sign.
+    # Detail: fire escape, window AC units, striped awning, sign.
     for f in range(4):
         z = 4.6 + f*2.7
         P.append(box("FireEscapeDeck", (-4.6, -5.75, z), (3.4, 1.15, 0.14),
@@ -1944,7 +2672,7 @@ def building_b(m):
 
 
 def building_c(m):
-    P = [box("ShopBody", (0, 0, 2.6), (9, 7.5, 5.2), m["cream"],
+    P = [box("ShopBody", (0, 0, 2.6), (9, 7.5, 5.2), m["stone"],
              bevel=0.08)]
     # Pitched roof prism.
     verts = [(-5.0, -4.3, 5.2), (5.0, -4.3, 5.2), (5.0, 4.3, 5.2),
@@ -1952,8 +2680,8 @@ def building_c(m):
     faces = [(0, 1, 5, 4), (2, 3, 4, 5), (0, 4, 3), (1, 2, 5),
              (0, 3, 2, 1)]
     P.append(custom_mesh("ShopRoof", verts, faces, m["roof"]))
-    P.append(box("ShopGlass", (-1.9, -3.82, 1.75), (4.6, 0.18, 2.9),
-                 m["glass"]))
+    P.append(quad("StorefrontGlass", (-1.9, -3.84, 1.75), (2.3, 0, 0),
+                  (0, 0, 1.45), m["storefront"]))
     P.append(box("ShopDoor", (2.7, -3.82, 1.55), (1.5, 0.18, 3.1),
                  m["teal"]))
     P.append(box("ShopSignBoard", (0, -3.95, 4.15), (6.8, 0.2, 1.0),
@@ -1966,9 +2694,11 @@ def building_c(m):
     P.append(box("Planter", (-1.9, -4.35, 0.35), (4.8, 0.7, 0.7),
                  m["concrete_dark"], bevel=0.05))
     for x in (-3.6, -1.9, -0.2):
-        P.append(sphere("Shrub", (x, -4.35, 0.95), (0.55, 0.45, 0.42),
-                        m["leaf"], seg=10, rings=8))
-    # 0.2.0 detail: striped awning, glowing sign, chimney, roof ridge.
+        shrub = sphere("Shrub", (x, -4.35, 0.95), (0.55, 0.45, 0.42),
+                       m["leaf_clump"], seg=10, rings=8)
+        roughen(shrub, 0.09, 900 + int(x * 10))
+        P.append(shrub)
+    # Detail: striped awning, glowing sign, chimney, roof ridge.
     striped_awning(P, m, (-1.9, -4.45, 3.55), 5.6, 1.6, m["teal"],
                    m["white"])
     sign_board(P, m, (0.4, -4.02, 4.62), 6.4, 0.85, m["dark"],
@@ -1992,23 +2722,20 @@ def building_c(m):
 def building_d(m):
     """Glass office tower with banded floors and a lit crown."""
     P = [tapered_box("GlassTowerBody", (0, 0, 12.5), (12.5, 11.5),
-                     (10.0, 9.5), 25.0, m["glass"])]
-    for f in range(10):
-        z = 2.6 + f * 2.45
-        w = 12.7 - f * 0.24
-        P.append(box("GlassBand", (0, -5.55 + f*0.09, z), (w, 0.16, 0.42),
-                     m["metal"]))
-        for c in range(6):
-            x = -w/2 + (c + 0.5) * w / 6
-            mat_w = m["glass_lit"] if (f*6 + c) % 5 == 0 else m["glass_cool"]
-            if (f + c) % 3:
-                P.append(box("GlassWindow", (x, -5.62 + f*0.09, z + 1.05),
-                             (w/6*0.66, 0.10, 1.55), mat_w))
+                     (10.0, 9.5), 25.0, m["glass_tower"])]
+    for f in range(9):
+        z = 3.4 + f * 2.45
+        w = 12.55 - f * 0.24
+        P.append(box("GlassBand", (0, -5.62 + f*0.10, z), (w, 0.18, 0.30),
+                     m["dark"]))
+    for c in range(9):
+        x = -5.4 + c * 1.35
+        P.append(box("CurtainFin", (x, -5.35, 14.2), (0.16, 0.55, 21.6),
+                     m["metal"], rot=(D(2.3), 0, 0)))
     for x in (-4.4, -2.2, 0, 2.2, 4.4):
         P.append(segment("LobbyColumn", (x, -6.35, 0), (x, -6.35, 3.6),
                          0.20, 0.20, m["metal"], verts=10))
-    P.append(box("LobbyGlass", (0, -5.95, 1.8), (11.0, 0.25, 3.6),
-                 m["glass_cool"]))
+    storefront_front(P, m, -5.92, 11.0, z_center=1.8, height=3.6)
     P.append(box("LobbyCanopy", (0, -6.7, 3.85), (11.8, 2.0, 0.28),
                  m["dark"], bevel=0.06))
     sign_board(P, m, (0, -6.05, 4.75), 7.2, 0.95, m["dark"],
@@ -2036,7 +2763,7 @@ def building_e(m):
     for f in range(5):
         z = 3.35 + f * 2.75
         P.append(box("WalkupBand", (0, -4.82, z), (12.2, 0.14, 0.34),
-                     m["cream"]))
+                     m["stone"]))
         for x in (-3.6, 3.6):
             P.append(box("BalconySlab", (x, -5.55, z + 0.55),
                          (3.0, 1.5, 0.16), m["concrete_dark"]))
@@ -2046,19 +2773,21 @@ def building_e(m):
                 P.append(segment("BalconyPost", (x + px, -6.28, z + 0.6),
                                  (x + px, -6.28, z + 1.2), 0.03, 0.03,
                                  m["metal"], verts=5))
-            P.append(sphere("BalconyPlant", (x - 1.05, -5.95, z + 0.95),
-                            (0.34, 0.30, 0.34), m["leaf"], seg=9, rings=7))
-    P.append(box("WalkupStore", (0, -4.95, 1.6), (10.6, 0.32, 3.0),
-                 m["glass"]))
+            plant = sphere("BalconyPlant", (x - 1.05, -5.95, z + 0.95),
+                           (0.34, 0.30, 0.34), m["leaf_clump"], seg=9,
+                           rings=7)
+            roughen(plant, 0.06, 950 + int(z * 10))
+            P.append(plant)
+    storefront_front(P, m, -4.92, 10.6, z_center=1.6, height=3.0)
     for x in (-3.9, -1.3, 1.3, 3.9):
         P.append(box("WalkupMullion", (x, -5.14, 1.6), (0.16, 0.10, 3.0),
                      m["dark"]))
-    striped_awning(P, m, (0, -5.75, 3.45), 10.8, 1.7, m["yellow"],
-                   m["coral"])
+    striped_awning(P, m, (0, -5.75, 3.45), 10.8, 1.7, m["teal"],
+                   m["white"])
     sign_board(P, m, (0, -4.95, 4.25), 7.6, 0.9, m["dark"],
                m["sign_pink"], letters=7)
     P.append(box("WalkupCornice", (0, 0, 17.3), (12.7, 10.2, 0.6),
-                 m["cream"]))
+                 m["stone"]))
     for x, y in ((-4.2, 2.6), (-2.6, 2.6), (-4.2, 4.0), (-2.6, 4.0)):
         P.append(segment("TankLeg", (x, y, 17.6), (x, y, 19.2), 0.11, 0.11,
                          m["dark"], verts=7))
@@ -2073,12 +2802,12 @@ def building_e(m):
 
 def building_f(m):
     """Low cafe block with terrace umbrellas and a big glass front."""
-    P = [box("CafeBody", (0, 0, 2.3), (10.5, 8, 4.6), m["cream"],
+    P = [box("CafeBody", (0, 0, 2.3), (10.5, 8, 4.6), m["stone"],
              bevel=0.09),
          box("CafeRoofSlab", (0, 0, 4.85), (11.2, 8.7, 0.5), m["teal"]),
-         box("CafeGlass", (-1.6, -4.06, 1.75), (6.2, 0.18, 3.1),
-             m["glass_cool"]),
          box("CafeDoor", (3.1, -4.06, 1.6), (1.6, 0.18, 3.2), m["coral"])]
+    P.append(quad("StorefrontGlass", (-1.6, -4.08, 1.75), (3.1, 0, 0),
+                  (0, 0, 1.55), m["storefront"]))
     for x in (-4.2, -2.6, -1.0, 0.6):
         P.append(box("CafeMullion", (x, -4.18, 1.75), (0.15, 0.08, 3.1),
                      m["dark"]))
@@ -2104,8 +2833,10 @@ def building_f(m):
     P.append(box("CafePlanter", (4.4, -4.6, 0.4), (2.2, 0.8, 0.8),
                  m["concrete_dark"], bevel=0.05))
     for x in (3.8, 4.4, 5.0):
-        P.append(sphere("CafeShrub", (x, -4.6, 1.05), (0.42, 0.38, 0.40),
-                        m["leaf_light"], seg=9, rings=7))
+        shrub = sphere("CafeShrub", (x, -4.6, 1.05), (0.42, 0.38, 0.40),
+                       m["leaf_clump"], seg=9, rings=7)
+        roughen(shrub, 0.07, 980 + int(x * 10))
+        P.append(shrub)
     return join_parts(P, "Building_F_Cafe")
 
 
@@ -2133,7 +2864,7 @@ def car(m):
                      m["dark"]))
     P.append(box("Grille", (0, -2.3, 0.42), (0.95, 0.06, 0.22), m["dark"]))
     P.append(box("Plate", (0, -2.32, 0.24), (0.52, 0.04, 0.16), m["white"]))
-    # 0.2.0 detail: door lines, handles, spoiler, exhaust, wheel arches.
+    # Detail: door lines, handles, spoiler, exhaust, wheel arches.
     for s in (1, -1):
         P.append(box("DoorLine", (0.925*s, 0.15, 0.72), (0.03, 0.05, 0.62),
                      m["dark"]))
@@ -2266,25 +2997,179 @@ def npc(m, name, skin_key, shirt, pants, hair_style):
     return join_parts(P, name)
 
 
+def _tree_trunk(P, m, top, radius=0.30, lean=(0.12, 0.05)):
+    """Tapered trunk with root flares and a bark texture."""
+    base = (0, 0, -0.05)
+    mid = (lean[0] * 0.4, lean[1] * 0.4, top * 0.55)
+    tip = (lean[0], lean[1], top)
+    P.append(segment("Trunk", base, mid, radius, radius * 0.72, m["trunk"],
+                     verts=11))
+    P.append(segment("TrunkUpper", mid, tip, radius * 0.72, radius * 0.48,
+                     m["trunk"], verts=10))
+    for i in range(6):
+        a = i * math.pi / 3 + 0.35
+        P.append(segment("RootFlare",
+                         (math.cos(a) * radius * 0.55,
+                          math.sin(a) * radius * 0.55, 0.34),
+                         (math.cos(a) * (radius + 0.42),
+                          math.sin(a) * (radius + 0.42), -0.02),
+                         radius * 0.42, 0.045, m["trunk"], verts=7))
+    P.append(segment("PlanterRing", (0, 0, 0.0), (0, 0, 0.26), 0.88, 0.98,
+                     m["concrete_dark"], verts=16))
+    P.append(segment("PlanterSoil", (0, 0, 0.24), (0, 0, 0.30), 0.82, 0.82,
+                     m["soil"], verts=16))
+    return tip
+
+
+def _branch_canopy(P, m, trunk_tip, ends, leaf_keys, seed, radius=1.25):
+    """Two levels of branches ending in layered alpha leaf clusters."""
+    for i, end in enumerate(ends):
+        mid = ((trunk_tip[0] + end[0]) / 2 + (0.18 if i % 2 else -0.14),
+               (trunk_tip[1] + end[1]) / 2,
+               (trunk_tip[2] + end[2]) / 2 - 0.12)
+        P.append(segment("Branch", trunk_tip, mid, 0.13, 0.085, m["trunk"],
+                         verts=8))
+        P.append(segment("BranchOuter", mid, end, 0.085, 0.045, m["trunk"],
+                         verts=7))
+        for j, off in enumerate(((0.55, 0.25, 0.42), (-0.48, -0.30, 0.36))):
+            twig_end = (end[0] + off[0], end[1] + off[1], end[2] + off[2])
+            P.append(segment("Twig", end, twig_end, 0.042, 0.022,
+                             m["trunk"], verts=6))
+            leaf_cluster(P, twig_end, radius * 0.86,
+                         m[leaf_keys[(i + j) % len(leaf_keys)]],
+                         seed + i * 17 + j * 7, cards=3)
+        leaf_cluster(P, (end[0], end[1], end[2] + 0.28), radius * 1.18,
+                     m[leaf_keys[i % len(leaf_keys)]], seed + i * 31,
+                     cards=4)
+    # Inner dark clump gives the canopy depth behind the alpha cards.
+    core = sphere("CanopyCore", (trunk_tip[0], trunk_tip[1],
+                                 trunk_tip[2] + 1.55),
+                  (radius * 1.02, radius * 0.92, radius * 0.80),
+                  m["leaf_clump"], seg=11, rings=8)
+    roughen(core, 0.24, seed + 99)
+    for poly in core.data.polygons:
+        poly.use_smooth = False
+    P.append(core)
+
+
+def _finish_tree(P, name):
+    for part in P:
+        if part.data.color_attributes.get("Wind") is None:
+            weight = 0.35 if part.name.startswith(
+                ("CanopyCore", "PineCore")) else 0.0
+            set_wind_color(part, weight, wind_tip=weight)
+    obj = join_parts(P, name)
+    # Keep only the Wind attribute so it exports as COLOR_0. A default
+    # all white color attribute would otherwise take COLOR_0 and push
+    # the wind weights to COLOR_1, where a Godot shader cannot read
+    # them through the standard COLOR input.
+    for attr in list(obj.data.color_attributes):
+        if attr.name != "Wind":
+            obj.data.color_attributes.remove(attr)
+    attr = obj.data.color_attributes.get("Wind")
+    if attr is None:
+        set_wind_color(obj, 0.0, wind_tip=0.85)
+    else:
+        obj.data.color_attributes.active_color = attr
+    return obj
+
+
 def tree(m):
-    P = [segment("Trunk", (0, 0, 0), (0.12, 0.05, 2.3), 0.30, 0.19,
-                 m["trunk"], verts=9)]
-    branches = [((0.1, 0.04, 1.9), (-1.05, -0.3, 3.1)),
-                ((0.12, 0.05, 2.15), (1.15, 0.25, 3.35)),
-                ((0.12, 0.05, 2.3), (0.15, -0.75, 3.8)),
-                ((0.1, 0.04, 2.0), (-0.25, 0.95, 3.3))]
-    for a, b in branches:
-        P.append(segment("Branch", a, b, 0.13, 0.07, m["trunk"], verts=7))
-    canopy = [((0, 0, 4.15), (1.75, 1.6, 1.45), "leaf"),
-              ((-1.25, -0.35, 3.55), (1.1, 1.0, 0.95), "leaf_light"),
-              ((1.3, 0.3, 3.8), (1.15, 1.05, 1.0), "leaf"),
-              ((0.15, -1.05, 3.7), (1.0, 0.9, 0.9), "leaf_light"),
-              ((-0.2, 1.05, 3.85), (1.05, 0.95, 0.92), "leaf")]
-    for loc, scale, key in canopy:
-        P.append(sphere("Canopy", loc, scale, m[key], seg=12, rings=9))
-    P.append(segment("PlanterRing", (0, 0, 0.02), (0, 0, 0.30), 0.85, 0.95,
-                     m["concrete_dark"], verts=14))
-    return join_parts(P, "Tree")
+    """Broadleaf street tree: roots, branch hierarchy, layered canopy."""
+    P = []
+    tip = _tree_trunk(P, m, 2.45, radius=0.31)
+    ends = [(-1.35, -0.45, 3.75), (1.45, 0.35, 3.95), (0.20, -1.15, 4.25),
+            (-0.35, 1.20, 4.10), (0.75, -0.55, 4.75), (-0.85, 0.55, 4.80)]
+    _branch_canopy(P, m, tip, ends, ("leaf", "leaf_light"), seed=401,
+                   radius=1.28)
+    return _finish_tree(P, "Tree")
+
+
+def tree_b(m):
+    """Blossom tree with pink and green alpha clusters."""
+    P = []
+    tip = _tree_trunk(P, m, 2.60, radius=0.27, lean=(-0.18, 0.08))
+    ends = [(-1.45, -0.50, 3.90), (1.30, 0.45, 4.10), (0.10, -1.20, 4.35),
+            (-0.45, 1.15, 4.25), (0.55, 0.10, 4.95)]
+    _branch_canopy(P, m, tip, ends, ("blossom", "leaf_light", "blossom"),
+                   seed=503, radius=1.22)
+    for i in range(12):
+        a = i * 2.4
+        P.append(sphere("FallenPetal", (1.45*math.cos(a), 1.45*math.sin(a),
+                                        0.05), (0.24, 0.19, 0.045),
+                        m["flower"], seg=8, rings=6))
+    return _finish_tree(P, "Tree_B_Blossom")
+
+
+def tree_c(m):
+    """Pine: straight trunk, tiered needle card whorls, cone core."""
+    P = []
+    tip = _tree_trunk(P, m, 5.6, radius=0.24, lean=(0.05, 0.02))
+    core = spike("PineCore", (0.02, 0.01, 1.55), (0.06, 0.03, 6.35), 1.28,
+                 m["leaf_clump"], verts=10)
+    roughen(core, 0.20, 601)
+    for poly in core.data.polygons:
+        poly.use_smooth = False
+    P.append(core)
+    for tier in range(6):
+        z = 2.05 + tier * 0.72
+        r = 1.72 - tier * 0.235
+        for i in range(5):
+            a = i * math.pi * 2 / 5 + tier * 0.65
+            end = (math.cos(a) * r, math.sin(a) * r, z + 0.18)
+            P.append(segment("PineBranch", (0.03, 0.01, z), end, 0.055,
+                             0.028, m["trunk"], verts=6))
+            leaf_cluster(P, end, r * 0.66, m["pine"],
+                         607 + tier * 23 + i * 5, cards=3)
+    leaf_cluster(P, (0.06, 0.03, 6.30), 0.62, m["pine"], 701, cards=4)
+    return _finish_tree(P, "Tree_C_Pine")
+
+
+def tree_d(m):
+    """Palm: curved ringed trunk, arcing frond cards, coconut cluster."""
+    P = []
+    pts = [(0, 0, -0.05), (0.10, 0.03, 1.5), (0.30, 0.08, 3.0),
+           (0.62, 0.14, 4.35), (1.02, 0.20, 5.45)]
+    for i in range(len(pts) - 1):
+        P.append(segment("PalmTrunk", pts[i], pts[i + 1],
+                         0.26 - i * 0.035, 0.225 - i * 0.035, m["trunk"],
+                         verts=10))
+    for i in range(7):
+        z = 0.55 + i * 0.72
+        x = 0.04 + z * z * 0.030
+        P.append(torus("PalmRing", (x, 0.02 + z * 0.03, z), 0.255 - i*0.012,
+                       0.028, m["soil"], rot=(0, 0, 0)))
+    for i in range(6):
+        a = i * math.pi / 3 + 0.4
+        P.append(segment("RootFlare", (math.cos(a) * 0.14,
+                                       math.sin(a) * 0.14, 0.32),
+                         (math.cos(a) * 0.62, math.sin(a) * 0.62, -0.02),
+                         0.11, 0.04, m["trunk"], verts=7))
+    P.append(segment("PlanterRing", (0, 0, 0.0), (0, 0, 0.26), 0.88, 0.98,
+                     m["concrete_dark"], verts=16))
+    crown = pts[-1]
+    for i in range(9):
+        a = i * math.pi * 2 / 9 + 0.22
+        droop = 0.55 + (i % 3) * 0.28
+        mid = (crown[0] + math.cos(a) * 1.15, crown[1] + math.sin(a) * 1.15,
+               crown[2] + 0.72)
+        end = (crown[0] + math.cos(a) * 2.35, crown[1] + math.sin(a) * 2.35,
+               crown[2] + 0.72 - droop)
+        P.append(segment("FrondStem", crown, mid, 0.045, 0.030, m["trunk"],
+                         verts=6))
+        P.append(segment("FrondStemOuter", mid, end, 0.030, 0.016,
+                         m["trunk"], verts=6))
+        for t in (0.45, 0.78, 1.0):
+            pos = (mid[0] + (end[0] - mid[0]) * t,
+                   mid[1] + (end[1] - mid[1]) * t,
+                   mid[2] + (end[2] - mid[2]) * t)
+            leaf_cluster(P, pos, 0.98 - t * 0.26, m["palm"],
+                         809 + i * 19 + int(t * 10), cards=2)
+    for dx, dy in ((-0.24, 0.10), (0.22, -0.14), (0.02, 0.28)):
+        P.append(sphere("Coconut", (crown[0] + dx, crown[1] + dy,
+                                    crown[2] - 0.28), (0.17, 0.17, 0.19),
+                        m["soil"], seg=10, rings=8))
+    return _finish_tree(P, "Tree_D_Palm")
 
 
 def lamp(m):
@@ -2349,57 +3234,73 @@ def traffic_light(m):
 
 
 def road(m):
+    """Black asphalt segment, 9 m carriageway by 14 m, sidewalks included.
+
+    Length runs along Blender Y, which is Godot Z, matching an avenue
+    along Z. Tile it end to end; scale X by 2 for an 18 m carriageway.
+    Cracks, patches and oil stains live in the asphalt texture, with
+    geometry markings, curbs, drains and a manhole on top.
+    """
     P = [box("RoadSlab", (0, 0, 0.03), (9, 14, 0.06), m["asphalt"]),
          box("SidewalkL", (-5.6, 0, 0.09), (2.2, 14, 0.18), m["sidewalk"]),
          box("SidewalkR", (5.6, 0, 0.09), (2.2, 14, 0.18), m["sidewalk"])]
-    for i in range(5):
-        P.append(box("LaneDash", (0, -5.6 + i*2.8, 0.075), (0.22, 1.5, 0.03),
+    # Double yellow center line and white lane dashes.
+    for x in (-0.22, 0.22):
+        P.append(box("CenterLine", (x, 0, 0.072), (0.16, 14, 0.025),
                      m["yellow"]))
-    for i in range(6):
-        P.append(box("CrosswalkStripe", (-3.6 + i*1.45, -6.1, 0.075),
-                     (0.85, 1.1, 0.03), m["white"]))
-    # 0.2.0 detail: bike lanes, curbs, manhole, drain grates, stop line.
+    for x in (-2.35, 2.35):
+        for i in range(4):
+            P.append(box("LaneDash", (x, -5.25 + i*3.5, 0.072),
+                         (0.18, 1.7, 0.025), m["road_white"]))
     for s in (1, -1):
-        P.append(box("BikeLane", (3.85*s, 0, 0.068), (1.15, 14, 0.025),
-                     m["bike_lane"]))
+        # Edge line, concrete curb and gutter.
+        P.append(box("EdgeLine", (4.18*s, 0, 0.070), (0.16, 14, 0.022),
+                     m["road_white"]))
         P.append(box("Curb", (4.62*s, 0, 0.11), (0.30, 14, 0.22),
-                     m["cream"]))
+                     m["concrete"]))
+        P.append(box("Gutter", (4.38*s, 0, 0.058), (0.34, 14, 0.018),
+                     m["concrete_dark"]))
+        # Parking ticks instead of the old green bike lane.
+        for i in range(5):
+            P.append(box("ParkingTick", (3.72*s, -5.6 + i*2.8, 0.068),
+                         (0.85, 0.14, 0.02), m["road_white"]))
         for y in (-4.5, 0.5, 5.0):
-            P.append(box("DrainGrate", (4.25*s, y, 0.085), (0.55, 0.85, 0.03),
-                         m["dark"]))
-    P.append(torus("Manhole", (-1.6, 2.8, 0.085), 0.52, 0.07,
-                   m["concrete_dark"], rot=(0, 0, 0)))
-    P.append(segment("ManholeLid", (-1.6, 2.8, 0.07), (-1.6, 2.8, 0.10),
-                     0.50, 0.50, m["dark"], verts=16))
-    P.append(box("StopLine", (2.2, -4.9, 0.078), (4.0, 0.42, 0.03),
-                 m["white"]))
-    P.append(box("RoadPatch", (1.8, 4.6, 0.066), (2.4, 1.8, 0.02),
-                 m["concrete_dark"]))
+            P.append(box("DrainGrate", (4.30*s, y, 0.082),
+                         (0.52, 0.90, 0.03), m["dark"]))
+            for slot in range(4):
+                P.append(box("DrainSlot", (4.30*s, y - 0.30 + slot*0.20,
+                                           0.100), (0.38, 0.07, 0.012),
+                             m["metal"]))
+    # Crosswalk and stop line at the south end.
+    for i in range(6):
+        P.append(box("CrosswalkStripe", (-3.6 + i*1.45, -6.05, 0.072),
+                     (0.88, 1.15, 0.025), m["road_white"]))
+    P.append(box("StopLine", (2.25, -4.85, 0.072), (4.1, 0.42, 0.025),
+                 m["road_white"]))
+    # Manhole with raised ring and lid ribs.
+    P.append(segment("ManholeLid", (-1.6, 2.8, 0.06), (-1.6, 2.8, 0.105),
+                     0.52, 0.52, m["dark"], verts=18))
+    P.append(torus("ManholeRing", (-1.6, 2.8, 0.105), 0.42, 0.035,
+                   m["metal"], rot=(0, 0, 0)))
+    P.append(box("ManholeRib", (-1.6, 2.8, 0.108), (0.72, 0.09, 0.015),
+                 m["metal"]))
+    P.append(box("ManholeRibCross", (-1.6, 2.8, 0.108), (0.09, 0.72, 0.015),
+                 m["metal"]))
+    # Geometry crack strips and a tar patch over the textured asphalt.
+    for x, y, rot, length in ((1.7, 4.4, 24, 2.6), (-2.9, -1.8, -38, 2.1),
+                              (3.1, -3.2, 68, 1.7), (-0.8, 6.0, 12, 2.3)):
+        P.append(box("RoadCrack", (x, y, 0.066), (length, 0.09, 0.014),
+                     m["dark"], rot=(0, 0, D(rot))))
+    P.append(box("TarPatch", (1.85, 1.15, 0.064), (2.3, 1.7, 0.016),
+                 m["concrete_dark"], rot=(0, 0, D(6))))
+    # Sidewalk expansion joints and tactile paving near the crosswalk.
+    for s in (1, -1):
+        for i in range(7):
+            P.append(box("SidewalkJoint", (5.6*s, -6.0 + i*2.0, 0.185),
+                         (2.2, 0.07, 0.012), m["concrete_dark"]))
+        P.append(box("TactilePaving", (5.15*s, -6.05, 0.188),
+                     (1.15, 1.15, 0.018), m["yellow"]))
     return join_parts(P, "RoadSegment")
-
-
-def tree_b(m):
-    P = [segment("BlossomTrunk", (0, 0, 0), (-0.15, 0.08, 2.5), 0.26, 0.16,
-                 m["trunk"], verts=9)]
-    for a, b in (((-0.1, 0.05, 2.0), (-1.2, -0.4, 3.2)),
-                 ((-0.14, 0.07, 2.3), (1.0, 0.35, 3.5)),
-                 ((-0.15, 0.08, 2.5), (-0.1, -0.9, 3.9))):
-        P.append(segment("BlossomBranch", a, b, 0.11, 0.06, m["trunk"],
-                         verts=7))
-    for loc, scale, key in (((0, 0, 4.3), (1.7, 1.55, 1.35), "blossom"),
-                            ((-1.35, -0.4, 3.65), (1.05, 0.95, 0.9), "leaf_light"),
-                            ((1.25, 0.35, 3.9), (1.1, 1.0, 0.95), "blossom"),
-                            ((0.1, -1.1, 3.8), (0.95, 0.85, 0.85), "leaf"),
-                            ((-0.25, 1.05, 3.95), (1.0, 0.9, 0.88), "blossom")):
-        P.append(sphere("BlossomCanopy", loc, scale, m[key], seg=12, rings=9))
-    for i in range(10):
-        a = i * 2.4
-        P.append(sphere("FallenPetal", (1.5*math.cos(a), 1.5*math.sin(a),
-                                        0.06), (0.22, 0.18, 0.05),
-                        m["blossom"], seg=8, rings=6))
-    P.append(segment("BlossomPlanter", (0, 0, 0.02), (0, 0, 0.30), 0.80,
-                     0.92, m["concrete"], verts=14))
-    return join_parts(P, "Tree_B_Blossom")
 
 
 def bus_stop(m):
@@ -2518,9 +3419,10 @@ def planter_box(m):
          box("PlanterTrim", (0, -0.50, 0.72), (2.64, 0.06, 0.16),
              m["yellow"])]
     for x in (-0.95, -0.32, 0.32, 0.95):
-        P.append(sphere("PlanterShrub", (x, 0, 1.22), (0.42, 0.40, 0.40),
-                        m["leaf"] if x < 0 else m["leaf_light"],
-                        seg=11, rings=9))
+        shrub = sphere("PlanterShrub", (x, 0, 1.22), (0.42, 0.40, 0.40),
+                       m["leaf_clump"], seg=11, rings=9)
+        roughen(shrub, 0.08, 990 + int((x + 2) * 10))
+        P.append(shrub)
         for dx, dy in ((-0.22, -0.28), (0.18, -0.30), (0.0, 0.30)):
             P.append(sphere("PlanterFlower", (x + dx, dy, 1.38),
                             (0.09, 0.09, 0.09),
@@ -2619,7 +3521,8 @@ def build_city():
               building_e(m), building_f(m), car(m), taxi(m), van(m),
               npc(m, "NPC_A", "skin_a", shirt_a, pants_a, "cap"),
               npc(m, "NPC_B", "skin_b", shirt_b, pants_b, "bun"),
-              tree(m), tree_b(m), lamp(m), sign(m), traffic_light(m),
+              tree(m), tree_b(m), tree_c(m), tree_d(m), lamp(m), sign(m),
+              traffic_light(m),
               road(m), bus_stop(m), fire_hydrant(m), trash_bin(m),
               road_barrier(m), bench(m), planter_box(m), crosswalk_sign(m),
               water_tower(m), ac_unit_standalone(m), traffic_cone(m)]
@@ -2633,7 +3536,8 @@ def build_city():
         "Building_C_Shop": (-27, -2), "Building_F_Cafe": (-13, -2),
         "RoadSegment": (2, -2), "Car": (12.5, -4), "Car_B_Taxi": (17, -4),
         "Car_C_Van": (22.5, -4), "Tree": (28.5, -3),
-        "Tree_B_Blossom": (-33, -13), "BusStop": (-26, -13),
+        "Tree_B_Blossom": (-33, -13), "Tree_C_Pine": (33, -3),
+        "Tree_D_Palm": (-28.5, -3), "BusStop": (-26, -13),
         "StreetLamp": (-20, -13), "TrafficLight": (-15.5, -13),
         "CitySign": (-10.5, -13), "CrosswalkSign": (-6.5, -13),
         "Bench": (-2.5, -13), "PlanterBox": (1.5, -13),
@@ -2646,7 +3550,9 @@ def build_city():
         obj.location.x = x
         obj.location.y = y
     export_glb("city_kit", pieces, os.path.join(MODELS, "city_kit.glb"),
-               blend_name="city_kit.blend")
+               blend_name="city_kit.blend",
+               forward_godot="+Z all pieces, NPC_A NPC_B child yaw PI",
+               child_yaw_rad=0.0)
 
 
 def main():
@@ -2664,21 +3570,41 @@ def main():
         "own rig and Idle Walk Run Panic Fall clips. NPC_A and NPC_B inside "
         "city_kit.glb stay as static backdrop figures for compatibility.")
     METRICS["city_usage"] = (
-        "Extract city_kit.glb nodes by name and instance the named piece; "
-        "every piece origin is its ground center. Loading the whole kit "
-        "shows the preview grid, so use that only as a distant backdrop.")
+        "Extract city_kit.glb nodes by name, reset the preview grid node "
+        "translation to zero, then place the piece; every origin is its "
+        "ground center. Buildings cars and props face +Z in Godot: east "
+        "side of a Z avenue yaw -PI/2, west side yaw +PI/2. NPC_A and "
+        "NPC_B face +Z, child yaw PI. Loading shows the preview grid.")
+    METRICS["orientation"] = {
+        "starboy_npc_weapons": "face +Z in Godot, gameplay child yaw PI, "
+                               "do not flip the GLB",
+        "giant_monster": "faces +Z in Godot, child yaw 0, weak points +Z",
+        "city_buildings_cars_props": "face +Z in Godot, east yaw -PI/2, "
+                                     "west yaw +PI/2 on a Z avenue",
+        "road_segment": "length along Godot Z, 9 m carriageway along X",
+    }
+    METRICS["tree_wind"] = (
+        "COLOR_0 red channel is wind sway weight, 0 at trunk and roots, "
+        "1 at leaf card tips. Leaf materials are alpha MASK: "
+        "LeavesWindAlpha, LeavesLightWindAlpha, BlossomWindAlpha, "
+        "PineNeedlesWindAlpha, PalmFrondsWindAlpha.")
     METRICS["limitations"] = [
         "Rigid vertex-group skinning: each body part follows one bone, so "
         "joints stay chunky-stylized rather than smoothly deforming.",
         "No facial blendshapes, finger bones, or cloth simulation; the "
         "scarf tail and backpack follow the chest rigidly.",
-        "Materials are flat colors with emissive accents; no textures.",
-        "Weapons are separate GLB files with grip origins; attach them to a "
-        "hand bone in Godot and tune the offset per weapon.",
-        "City kit pieces arrive in a preview grid; extract and reposition "
-        "the named nodes when building streets.",
-        "Titan Death is a forward collapse keyed on the hips; feet can clip "
-        "the ground briefly at the end of the fall.",
+        "Monster and city textures are procedural and embedded in the GLB "
+        "files; the largest texture is 1024 px, so Android VRAM stays "
+        "bounded. Godot import compression still applies on export.",
+        "Weapons are separate GLB files with grip origins and muzzles "
+        "toward +Z in Godot; gameplay child yaw PI turns them to aim.",
+        "City kit pieces arrive in a preview grid; extract, reset node "
+        "translation, and reposition the named nodes when building.",
+        "Monster Death is a forward collapse keyed on the hips; feet can "
+        "clip the ground briefly at the end of the fall.",
+        "Leaf cards are alpha MASK planes; wind sway needs a Godot shader "
+        "reading COLOR_0 red, the weight is baked but no shader ships "
+        "inside the GLB.",
     ]
     with open(os.path.join(DOCS, "asset_metrics.json"), "w") as fh:
         json.dump(METRICS, fh, indent=2)

@@ -3,7 +3,7 @@
 Run with system python; it calls Blender headless to render tiles, then
 composes them with PIL:
   python3 blender/render_contact.py
-Output: ~/workspace/your_files/starboy-0.2.0-assets-contact.png
+Output: ~/workspace/your_files/starboy-0.3.0-assets-contact.png
 """
 
 import math
@@ -14,17 +14,17 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TILES = "/tmp/starboy_tiles"
 OUT = os.path.expanduser(
-    "~/workspace/your_files/starboy-0.2.0-assets-contact.png")
+    "~/workspace/your_files/starboy-0.3.0-assets-contact.png")
 BLENDER = os.path.expanduser("~/workspace/tools/blender-5.3.1/blender")
 LABELS = [
-    ("Starboy 0.2.0 - Idle", "9.4k tris, backpack gadget, scarf, pads"),
-    ("Starboy - Run", "Walk Run Strafe Backpedal Jump Dash Hurt"),
-    ("Titan - Walk", "14.6k tris, cracked skin, core, leg weak points"),
-    ("Titan - Attack Smash", "Walk Stagger Kneel Hurt Attack Death"),
-    ("Weapons", "bazooka rocket laser sniper shotgun bow sword"),
-    ("City Kit - Street", "27 named nodes, 32.6k tris total"),
-    ("Starboy - Aim + Laser", "grip-origin weapons attach to hand"),
-    ("NPC A B C - Rigged", "Idle Walk Run Panic Fall each"),
+    ("MC Front Back Side", "GLB faces +Z Godot, gameplay child yaw PI"),
+    ("Starboy Run + NPCs", "GLB +Z forward, child yaw PI in game"),
+    ("Monster Walk", "T rex kaiju, scale skin, thorns, amber core"),
+    ("Monster Attack", "roar windup, bite lunge, claw smash, tail lag"),
+    ("Weapons", "muzzles +Z in GLB, child yaw PI in game"),
+    ("City Street", "glass towers, storefronts, black asphalt"),
+    ("Tree Species", "broadleaf blossom pine palm, alpha leaf cards"),
+    ("Glass Buildings", "curtain wall, lit panes, mullions, lobby"),
 ]
 
 
@@ -135,20 +135,29 @@ def render_tiles():
     monster = os.path.join(models, "giant_monster.glb")
     weapons_dir = os.path.join(models, "weapons")
 
+    # Imported hero faces -Y in Blender, which is +Z in Godot. Camera on
+    # the -Y side sees the front. Copies show front, back and side; the
+    # game adds child yaw PI, the GLB itself stays +Z forward.
     clear(); ground()
-    objs = import_glb(hero); set_clip(objs, "Idle", 1)
-    shoot(0, (0, 0, 0.85), 3.3, (0.55, -1, 0.30))
+    import_character(hero, "Idle", 1, offset=(-1.15, 0, 0), rot_z=0)
+    import_character(hero, "Idle", 1, offset=(0, 0, 0), rot_z=180)
+    import_character(hero, "Idle", 1, offset=(1.15, 0, 0), rot_z=90)
+    shoot(0, (0, 0, 0.85), 4.6, (0, -1, 0.22))
 
     clear(); ground()
-    objs = import_glb(hero); set_clip(objs, "Run", 6)
-    shoot(1, (0, 0, 0.85), 3.3, (1, -0.38, 0.24))
+    import_character(hero, "Run", 6, offset=(-0.55, 0, 0), rot_z=24)
+    import_character(os.path.join(models, "npc_a.glb"), "Panic", 6,
+                     offset=(0.85, 0.55, 0), rot_z=-12)
+    import_character(os.path.join(models, "npc_b.glb"), "Run", 6,
+                     offset=(1.55, -0.25, 0), rot_z=16)
+    shoot(1, (0.35, 0, 0.85), 4.6, (0.45, -1, 0.28))
 
     clear(); ground()
     objs = import_glb(monster); set_clip(objs, "Walk", 13)
     shoot(2, (0, 0.4, 5.0), 24, (0.55, -1, 0.26))
 
     clear(); ground()
-    objs = import_glb(monster); set_clip(objs, "Attack", 17)
+    objs = import_glb(monster); set_clip(objs, "Attack", 16)
     shoot(3, (0, -0.4, 4.4), 23, (0.62, -1, 0.28))
 
     clear(); ground(z=-1.15, color=(0.50, 0.60, 0.68))
@@ -166,9 +175,13 @@ def render_tiles():
 
     clear(); ground(color=(0.42, 0.55, 0.46))
     objs = import_glb(os.path.join(models, "city_kit.glb"))
-    keep = {"Building_E_BrickWalkup": (-8.5, 10.5, 0),
-            "Building_F_Cafe": (4.5, 8.6, 0),
+    keep = {"Building_B_Midrise": (-9.5, 10.5, 0),
+            "Building_F_Cafe": (3.5, 8.6, 0),
             "Building_D_GlassTower": (15.5, 13.5, 0),
+            "Building_A_Tower": (-20.5, 14.5, 0),
+            "Tree_C_Pine": (-6.8, -4.6, 0.18),
+            "Tree_D_Palm": (8.6, -3.4, 0.18),
+            "Tree": (-9.8, 1.5, 0.18),
             "RoadSegment": (0, -1.5, 0),
             "Car_B_Taxi": (2.3, -3.4, 0.06),
             "Car_C_Van": (-3.1, 2.6, 0.06),
@@ -197,29 +210,39 @@ def render_tiles():
                      offset=(4.2, 3.4, 0.18), rot_z=-24)
     shoot(5, (1.2, 1.4, 4.6), 38, (0.42, -1, 0.34))
 
-    clear(); ground()
-    objs = import_glb(hero); set_clip(objs, "Aim", 1)
-    laser = import_glb(os.path.join(weapons_dir, "laser.glb"))
-    for obj in laser:
-        if obj.parent is None:
-            obj.location = (-0.36, -0.40, 1.00)
-            rotate_z(obj, -20)
-    shoot(6, (-0.1, -0.2, 0.88), 3.5, (0.75, -1, 0.30))
+    clear(); ground(color=(0.40, 0.48, 0.42))
+    objs = import_glb(os.path.join(models, "city_kit.glb"))
+    keep = {"Tree": (-7.5, 0, 0), "Tree_B_Blossom": (-2.5, 0.6, 0),
+            "Tree_C_Pine": (2.5, 0, 0), "Tree_D_Palm": (7.5, 0.4, 0),
+            "RoadSegment": (0, -5.2, 0)}
+    for obj in list(objs):
+        if obj.name.split(".")[0] in keep and obj.parent is None:
+            obj.location = keep[obj.name.split(".")[0]]
+        elif obj.parent is None:
+            bpy.data.objects.remove(obj, do_unlink=True)
+    shoot(6, (0, 0, 3.1), 21, (0.30, -1, 0.30))
 
-    clear(); ground()
-    import_character(os.path.join(models, "npc_a.glb"), "Panic", 6,
-                     offset=(-1.15, 0.15, 0), rot_z=12)
-    import_character(os.path.join(models, "npc_b.glb"), "Run", 6,
-                     offset=(0, -0.1, 0), rot_z=-8)
-    import_character(os.path.join(models, "npc_c.glb"), "Walk", 6,
-                     offset=(1.1, 0.2, 0), rot_z=20)
-    shoot(7, (0, 0, 0.88), 4.4, (0.35, -1, 0.26))
+    clear(); ground(color=(0.42, 0.47, 0.48))
+    objs = import_glb(os.path.join(models, "city_kit.glb"))
+    keep = {"Building_A_Tower": (-19, 6, 0),
+            "Building_D_GlassTower": (-6.5, 5, 0),
+            "Building_B_Midrise": (6.5, 3.5, 0),
+            "Building_F_Cafe": (17, 0.5, 0),
+            "RoadSegment": (0, -6.5, 0),
+            "Tree": (-13.5, -4.5, 0.18), "Tree_D_Palm": (12.5, -4.5, 0.18),
+            "Car_B_Taxi": (3.4, -7.6, 0.06)}
+    for obj in list(objs):
+        if obj.name.split(".")[0] in keep and obj.parent is None:
+            obj.location = keep[obj.name.split(".")[0]]
+        elif obj.parent is None:
+            bpy.data.objects.remove(obj, do_unlink=True)
+    shoot(7, (-1, 2, 9.5), 52, (0.34, -1, 0.30))
 
 
 def compose():
     from PIL import Image, ImageDraw, ImageFont
     tile, bar, cols, rows = 640, 78, 4, 2
-    sheet = Image.new("RGB", (tile * cols, (tile + bar) * rows),
+    sheet = Image.new("RGB", (tile * cols, (tile + bar) * rows + 64),
                       (16, 22, 34))
     draw = ImageDraw.Draw(sheet)
     font = ImageFont.truetype(
@@ -236,6 +259,12 @@ def compose():
                   fill=(255, 214, 64))
         draw.text((x + 22, y + tile + 46), sub, font=small,
                   fill=(205, 218, 235))
+    footer = Image.new("RGB", (sheet.width, 64), (10, 14, 24))
+    sheet.paste(footer, (0, sheet.height - 64))
+    draw.text((22, sheet.height - 48),
+              "Software render staging from exported GLBs, "
+              "not a device capture. Starboy 0.3.0 assets.",
+              font=small, fill=(150, 170, 195))
     sheet = sheet.resize((1920, int(sheet.height * 1920 / sheet.width)),
                          Image.LANCZOS)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)

@@ -48,7 +48,7 @@ const WEAPONS: Array = [
 	},
 ]
 
-const VERSION := "0.2.0"
+const VERSION := "0.3.0"
 const MONSTER_MAX_HP := 4200.0
 const MONSTER_SPEED := 3.8
 const CORE_EXPOSED_TIME := 6.0
@@ -438,6 +438,247 @@ static func _vec3_array(raw: Variant, fallback: Vector3) -> Array:
 static func array_to_vec3(raw: Variant, fallback: Vector3) -> Vector3:
 	var values := _vec3_array(raw, fallback)
 	return Vector3(values[0], values[1], values[2])
+
+
+# --- Orientation contract -----------------------------------------------------
+# Blender characters are authored facing -Y, which the glTF exporter maps to
+# +Z in Godot. Evidence in starboy.glb: lens and mouth sit at positive Z,
+# the backpack at negative Z. The gameplay root convention is the Godot
+# standard: a root at yaw zero faces -Z, and facing_yaw() returns that yaw.
+# GLB children therefore carry a PI child yaw so the visual face, the root
+# forward, the velocity and the aim all agree. The monster is the exception
+# by design: its root convention is +Z (weak points, jaw and core at +Z,
+# tail at -Z), so its model child yaw is zero.
+const MODEL_FORWARD := Vector3(0.0, 0.0, 1.0)
+const MODEL_CHILD_YAW := PI
+const MONSTER_MODEL_CHILD_YAW := 0.0
+const WEAPON_CHILD_YAW := PI
+
+
+## Forward of a gameplay root at the given yaw. Root faces -Z at yaw zero.
+static func root_forward(yaw: float) -> Vector3:
+	return Vector3(-sin(yaw), 0.0, -cos(yaw))
+
+
+## Forward of the monster root. The monster faces +Z at yaw zero.
+static func monster_forward(yaw: float) -> Vector3:
+	return Vector3(sin(yaw), 0.0, cos(yaw))
+
+
+## Where the model face actually points in world space for a root yaw and
+## the child yaw correction applied to the GLB node.
+static func visual_forward(root_yaw: float, child_yaw: float = MODEL_CHILD_YAW) -> Vector3:
+	return Vector3(sin(root_yaw + child_yaw), 0.0, cos(root_yaw + child_yaw))
+
+
+# --- City palette -------------------------------------------------------------
+# Asphalt is near black blue gray. Green must never dominate a road,
+# sidewalk or plaza material.
+const ASPHALT_COLOR := Color(0.085, 0.09, 0.105)
+const ASPHALT_PATCH_COLOR := Color(0.13, 0.135, 0.15)
+const SIDEWALK_COLOR := Color(0.4, 0.41, 0.43)
+const CURB_COLOR := Color(0.55, 0.55, 0.53)
+const URBAN_GROUND_COLOR := Color(0.3, 0.32, 0.34)
+const PLAZA_COLOR := Color(0.38, 0.4, 0.43)
+const ROAD_MARKING_WHITE := Color(0.92, 0.92, 0.88)
+const ROAD_MARKING_YELLOW := Color(0.95, 0.72, 0.16)
+# Facade palette: blue gray glass, steel and cool concrete. No orange or
+# cream tower bodies; warm color lives only in signs and awnings.
+const BUILDING_PALETTE: Array = [
+	Color(0.32, 0.42, 0.55), Color(0.42, 0.5, 0.6), Color(0.36, 0.4, 0.46),
+	Color(0.5, 0.55, 0.6), Color(0.28, 0.38, 0.5), Color(0.55, 0.58, 0.62),
+	Color(0.4, 0.47, 0.52), Color(0.3, 0.34, 0.42),
+]
+const GLASS_TINTS: Array = [
+	Color(0.3, 0.5, 0.72), Color(0.24, 0.42, 0.64), Color(0.38, 0.58, 0.78),
+	Color(0.2, 0.36, 0.58),
+]
+
+
+static func is_asphalt(color: Color) -> bool:
+	return maxf(color.r, maxf(color.g, color.b)) < 0.24 \
+		and color.g <= color.b + 0.03
+
+
+static func is_warm_dominant(color: Color) -> bool:
+	# Orange and cream bodies read warm: red clearly above blue at mid value.
+	return color.r > color.b + 0.12 and color.r > 0.45
+
+
+# --- Trees --------------------------------------------------------------------
+# Species vary trunk lean, branch count, cluster count and leaf palette so
+# no tree is a trunk with one green ball on top.
+const TREE_SPECIES: Array = [
+	{"name": "oak", "branches": 6, "clusters": 8, "lean": 0.06,
+		"leaf": Color(0.16, 0.42, 0.2), "leaf_light": Color(0.3, 0.58, 0.28),
+		"trunk": Color(0.32, 0.22, 0.15)},
+	{"name": "maple", "branches": 5, "clusters": 7, "lean": -0.09,
+		"leaf": Color(0.24, 0.46, 0.2), "leaf_light": Color(0.62, 0.42, 0.18),
+		"trunk": Color(0.38, 0.27, 0.19)},
+	{"name": "pine", "branches": 7, "clusters": 6, "lean": 0.03,
+		"leaf": Color(0.1, 0.34, 0.22), "leaf_light": Color(0.18, 0.46, 0.3),
+		"trunk": Color(0.3, 0.2, 0.14)},
+	{"name": "cherry", "branches": 5, "clusters": 9, "lean": 0.11,
+		"leaf": Color(0.55, 0.42, 0.42), "leaf_light": Color(0.85, 0.62, 0.68),
+		"trunk": Color(0.26, 0.18, 0.16)},
+	{"name": "plane", "branches": 6, "clusters": 7, "lean": -0.05,
+		"leaf": Color(0.2, 0.48, 0.24), "leaf_light": Color(0.38, 0.62, 0.3),
+		"trunk": Color(0.45, 0.4, 0.34)},
+]
+
+
+static func tree_species(index: int) -> Dictionary:
+	return TREE_SPECIES[abs(index) % TREE_SPECIES.size()]
+
+
+# --- Weapon feel --------------------------------------------------------------
+# Every weapon declares its visual layers and audio layers so tests can
+# prove no weapon is a bare beam or a single beep.
+const WEAPON_FX: Dictionary = {
+	"bazooka": {"visual": ["muzzle_flash", "backblast", "smoke_trail",
+		"motor_flame", "spin", "fireball", "shockwave", "debris", "sparks",
+		"dust", "scorch", "shake", "hitstop"],
+		"audio": ["launch_thump", "backblast_whoosh", "motor_hiss",
+			"sub_boom", "crackle", "debris_fall"]},
+	"rocket": {"visual": ["muzzle_flash", "backblast", "smoke_trail",
+		"motor_flame", "spin", "fireball", "shockwave", "debris", "sparks",
+		"dust", "scorch", "shake"],
+		"audio": ["launch_whoosh", "motor_hiss", "sub_boom", "crackle",
+			"debris_fall"]},
+	"laser": {"visual": ["core_beam", "glow_beam", "muzzle_glow",
+		"melt_sparks", "impact_glow", "smoke_wisp"],
+		"audio": ["zap", "harmonic_whine", "impact_sizzle"]},
+	"sniper": {"visual": ["tracer", "muzzle_flash", "smoke_puff",
+		"shell_eject", "impact_dust", "shake"],
+		"audio": ["crack", "body_thump", "echo", "bolt_click"]},
+	"shotgun": {"visual": ["pellet_tracers", "muzzle_flash", "smoke_cloud",
+		"shell_eject", "impact_sparks", "shake"],
+		"audio": ["blast", "pellet_spread", "pump_click", "echo"]},
+	"bow": {"visual": ["arrow", "trail", "impact_sparks", "dust"],
+		"audio": ["string_release", "arrow_whoosh", "thock"]},
+	"sword": {"visual": ["arc_trail", "impact_sparks", "dust"],
+		"audio": ["whoosh", "ring", "flesh_cut"]},
+}
+
+
+static func weapon_fx(weapon_id: String) -> Dictionary:
+	return WEAPON_FX.get(weapon_id, {"visual": [], "audio": []})
+
+
+# --- Monster wounds -------------------------------------------------------------
+const WOUND_REACTIONS: Dictionary = {
+	"head": "flinch", "eye": "blind_flinch", "jaw": "bite_roar",
+	"arm_left": "arm_guard", "arm_right": "arm_guard",
+	"knee": "limp", "leg_left": "limp", "leg_right": "limp",
+	"core": "core_crack", "body": "bleed", "armor": "spark_bleed",
+}
+
+
+## Refines a coarse hit zone with the hit point in monster local space
+## (x sideways, y height) so head hits can become eye or jaw wounds and
+## body hits can become arm wounds.
+static func classify_wound(zone: String, local_x: float, local_y: float) -> String:
+	if zone == "head":
+		if local_y > 25.2 and absf(local_x) > 0.55:
+			return "eye"
+		if local_y < 23.9:
+			return "jaw"
+		return "head"
+	if zone == "body" and absf(local_x) > 4.4 and local_y > 10.0:
+		return "arm_left" if local_x < 0.0 else "arm_right"
+	if zone == "knee":
+		return "leg_left" if local_x < 0.0 else "leg_right"
+	return zone
+
+
+static func wound_reaction(wound: String) -> String:
+	return String(WOUND_REACTIONS.get(wound, "bleed"))
+
+
+# --- Roar ---------------------------------------------------------------------
+const ROAR_PROFILE: Dictionary = {
+	"rings": 3, "ring_speed": 26.0, "panic_radius": 78.0,
+	"alarm_radius": 64.0, "shake": 0.55, "dust_bursts": 5,
+	"audio": ["fundamental_growl", "harmonic_snarl", "breath_noise",
+		"sub_rumble", "street_echo"],
+}
+
+
+# --- Lighting and quality -------------------------------------------------------
+# One sun, sky ambient, ACES tonemap at natural exposure. Saturation stays
+# near 1 so asphalt stays black and glass stays blue, never neon or washed.
+const LIGHTING_PROFILE: Dictionary = {
+	"sun_energy": 1.18, "sun_color": Color(1.0, 0.93, 0.82),
+	"ambient_energy": 0.27, "exposure": 0.9, "saturation": 1.0,
+	"contrast": 1.06, "fog_density": 0.00045,
+	"fog_color": Color(0.62, 0.74, 0.88), "glow_intensity": 0.18,
+	"shadow_opacity": 0.88,
+}
+
+const QUALITY_PROFILES: Array = [
+	{"shadow_distance": 95.0, "msaa": 0, "scaling": 0.78,
+		"particle_scale": 0.45, "effect_cap": 34, "glow": false},
+	{"shadow_distance": 150.0, "msaa": 2, "scaling": 0.92,
+		"particle_scale": 0.75, "effect_cap": 56, "glow": true},
+	{"shadow_distance": 200.0, "msaa": 4, "scaling": 1.0,
+		"particle_scale": 1.0, "effect_cap": 80, "glow": true},
+]
+
+
+static func quality_profile(quality: int) -> Dictionary:
+	return QUALITY_PROFILES[clampi(quality, 0, QUALITY_PROFILES.size() - 1)]
+
+
+# --- Hitscan blocking -----------------------------------------------------------
+## Nearest distance along a ray to any axis aligned box, or -1 when the ray
+## misses every box. Boxes are dictionaries with center and size Vector3s.
+## This is what stops hitscan and tracers at building facades.
+static func ray_aabb_distance(origin: Vector3, direction: Vector3,
+		boxes: Array, max_range: float) -> float:
+	var best := -1.0
+	var dir := direction.normalized()
+	for box in boxes:
+		var center: Vector3 = box.get("center", Vector3.ZERO)
+		var half: Vector3 = Vector3(box.get("size", Vector3.ZERO)) * 0.5
+		var t_min := 0.0
+		var t_max := max_range
+		var hit := true
+		for axis in 3:
+			var o := origin[axis]
+			var d := dir[axis]
+			var lo := center[axis] - half[axis]
+			var hi := center[axis] + half[axis]
+			if absf(d) < 0.00001:
+				if o < lo or o > hi:
+					hit = false
+					break
+			else:
+				var t1 := (lo - o) / d
+				var t2 := (hi - o) / d
+				if t1 > t2:
+					var swap := t1
+					t1 = t2
+					t2 = swap
+				t_min = maxf(t_min, t1)
+				t_max = minf(t_max, t2)
+				if t_min > t_max:
+					hit = false
+					break
+		if hit and t_min <= max_range and (best < 0.0 or t_min < best):
+			best = t_min
+	return best
+
+
+static func point_in_boxes(point: Vector3, boxes: Array, pad: float = 0.0) -> bool:
+	for box in boxes:
+		var center: Vector3 = box.get("center", Vector3.ZERO)
+		var half: Vector3 = Vector3(box.get("size", Vector3.ZERO)) * 0.5 \
+			+ Vector3.ONE * pad
+		if absf(point.x - center.x) <= half.x \
+				and absf(point.y - center.y) <= half.y \
+				and absf(point.z - center.z) <= half.z:
+			return true
+	return false
 
 
 # --- Version compare for the update notifier --------------------------------
