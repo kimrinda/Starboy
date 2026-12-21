@@ -1,187 +1,436 @@
 {
   "generator": "blender/build_starboy_assets.py",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "units": "meters",
   "fps": 24,
+  "total_triangles": 88006,
   "assets": {
-    "starboy": {
-      "file": "assets/models/starboy.glb",
+    "city_kit": {
+      "file": "assets/models/city_kit.glb",
       "objects": [
-        "StarboyRig",
-        "Starboy"
+        "ACUnit",
+        "Bench",
+        "Building_A_Tower",
+        "Building_B_Midrise",
+        "Building_C_Shop",
+        "Building_D_GlassTower",
+        "Building_E_BrickWalkup",
+        "Building_F_Cafe",
+        "BusStop",
+        "Car",
+        "Car_B_Taxi",
+        "Car_C_Van",
+        "CitySign",
+        "CrosswalkSign",
+        "FireHydrant",
+        "NPC_A",
+        "NPC_B",
+        "PlanterBox",
+        "RoadBarrier",
+        "RoadSegment",
+        "StreetLamp",
+        "TrafficCone",
+        "TrafficLight",
+        "TrashBin",
+        "Tree",
+        "Tree_B_Blossom",
+        "Tree_C_Pine",
+        "Tree_D_Palm",
+        "WaterTower"
       ],
-      "object_triangles": {
-        "Starboy": 9444
+      "triangles": 36160,
+      "rest_bbox_min": [
+        -36.1,
+        -16.532,
+        -0.15
+      ],
+      "rest_bbox_max": [
+        35.807,
+        22.1,
+        30.86
+      ],
+      "images": [
+        "concrete_dark_normal",
+        "concrete_dark_albedo",
+        "bark_normal",
+        "bark_albedo",
+        "glass_tower_emissive",
+        "glass_tower_albedo",
+        "glass_tower_rough",
+        "storefront_emissive",
+        "storefront_albedo",
+        "stone_facade_normal",
+        "stone_facade_albedo",
+        "concrete_panel_normal",
+        "concrete_panel_albedo",
+        "glass_midrise_emissive",
+        "glass_midrise_albedo",
+        "glass_midrise_rough",
+        "leaf_clump_albedo",
+        "brick_muted_normal",
+        "brick_muted_albedo",
+        "asphalt_normal",
+        "asphalt_albedo",
+        "asphalt_rough",
+        "sidewalk_slab_normal",
+        "sidewalk_slab_albedo",
+        "leaves_broadleaf_albedo",
+        "leaves_light_albedo",
+        "leaves_blossom_albedo",
+        "leaves_pine_albedo",
+        "leaves_palm_albedo"
+      ],
+      "alpha_modes": {
+        "LeavesWindAlpha": "MASK",
+        "LeavesLightWindAlpha": "MASK",
+        "BlossomWindAlpha": "MASK",
+        "PineNeedlesWindAlpha": "MASK",
+        "PalmFrondsWindAlpha": "MASK"
       },
-      "triangles": 9444,
-      "bbox_min": [
-        -0.472,
-        -0.247,
-        -0.002
-      ],
-      "bbox_max": [
-        0.472,
-        0.42,
-        1.742
-      ],
-      "size_m": [
-        0.944,
-        0.667,
-        1.744
-      ],
-      "bones": [
-        "Hips",
-        "Spine",
-        "Chest",
-        "Head",
-        "UpperArm.L",
-        "Forearm.L",
-        "UpperArm.R",
-        "Forearm.R",
-        "Thigh.L",
-        "Shin.L",
-        "Foot.L",
-        "Thigh.R",
-        "Shin.R",
-        "Foot.R"
-      ],
-      "clips": {
-        "Idle": {
-          "frames": [
-            1,
-            25
-          ],
-          "seconds": 1.0
-        },
-        "Walk": {
-          "frames": [
-            1,
-            25
-          ],
-          "seconds": 1.0
-        },
-        "Run": {
-          "frames": [
-            1,
-            21
-          ],
-          "seconds": 0.833
-        },
-        "StrafeLeft": {
-          "frames": [
-            1,
-            17
-          ],
-          "seconds": 0.667
-        },
-        "StrafeRight": {
-          "frames": [
-            1,
-            17
-          ],
-          "seconds": 0.667
-        },
-        "Backpedal": {
-          "frames": [
-            1,
-            21
-          ],
-          "seconds": 0.833
-        },
-        "Jump": {
-          "frames": [
-            1,
-            31
-          ],
-          "seconds": 1.25
-        },
-        "Dash": {
-          "frames": [
-            1,
-            17
-          ],
-          "seconds": 0.667
-        },
-        "Aim": {
-          "frames": [
-            1,
-            25
-          ],
-          "seconds": 1.0
-        },
-        "Shoot": {
-          "frames": [
-            1,
-            13
-          ],
-          "seconds": 0.5
-        },
-        "Hurt": {
-          "frames": [
-            1,
-            19
-          ],
-          "seconds": 0.75
-        }
+      "material_godot_z": {
+        "CityMetal": [
+          -5.335,
+          7.2
+        ],
+        "CityDark": [
+          -6.283,
+          7.7
+        ],
+        "ConcreteDark": [
+          -7,
+          7.35
+        ],
+        "Bark": [
+          -4.708,
+          2.55
+        ],
+        "GlassCurtainTower": [
+          -5.75,
+          5.75
+        ],
+        "StorefrontGlass": [
+          3.84,
+          6.16
+        ],
+        "StoneFacade": [
+          -5.35,
+          6.77
+        ],
+        "Concrete": [
+          -7,
+          7
+        ],
+        "TrafficRed": [
+          -3.56,
+          3.335
+        ],
+        "CityTeal": [
+          -4.35,
+          7.35
+        ],
+        "CityYellow": [
+          -7,
+          7.35
+        ],
+        "SignCyan": [
+          -5.1,
+          6.335
+        ],
+        "CityWhite": [
+          -3.45,
+          6.786
+        ],
+        "GlassCurtainMidrise": [
+          -5,
+          5
+        ],
+        "CityCoral": [
+          -2.125,
+          6.786
+        ],
+        "RoofSlate": [
+          -4.805,
+          4.3
+        ],
+        "SignPink": [
+          -0.55,
+          5.455
+        ],
+        "WindowLit": [
+          -1.45,
+          4.83
+        ],
+        "LeafClump": [
+          -1.337,
+          6.239
+        ],
+        "SignGreen": [
+          4.125,
+          4.275
+        ],
+        "BrickMuted": [
+          -4.75,
+          4.75
+        ],
+        "BuildingGlass": [
+          -2.75,
+          4.83
+        ],
+        "WindowCool": [
+          -1.8,
+          0.5
+        ],
+        "LampGlow": [
+          -0.39,
+          2.81
+        ],
+        "TaxiYellow": [
+          -2.275,
+          2.275
+        ],
+        "VanWhite": [
+          -2.7,
+          2.725
+        ],
+        "HydrantRed": [
+          -0.3,
+          0.3
+        ],
+        "NpcPantsA": [
+          -0.085,
+          0.085
+        ],
+        "NpcShirtA": [
+          -0.135,
+          0.135
+        ],
+        "NpcSkinA": [
+          -0.145,
+          0.145
+        ],
+        "NpcHair": [
+          -0.25,
+          0.13
+        ],
+        "NpcPantsB": [
+          -0.085,
+          0.085
+        ],
+        "NpcShirtB": [
+          -0.135,
+          0.135
+        ],
+        "NpcSkinB": [
+          -0.145,
+          0.145
+        ],
+        "Soil": [
+          -0.82,
+          0.82
+        ],
+        "Flowers": [
+          -1.59,
+          1.634
+        ],
+        "TrafficAmber": [
+          0.032,
+          3.335
+        ],
+        "AsphaltBlack": [
+          -7,
+          7
+        ],
+        "SidewalkConcrete": [
+          -7,
+          7
+        ],
+        "RoadPaintWhite": [
+          -7,
+          7
+        ],
+        "TrafficGreen": [
+          0.15,
+          3.335
+        ],
+        "LeavesWindAlpha": [
+          -1.818,
+          2.658
+        ],
+        "LeavesLightWindAlpha": [
+          -2.637,
+          2.57
+        ],
+        "BlossomWindAlpha": [
+          -2.545,
+          2.769
+        ],
+        "PineNeedlesWindAlpha": [
+          -2.877,
+          2.746
+        ],
+        "PalmFrondsWindAlpha": [
+          -3.247,
+          2.81
+        ]
       },
-      "bytes": 684236,
-      "forward_godot": "+Z",
-      "child_yaw_rad": 3.141592653589793,
-      "materials": [
-        "Hoodie",
-        "HoodieDark",
-        "White",
-        "StarYellow",
-        "Shorts",
-        "Dark",
-        "Skin",
-        "ShoeRed",
-        "Hair",
-        "Cheek",
-        "Glasses",
-        "Lens",
-        "Mouth",
-        "HairTip",
-        "JacketTeal",
-        "ScarfYellow",
-        "Coral",
-        "BackpackDark",
-        "Glove",
-        "GadgetCyan",
-        "BackpackRed"
-      ]
+      "clips": {},
+      "weights": null
     },
     "giant_monster": {
       "file": "assets/models/giant_monster.glb",
       "objects": [
-        "GiantMonsterRig",
-        "GiantMonster"
+        "GiantMonster",
+        "GiantMonsterRig"
       ],
-      "object_triangles": {
-        "GiantMonster": 22180
-      },
-      "triangles": 22180,
-      "bbox_min": [
-        -3.136,
+      "triangles": 22684,
+      "rest_bbox_min": [
+        -3.135,
         -3.577,
         0.01
       ],
-      "bbox_max": [
+      "rest_bbox_max": [
         3.127,
         7.853,
         11.281
       ],
-      "size_m": [
-        6.263,
-        11.43,
-        11.271
+      "images": [
+        "monster_skin_normal",
+        "monster_skin_albedo",
+        "monster_skin_rough",
+        "belly_scale_tmp_normal",
+        "monster_belly_albedo",
+        "belly_scale_tmp_rough",
+        "monster_skin_dark_normal",
+        "monster_skin_dark_albedo",
+        "monster_skin_dark_rough"
       ],
+      "alpha_modes": {},
+      "material_godot_z": {
+        "MonsterHide": [
+          -7.022,
+          3.577
+        ],
+        "MonsterBelly": [
+          0.15,
+          1.957
+        ],
+        "MonsterHideDark": [
+          -1.262,
+          3.461
+        ],
+        "MonsterThorn": [
+          -7.853,
+          2.061
+        ],
+        "ChestCore": [
+          1.52,
+          2.32
+        ],
+        "MonsterBone": [
+          -0.785,
+          3.371
+        ],
+        "MonsterScar": [
+          1.001,
+          2.764
+        ],
+        "MonsterEye": [
+          2.189,
+          2.417
+        ],
+        "MonsterMouth": [
+          1.443,
+          3.496
+        ],
+        "MonsterTongue": [
+          1.689,
+          3.305
+        ],
+        "WeakPoint": [
+          0.49,
+          1.02
+        ]
+      },
+      "clips": {
+        "Attack": {
+          "frames": [
+            1,
+            43
+          ],
+          "max_bone_move_m": 6.0828
+        },
+        "Climb": {
+          "frames": [
+            1,
+            49
+          ],
+          "max_bone_move_m": 5.5595
+        },
+        "Death": {
+          "frames": [
+            1,
+            68
+          ],
+          "max_bone_move_m": 11.6097
+        },
+        "Enrage": {
+          "frames": [
+            1,
+            40
+          ],
+          "max_bone_move_m": 5.8405
+        },
+        "Hurt": {
+          "frames": [
+            1,
+            25
+          ],
+          "max_bone_move_m": 2.9956
+        },
+        "Kneel": {
+          "frames": [
+            1,
+            49
+          ],
+          "max_bone_move_m": 6.1867
+        },
+        "Stagger": {
+          "frames": [
+            1,
+            37
+          ],
+          "max_bone_move_m": 5.5608
+        },
+        "Throw": {
+          "frames": [
+            1,
+            43
+          ],
+          "max_bone_move_m": 7.798
+        },
+        "Walk": {
+          "frames": [
+            1,
+            49
+          ],
+          "max_bone_move_m": 3.5642
+        }
+      },
+      "weights": {
+        "skinned_vertices": 16723,
+        "multi_influence_vertices": 3849,
+        "multi_influence_fraction": 0.2302,
+        "average_influences": 1.278,
+        "max_influences": 4
+      },
       "bones": [
         "Hips",
         "Spine",
         "Chest",
         "Neck",
         "Head",
+        "Ear.L",
+        "Ear.R",
         "Jaw",
         "UpperArm.L",
         "Forearm.L",
@@ -193,1424 +442,1313 @@
         "Thigh.L",
         "Shin.L",
         "Foot.L",
+        "Toe.L",
         "Thigh.R",
         "Shin.R",
-        "Foot.R"
-      ],
-      "clips": {
-        "Walk": {
-          "frames": [
-            1,
-            49
-          ],
-          "seconds": 2.0
-        },
-        "Stagger": {
-          "frames": [
-            1,
-            37
-          ],
-          "seconds": 1.5
-        },
-        "Kneel": {
-          "frames": [
-            1,
-            49
-          ],
-          "seconds": 2.0
-        },
-        "Hurt": {
-          "frames": [
-            1,
-            25
-          ],
-          "seconds": 1.0
-        },
-        "Attack": {
-          "frames": [
-            1,
-            43
-          ],
-          "seconds": 1.75
-        },
-        "Death": {
-          "frames": [
-            1,
-            68
-          ],
-          "seconds": 2.792
-        }
-      },
-      "bytes": 2784820,
-      "forward_godot": "+Z",
-      "child_yaw_rad": 0.0,
-      "images": [
-        {
-          "width": 1024,
-          "height": 1024,
-          "colorspace": "Non-Color",
-          "format": "JPEG",
-          "name": "monster_skin_normal",
-          "mime": "image/jpeg",
-          "embedded_bytes": 277043
-        },
-        {
-          "width": 1024,
-          "height": 1024,
-          "colorspace": "sRGB",
-          "format": "JPEG",
-          "name": "monster_skin_albedo",
-          "mime": "image/jpeg",
-          "embedded_bytes": 184556
-        },
-        {
-          "width": 512,
-          "height": 512,
-          "colorspace": "Non-Color",
-          "format": "JPEG",
-          "name": "monster_skin_rough",
-          "mime": "image/png",
-          "embedded_bytes": 184887
-        },
-        {
-          "name": "belly_scale_tmp_normal",
-          "mime": "image/jpeg",
-          "embedded_bytes": 116373
-        },
-        {
-          "width": 512,
-          "height": 512,
-          "colorspace": "sRGB",
-          "format": "JPEG",
-          "name": "monster_belly_albedo",
-          "mime": "image/jpeg",
-          "embedded_bytes": 74229
-        },
-        {
-          "name": "belly_scale_tmp_rough",
-          "mime": "image/png",
-          "embedded_bytes": 180707
-        },
-        {
-          "width": 1024,
-          "height": 1024,
-          "colorspace": "Non-Color",
-          "format": "JPEG",
-          "name": "monster_skin_dark_normal",
-          "mime": "image/jpeg",
-          "embedded_bytes": 275955
-        },
-        {
-          "width": 1024,
-          "height": 1024,
-          "colorspace": "sRGB",
-          "format": "JPEG",
-          "name": "monster_skin_dark_albedo",
-          "mime": "image/jpeg",
-          "embedded_bytes": 149017
-        },
-        {
-          "width": 512,
-          "height": 512,
-          "colorspace": "Non-Color",
-          "format": "JPEG",
-          "name": "monster_skin_dark_rough",
-          "mime": "image/png",
-          "embedded_bytes": 184179
-        }
-      ],
-      "embedded_texture_bytes": 1626946,
-      "materials": [
-        "MonsterHide",
-        "MonsterBelly",
-        "MonsterHideDark",
-        "MonsterThorn",
-        "ChestCore",
-        "MonsterBone",
-        "MonsterScar",
-        "MonsterEye",
-        "MonsterMouth",
-        "MonsterTongue",
-        "WeakPoint"
+        "Foot.R",
+        "Toe.R"
       ]
     },
     "npc_a": {
       "file": "assets/models/npc_a.glb",
       "objects": [
-        "NPC_A_RiggedRig",
-        "NPC_A_Rigged"
+        "NPC_A_Rigged",
+        "NPC_A_RiggedRig"
       ],
-      "object_triangles": {
-        "NPC_A_Rigged": 2276
-      },
       "triangles": 2276,
-      "bbox_min": [
+      "rest_bbox_min": [
         -0.361,
         -0.283,
         -0.002
       ],
-      "bbox_max": [
+      "rest_bbox_max": [
         0.48,
         0.208,
         1.781
       ],
-      "size_m": [
-        0.841,
-        0.491,
-        1.783
-      ],
-      "bones": [
-        "Hips",
-        "Spine",
-        "Chest",
-        "Head",
-        "UpperArm.L",
-        "Forearm.L",
-        "UpperArm.R",
-        "Forearm.R",
-        "Thigh.L",
-        "Shin.L",
-        "Foot.L",
-        "Thigh.R",
-        "Shin.R",
-        "Foot.R"
-      ],
+      "images": [],
+      "alpha_modes": {},
+      "material_godot_z": {
+        "NPC_A_RiggedTop": [
+          -0.138,
+          0.138
+        ],
+        "NPC_A_RiggedBottom": [
+          -0.129,
+          0.129
+        ],
+        "NPC_A_RiggedWhite": [
+          -0.098,
+          0.222
+        ],
+        "NPC_A_RiggedAccent": [
+          -0.208,
+          0.283
+        ],
+        "NPC_A_RiggedDark": [
+          0.075,
+          0.183
+        ],
+        "NPC_A_RiggedSkin": [
+          -0.14,
+          0.154
+        ],
+        "NPC_A_RiggedHair": [
+          -0.191,
+          0.117
+        ]
+      },
       "clips": {
-        "Idle": {
+        "Chat": {
           "frames": [
             1,
-            33
+            25
           ],
-          "seconds": 1.333
-        },
-        "Walk": {
-          "frames": [
-            1,
-            27
-          ],
-          "seconds": 1.083
-        },
-        "Run": {
-          "frames": [
-            1,
-            20
-          ],
-          "seconds": 0.792
-        },
-        "Panic": {
-          "frames": [
-            1,
-            18
-          ],
-          "seconds": 0.708
+          "max_bone_move_m": 0.5189
         },
         "Fall": {
           "frames": [
             1,
             27
           ],
-          "seconds": 1.083
+          "max_bone_move_m": 1.8631
+        },
+        "Idle": {
+          "frames": [
+            1,
+            33
+          ],
+          "max_bone_move_m": 0.108
+        },
+        "Panic": {
+          "frames": [
+            1,
+            18
+          ],
+          "max_bone_move_m": 1.1995
+        },
+        "Phone": {
+          "frames": [
+            1,
+            29
+          ],
+          "max_bone_move_m": 0.3037
+        },
+        "Point": {
+          "frames": [
+            1,
+            17
+          ],
+          "max_bone_move_m": 0.4051
+        },
+        "Run": {
+          "frames": [
+            1,
+            20
+          ],
+          "max_bone_move_m": 1.1236
+        },
+        "Walk": {
+          "frames": [
+            1,
+            27
+          ],
+          "max_bone_move_m": 0.7321
+        },
+        "Wave": {
+          "frames": [
+            1,
+            25
+          ],
+          "max_bone_move_m": 0.5857
         }
       },
-      "bytes": 208256,
-      "forward_godot": "+Z",
-      "child_yaw_rad": 3.141592653589793,
-      "materials": [
-        "NPC_A_RiggedTop",
-        "NPC_A_RiggedBottom",
-        "NPC_A_RiggedWhite",
-        "NPC_A_RiggedAccent",
-        "NPC_A_RiggedDark",
-        "NPC_A_RiggedSkin",
-        "NPC_A_RiggedHair"
+      "weights": {
+        "skinned_vertices": 2168,
+        "multi_influence_vertices": 700,
+        "multi_influence_fraction": 0.3229,
+        "average_influences": 1.543,
+        "max_influences": 4
+      },
+      "bones": [
+        "Hips",
+        "Bag",
+        "Spine",
+        "Chest",
+        "Head",
+        "CapBrim",
+        "UpperArm.L",
+        "Forearm.L",
+        "Hand.L",
+        "UpperArm.R",
+        "Forearm.R",
+        "Hand.R",
+        "Thigh.L",
+        "Shin.L",
+        "Foot.L",
+        "Thigh.R",
+        "Shin.R",
+        "Foot.R"
       ]
     },
     "npc_b": {
       "file": "assets/models/npc_b.glb",
       "objects": [
-        "NPC_B_RiggedRig",
-        "NPC_B_Rigged"
+        "NPC_B_Rigged",
+        "NPC_B_RiggedRig"
       ],
-      "object_triangles": {
-        "NPC_B_Rigged": 2536
-      },
-      "triangles": 2536,
-      "bbox_min": [
+      "triangles": 2580,
+      "rest_bbox_min": [
         -0.324,
         -0.332,
         -0.002
       ],
-      "bbox_max": [
+      "rest_bbox_max": [
         0.428,
         0.332,
         1.686
       ],
-      "size_m": [
-        0.752,
-        0.664,
-        1.688
-      ],
-      "bones": [
-        "Hips",
-        "Spine",
-        "Chest",
-        "Head",
-        "UpperArm.L",
-        "Forearm.L",
-        "UpperArm.R",
-        "Forearm.R",
-        "Thigh.L",
-        "Shin.L",
-        "Foot.L",
-        "Thigh.R",
-        "Shin.R",
-        "Foot.R"
-      ],
+      "images": [],
+      "alpha_modes": {},
+      "material_godot_z": {
+        "NPC_B_RiggedTop": [
+          -0.129,
+          0.129
+        ],
+        "NPC_B_RiggedBottom": [
+          -0.12,
+          0.12
+        ],
+        "NPC_B_RiggedAccent": [
+          -0.332,
+          0.332
+        ],
+        "NPC_B_RiggedWhite": [
+          -0.225,
+          0.207
+        ],
+        "NPC_B_RiggedSkin": [
+          -0.131,
+          0.144
+        ],
+        "NPC_B_RiggedDark": [
+          0.118,
+          0.147
+        ],
+        "NPC_B_RiggedHair": [
+          -0.198,
+          0.103
+        ]
+      },
       "clips": {
-        "Idle": {
+        "Chat": {
           "frames": [
             1,
-            33
+            25
           ],
-          "seconds": 1.333
-        },
-        "Walk": {
-          "frames": [
-            1,
-            27
-          ],
-          "seconds": 1.083
-        },
-        "Run": {
-          "frames": [
-            1,
-            20
-          ],
-          "seconds": 0.792
-        },
-        "Panic": {
-          "frames": [
-            1,
-            18
-          ],
-          "seconds": 0.708
+          "max_bone_move_m": 0.4824
         },
         "Fall": {
           "frames": [
             1,
             27
           ],
-          "seconds": 1.083
+          "max_bone_move_m": 1.792
+        },
+        "Idle": {
+          "frames": [
+            1,
+            33
+          ],
+          "max_bone_move_m": 0.1009
+        },
+        "Panic": {
+          "frames": [
+            1,
+            18
+          ],
+          "max_bone_move_m": 1.1213
+        },
+        "Phone": {
+          "frames": [
+            1,
+            29
+          ],
+          "max_bone_move_m": 0.2834
+        },
+        "Point": {
+          "frames": [
+            1,
+            17
+          ],
+          "max_bone_move_m": 0.378
+        },
+        "Run": {
+          "frames": [
+            1,
+            20
+          ],
+          "max_bone_move_m": 1.0498
+        },
+        "Walk": {
+          "frames": [
+            1,
+            27
+          ],
+          "max_bone_move_m": 0.6838
+        },
+        "Wave": {
+          "frames": [
+            1,
+            25
+          ],
+          "max_bone_move_m": 0.5345
         }
       },
-      "bytes": 214764,
-      "forward_godot": "+Z",
-      "child_yaw_rad": 3.141592653589793,
-      "materials": [
-        "NPC_B_RiggedTop",
-        "NPC_B_RiggedBottom",
-        "NPC_B_RiggedAccent",
-        "NPC_B_RiggedWhite",
-        "NPC_B_RiggedSkin",
-        "NPC_B_RiggedDark",
-        "NPC_B_RiggedHair"
+      "weights": {
+        "skinned_vertices": 2343,
+        "multi_influence_vertices": 977,
+        "multi_influence_fraction": 0.417,
+        "average_influences": 1.627,
+        "max_influences": 4
+      },
+      "bones": [
+        "Hips",
+        "Spine",
+        "Chest",
+        "Head",
+        "HairTail",
+        "UpperArm.L",
+        "Forearm.L",
+        "Hand.L",
+        "UpperArm.R",
+        "Forearm.R",
+        "Hand.R",
+        "Thigh.L",
+        "Shin.L",
+        "Foot.L",
+        "Thigh.R",
+        "Shin.R",
+        "Foot.R"
       ]
     },
     "npc_c": {
       "file": "assets/models/npc_c.glb",
       "objects": [
-        "NPC_C_RiggedRig",
-        "NPC_C_Rigged"
+        "NPC_C_Rigged",
+        "NPC_C_RiggedRig"
       ],
-      "object_triangles": {
-        "NPC_C_Rigged": 2892
-      },
       "triangles": 2892,
-      "bbox_min": [
+      "rest_bbox_min": [
         -0.301,
         -0.197,
         -0.001
       ],
-      "bbox_max": [
+      "rest_bbox_max": [
         0.395,
         0.27,
         1.5
       ],
-      "size_m": [
-        0.696,
-        0.467,
-        1.501
-      ],
-      "bones": [
-        "Hips",
-        "Spine",
-        "Chest",
-        "Head",
-        "UpperArm.L",
-        "Forearm.L",
-        "UpperArm.R",
-        "Forearm.R",
-        "Thigh.L",
-        "Shin.L",
-        "Foot.L",
-        "Thigh.R",
-        "Shin.R",
-        "Foot.R"
-      ],
+      "images": [],
+      "alpha_modes": {},
+      "material_godot_z": {
+        "NPC_C_RiggedTop": [
+          -0.11,
+          0.11
+        ],
+        "NPC_C_RiggedBottom": [
+          -0.103,
+          0.142
+        ],
+        "NPC_C_RiggedAccent": [
+          -0.27,
+          0.17
+        ],
+        "NPC_C_RiggedSkin": [
+          -0.133,
+          0.144
+        ],
+        "NPC_C_RiggedWhite": [
+          -0.078,
+          0.178
+        ],
+        "NPC_C_RiggedDark": [
+          -0.197,
+          0.197
+        ],
+        "NPC_C_RiggedHair": [
+          -0.181,
+          0.14
+        ]
+      },
       "clips": {
-        "Idle": {
+        "Chat": {
           "frames": [
             1,
-            33
+            25
           ],
-          "seconds": 1.333
-        },
-        "Walk": {
-          "frames": [
-            1,
-            27
-          ],
-          "seconds": 1.083
-        },
-        "Run": {
-          "frames": [
-            1,
-            20
-          ],
-          "seconds": 0.792
-        },
-        "Panic": {
-          "frames": [
-            1,
-            18
-          ],
-          "seconds": 0.708
+          "max_bone_move_m": 0.4183
         },
         "Fall": {
           "frames": [
             1,
             27
           ],
-          "seconds": 1.083
+          "max_bone_move_m": 1.6544
+        },
+        "Idle": {
+          "frames": [
+            1,
+            33
+          ],
+          "max_bone_move_m": 0.0868
+        },
+        "Panic": {
+          "frames": [
+            1,
+            18
+          ],
+          "max_bone_move_m": 0.9602
+        },
+        "Phone": {
+          "frames": [
+            1,
+            29
+          ],
+          "max_bone_move_m": 0.241
+        },
+        "Point": {
+          "frames": [
+            1,
+            17
+          ],
+          "max_bone_move_m": 0.3237
+        },
+        "Run": {
+          "frames": [
+            1,
+            20
+          ],
+          "max_bone_move_m": 0.8986
+        },
+        "Walk": {
+          "frames": [
+            1,
+            27
+          ],
+          "max_bone_move_m": 0.5843
+        },
+        "Wave": {
+          "frames": [
+            1,
+            25
+          ],
+          "max_bone_move_m": 0.4713
         }
       },
-      "bytes": 237876,
-      "forward_godot": "+Z",
-      "child_yaw_rad": 3.141592653589793,
-      "materials": [
-        "NPC_C_RiggedTop",
-        "NPC_C_RiggedBottom",
-        "NPC_C_RiggedAccent",
-        "NPC_C_RiggedSkin",
-        "NPC_C_RiggedWhite",
-        "NPC_C_RiggedDark",
-        "NPC_C_RiggedHair"
+      "weights": {
+        "skinned_vertices": 2653,
+        "multi_influence_vertices": 708,
+        "multi_influence_fraction": 0.2669,
+        "average_influences": 1.559,
+        "max_influences": 4
+      },
+      "bones": [
+        "Hips",
+        "Spine",
+        "Chest",
+        "Backpack",
+        "Head",
+        "UpperArm.L",
+        "Forearm.L",
+        "Hand.L",
+        "UpperArm.R",
+        "Forearm.R",
+        "Hand.R",
+        "Thigh.L",
+        "Shin.L",
+        "Foot.L",
+        "Thigh.R",
+        "Shin.R",
+        "Foot.R"
       ]
     },
-    "weapon_bazooka": {
+    "npc_d": {
+      "file": "assets/models/npc_d.glb",
+      "objects": [
+        "NPC_D_Rigged",
+        "NPC_D_RiggedRig"
+      ],
+      "triangles": 2456,
+      "rest_bbox_min": [
+        -0.321,
+        -0.213,
+        -0.002
+      ],
+      "rest_bbox_max": [
+        0.433,
+        0.332,
+        1.72
+      ],
+      "images": [],
+      "alpha_modes": {},
+      "material_godot_z": {
+        "NPC_D_RiggedTop": [
+          -0.215,
+          0.132
+        ],
+        "NPC_D_RiggedBottom": [
+          -0.123,
+          0.17
+        ],
+        "NPC_D_RiggedAccent": [
+          -0.331,
+          -0.127
+        ],
+        "NPC_D_RiggedWhite": [
+          -0.093,
+          0.213
+        ],
+        "NPC_D_RiggedSkin": [
+          -0.134,
+          0.147
+        ],
+        "NPC_D_RiggedDark": [
+          0.12,
+          0.151
+        ],
+        "NPC_D_RiggedHair": [
+          -0.179,
+          0.121
+        ]
+      },
+      "clips": {
+        "Chat": {
+          "frames": [
+            1,
+            25
+          ],
+          "max_bone_move_m": 0.4931
+        },
+        "Fall": {
+          "frames": [
+            1,
+            27
+          ],
+          "max_bone_move_m": 1.815
+        },
+        "Idle": {
+          "frames": [
+            1,
+            33
+          ],
+          "max_bone_move_m": 0.1033
+        },
+        "Panic": {
+          "frames": [
+            1,
+            18
+          ],
+          "max_bone_move_m": 1.1482
+        },
+        "Phone": {
+          "frames": [
+            1,
+            29
+          ],
+          "max_bone_move_m": 0.2905
+        },
+        "Point": {
+          "frames": [
+            1,
+            17
+          ],
+          "max_bone_move_m": 0.387
+        },
+        "Run": {
+          "frames": [
+            1,
+            20
+          ],
+          "max_bone_move_m": 1.075
+        },
+        "Walk": {
+          "frames": [
+            1,
+            27
+          ],
+          "max_bone_move_m": 0.7004
+        },
+        "Wave": {
+          "frames": [
+            1,
+            25
+          ],
+          "max_bone_move_m": 0.5452
+        }
+      },
+      "weights": {
+        "skinned_vertices": 2349,
+        "multi_influence_vertices": 918,
+        "multi_influence_fraction": 0.3908,
+        "average_influences": 1.716,
+        "max_influences": 4
+      },
+      "bones": [
+        "Hips",
+        "Spine",
+        "Chest",
+        "Backpack",
+        "Head",
+        "HairTail",
+        "UpperArm.L",
+        "Forearm.L",
+        "Hand.L",
+        "UpperArm.R",
+        "Forearm.R",
+        "Hand.R",
+        "Thigh.L",
+        "Shin.L",
+        "Foot.L",
+        "Thigh.R",
+        "Shin.R",
+        "Foot.R"
+      ]
+    },
+    "npc_e": {
+      "file": "assets/models/npc_e.glb",
+      "objects": [
+        "NPC_E_Rigged",
+        "NPC_E_RiggedRig"
+      ],
+      "triangles": 2360,
+      "rest_bbox_min": [
+        -0.384,
+        -0.252,
+        -0.002
+      ],
+      "rest_bbox_max": [
+        0.499,
+        0.204,
+        1.752
+      ],
+      "images": [],
+      "alpha_modes": {},
+      "material_godot_z": {
+        "NPC_E_RiggedTop": [
+          -0.135,
+          0.135
+        ],
+        "NPC_E_RiggedBottom": [
+          -0.204,
+          0.144
+        ],
+        "NPC_E_RiggedAccent": [
+          -0.174,
+          0.252
+        ],
+        "NPC_E_RiggedWhite": [
+          -0.096,
+          0.218
+        ],
+        "NPC_E_RiggedDark": [
+          0.074,
+          0.179
+        ],
+        "NPC_E_RiggedSkin": [
+          -0.137,
+          0.151
+        ],
+        "NPC_E_RiggedHair": [
+          -0.184,
+          0.117
+        ]
+      },
+      "clips": {
+        "Chat": {
+          "frames": [
+            1,
+            25
+          ],
+          "max_bone_move_m": 0.5114
+        },
+        "Fall": {
+          "frames": [
+            1,
+            27
+          ],
+          "max_bone_move_m": 1.8415
+        },
+        "Idle": {
+          "frames": [
+            1,
+            33
+          ],
+          "max_bone_move_m": 0.1056
+        },
+        "Panic": {
+          "frames": [
+            1,
+            18
+          ],
+          "max_bone_move_m": 1.1711
+        },
+        "Phone": {
+          "frames": [
+            1,
+            29
+          ],
+          "max_bone_move_m": 0.2959
+        },
+        "Point": {
+          "frames": [
+            1,
+            17
+          ],
+          "max_bone_move_m": 0.3961
+        },
+        "Run": {
+          "frames": [
+            1,
+            20
+          ],
+          "max_bone_move_m": 1.0971
+        },
+        "Walk": {
+          "frames": [
+            1,
+            27
+          ],
+          "max_bone_move_m": 0.7144
+        },
+        "Wave": {
+          "frames": [
+            1,
+            25
+          ],
+          "max_bone_move_m": 0.5906
+        }
+      },
+      "weights": {
+        "skinned_vertices": 2393,
+        "multi_influence_vertices": 693,
+        "multi_influence_fraction": 0.2896,
+        "average_influences": 1.489,
+        "max_influences": 4
+      },
+      "bones": [
+        "Hips",
+        "Bag",
+        "Spine",
+        "Chest",
+        "Head",
+        "CapBrim",
+        "UpperArm.L",
+        "Forearm.L",
+        "Hand.L",
+        "UpperArm.R",
+        "Forearm.R",
+        "Hand.R",
+        "Thigh.L",
+        "Shin.L",
+        "Foot.L",
+        "Thigh.R",
+        "Shin.R",
+        "Foot.R"
+      ]
+    },
+    "starboy": {
+      "file": "assets/models/starboy.glb",
+      "objects": [
+        "Starboy",
+        "StarboyRig"
+      ],
+      "triangles": 9444,
+      "rest_bbox_min": [
+        -0.472,
+        -0.247,
+        -0.002
+      ],
+      "rest_bbox_max": [
+        0.472,
+        0.42,
+        1.742
+      ],
+      "images": [],
+      "alpha_modes": {
+        "Lens": "BLEND"
+      },
+      "material_godot_z": {
+        "Hoodie": [
+          -0.145,
+          0.16
+        ],
+        "HoodieDark": [
+          -0.255,
+          0.178
+        ],
+        "White": [
+          -0.11,
+          0.225
+        ],
+        "StarYellow": [
+          -0.085,
+          0.188
+        ],
+        "Shorts": [
+          -0.13,
+          0.13
+        ],
+        "Dark": [
+          -0.14,
+          0.198
+        ],
+        "Skin": [
+          -0.185,
+          0.225
+        ],
+        "ShoeRed": [
+          -0.105,
+          0.165
+        ],
+        "Hair": [
+          -0.346,
+          0.247
+        ],
+        "Cheek": [
+          0.151,
+          0.179
+        ],
+        "Glasses": [
+          -0.031,
+          0.215
+        ],
+        "Lens": [
+          0.195,
+          0.201
+        ],
+        "Mouth": [
+          0.176,
+          0.2
+        ],
+        "HairTip": [
+          -0.091,
+          0.073
+        ],
+        "JacketTeal": [
+          -0.345,
+          0.177
+        ],
+        "ScarfYellow": [
+          -0.39,
+          0.184
+        ],
+        "Coral": [
+          -0.395,
+          0.168
+        ],
+        "BackpackDark": [
+          -0.368,
+          0.159
+        ],
+        "Glove": [
+          -0.055,
+          0.045
+        ],
+        "GadgetCyan": [
+          -0.42,
+          0.17
+        ],
+        "BackpackRed": [
+          -0.365,
+          -0.165
+        ]
+      },
+      "clips": {
+        "Aim": {
+          "frames": [
+            1,
+            25
+          ],
+          "max_bone_move_m": 0.0431
+        },
+        "Backpedal": {
+          "frames": [
+            1,
+            21
+          ],
+          "max_bone_move_m": 0.6716
+        },
+        "Dash": {
+          "frames": [
+            1,
+            17
+          ],
+          "max_bone_move_m": 0.9552
+        },
+        "Death": {
+          "frames": [
+            1,
+            37
+          ],
+          "max_bone_move_m": 1.5882
+        },
+        "Equip": {
+          "frames": [
+            1,
+            19
+          ],
+          "max_bone_move_m": 0.5876
+        },
+        "Hurt": {
+          "frames": [
+            1,
+            19
+          ],
+          "max_bone_move_m": 0.7917
+        },
+        "Idle": {
+          "frames": [
+            1,
+            25
+          ],
+          "max_bone_move_m": 0.0597
+        },
+        "Jump": {
+          "frames": [
+            1,
+            31
+          ],
+          "max_bone_move_m": 1.2651
+        },
+        "Landing": {
+          "frames": [
+            1,
+            19
+          ],
+          "max_bone_move_m": 0.7988
+        },
+        "Reload": {
+          "frames": [
+            1,
+            25
+          ],
+          "max_bone_move_m": 0.2603
+        },
+        "Run": {
+          "frames": [
+            1,
+            21
+          ],
+          "max_bone_move_m": 0.9457
+        },
+        "Shoot": {
+          "frames": [
+            1,
+            13
+          ],
+          "max_bone_move_m": 0.1926
+        },
+        "StrafeLeft": {
+          "frames": [
+            1,
+            17
+          ],
+          "max_bone_move_m": 0.5508
+        },
+        "StrafeRight": {
+          "frames": [
+            1,
+            17
+          ],
+          "max_bone_move_m": 0.551
+        },
+        "TurnLeft": {
+          "frames": [
+            1,
+            21
+          ],
+          "max_bone_move_m": 0.9128
+        },
+        "TurnRight": {
+          "frames": [
+            1,
+            21
+          ],
+          "max_bone_move_m": 0.8828
+        },
+        "Walk": {
+          "frames": [
+            1,
+            25
+          ],
+          "max_bone_move_m": 0.5687
+        }
+      },
+      "weights": {
+        "skinned_vertices": 8849,
+        "multi_influence_vertices": 2392,
+        "multi_influence_fraction": 0.2703,
+        "average_influences": 1.472,
+        "max_influences": 4
+      },
+      "bones": [
+        "Hips",
+        "Spine",
+        "Chest",
+        "Backpack",
+        "Head",
+        "Ear.L",
+        "Ear.R",
+        "Hair",
+        "Scarf",
+        "ScarfTip",
+        "UpperArm.L",
+        "Forearm.L",
+        "Hand.L",
+        "UpperArm.R",
+        "Forearm.R",
+        "Hand.R",
+        "Thigh.L",
+        "Shin.L",
+        "Foot.L",
+        "Thigh.R",
+        "Shin.R",
+        "Foot.R"
+      ]
+    },
+    "bazooka": {
       "file": "assets/models/weapons/bazooka.glb",
       "objects": [
         "Bazooka"
       ],
-      "object_triangles": {
-        "Bazooka": 1312
-      },
       "triangles": 1312,
-      "bbox_min": [
+      "rest_bbox_min": [
         -0.135,
         -0.91,
         -0.207
       ],
-      "bbox_max": [
+      "rest_bbox_max": [
         0.16,
         0.48,
         0.235
       ],
-      "size_m": [
-        0.295,
-        1.39,
-        0.442
-      ],
-      "bytes": 54848,
-      "forward_godot": "+Z muzzle",
-      "child_yaw_rad": 3.141592653589793,
-      "materials": [
-        "Olive",
-        "Gunmetal",
-        "WeaponOrange",
-        "Tan",
-        "LaserCyan",
-        "WeaponDark",
-        "WeaponYellow"
-      ]
-    },
-    "weapon_rocket_launcher": {
-      "file": "assets/models/weapons/rocket_launcher.glb",
-      "objects": [
-        "RocketLauncher"
-      ],
-      "object_triangles": {
-        "RocketLauncher": 1032
+      "images": [],
+      "alpha_modes": {},
+      "material_godot_z": {
+        "Olive": [
+          -0.34,
+          0.78
+        ],
+        "Gunmetal": [
+          -0.48,
+          0.89
+        ],
+        "WeaponOrange": [
+          0.81,
+          0.91
+        ],
+        "Tan": [
+          -0.294,
+          0.564
+        ],
+        "LaserCyan": [
+          0.363,
+          0.377
+        ],
+        "WeaponDark": [
+          -0.33,
+          0.468
+        ],
+        "WeaponYellow": [
+          0.213,
+          0.227
+        ]
       },
-      "triangles": 1032,
-      "bbox_min": [
-        -0.17,
-        -0.805,
-        -0.267
-      ],
-      "bbox_max": [
-        0.237,
-        0.33,
-        0.415
-      ],
-      "size_m": [
-        0.407,
-        1.135,
-        0.682
-      ],
-      "bytes": 54208,
-      "forward_godot": "+Z muzzle",
-      "child_yaw_rad": 3.141592653589793,
-      "materials": [
-        "Gunmetal",
-        "WeaponDark",
-        "Steel",
-        "WeaponRed",
-        "WeaponWhite",
-        "Olive",
-        "LaserCyan"
-      ]
+      "clips": {},
+      "weights": null
     },
-    "weapon_laser": {
-      "file": "assets/models/weapons/laser.glb",
-      "objects": [
-        "LaserBlaster"
-      ],
-      "object_triangles": {
-        "LaserBlaster": 1040
-      },
-      "triangles": 1040,
-      "bbox_min": [
-        -0.158,
-        -0.752,
-        -0.227
-      ],
-      "bbox_max": [
-        0.158,
-        0.214,
-        0.25
-      ],
-      "size_m": [
-        0.316,
-        0.966,
-        0.477
-      ],
-      "bytes": 48000,
-      "forward_godot": "+Z muzzle",
-      "child_yaw_rad": 3.141592653589793,
-      "materials": [
-        "WeaponWhite",
-        "LaserCyan",
-        "WeaponBlue",
-        "WeaponYellow",
-        "WeaponDark",
-        "Gunmetal"
-      ]
-    },
-    "weapon_sniper": {
-      "file": "assets/models/weapons/sniper.glb",
-      "objects": [
-        "SniperRifle"
-      ],
-      "object_triangles": {
-        "SniperRifle": 724
-      },
-      "triangles": 724,
-      "bbox_min": [
-        -0.17,
-        -1.23,
-        -0.345
-      ],
-      "bbox_max": [
-        0.17,
-        0.519,
-        0.202
-      ],
-      "size_m": [
-        0.34,
-        1.749,
-        0.547
-      ],
-      "bytes": 41584,
-      "forward_godot": "+Z muzzle",
-      "child_yaw_rad": 3.141592653589793,
-      "materials": [
-        "Gunmetal",
-        "Steel",
-        "Olive",
-        "WeaponDark",
-        "LaserCyan"
-      ]
-    },
-    "weapon_shotgun": {
-      "file": "assets/models/weapons/shotgun.glb",
-      "objects": [
-        "Shotgun"
-      ],
-      "object_triangles": {
-        "Shotgun": 1544
-      },
-      "triangles": 1544,
-      "bbox_min": [
-        -0.061,
-        -0.87,
-        -0.217
-      ],
-      "bbox_max": [
-        0.082,
-        0.563,
-        0.146
-      ],
-      "size_m": [
-        0.143,
-        1.433,
-        0.363
-      ],
-      "bytes": 57088,
-      "forward_godot": "+Z muzzle",
-      "child_yaw_rad": 3.141592653589793,
-      "materials": [
-        "Steel",
-        "Gunmetal",
-        "Wood",
-        "WeaponDark",
-        "WeaponOrange",
-        "WeaponRed"
-      ]
-    },
-    "weapon_bow": {
+    "bow": {
       "file": "assets/models/weapons/bow.glb",
       "objects": [
         "Bow"
       ],
-      "object_triangles": {
-        "Bow": 552
-      },
       "triangles": 552,
-      "bbox_min": [
+      "rest_bbox_min": [
         -0.046,
         -0.805,
         -0.815
       ],
-      "bbox_max": [
+      "rest_bbox_max": [
         0.095,
         0.165,
         0.815
       ],
-      "size_m": [
-        0.141,
-        0.97,
-        1.63
-      ],
-      "bytes": 30532,
-      "forward_godot": "+Z muzzle",
-      "child_yaw_rad": 3.141592653589793,
-      "materials": [
-        "Wood",
-        "WeaponDark",
-        "WeaponYellow",
-        "WeaponWhite",
-        "Tan",
-        "Steel",
-        "WeaponRed"
-      ]
+      "images": [],
+      "alpha_modes": {},
+      "material_godot_z": {
+        "Wood": [
+          -0.042,
+          0.316
+        ],
+        "WeaponDark": [
+          -0.05,
+          0.05
+        ],
+        "WeaponYellow": [
+          -0.006,
+          0.335
+        ],
+        "WeaponWhite": [
+          -0.165,
+          0.305
+        ],
+        "Tan": [
+          -0.145,
+          0.705
+        ],
+        "Steel": [
+          0.695,
+          0.805
+        ],
+        "WeaponRed": [
+          -0.165,
+          -0.035
+        ]
+      },
+      "clips": {},
+      "weights": null
     },
-    "weapon_sword": {
+    "laser": {
+      "file": "assets/models/weapons/laser.glb",
+      "objects": [
+        "LaserBlaster"
+      ],
+      "triangles": 1040,
+      "rest_bbox_min": [
+        -0.158,
+        -0.752,
+        -0.227
+      ],
+      "rest_bbox_max": [
+        0.158,
+        0.214,
+        0.25
+      ],
+      "images": [],
+      "alpha_modes": {},
+      "material_godot_z": {
+        "WeaponWhite": [
+          -0.13,
+          0.49
+        ],
+        "LaserCyan": [
+          -0.13,
+          0.752
+        ],
+        "WeaponBlue": [
+          -0.214,
+          0.68
+        ],
+        "WeaponYellow": [
+          0.274,
+          0.652
+        ],
+        "WeaponDark": [
+          -0.146,
+          -0.014
+        ],
+        "Gunmetal": [
+          0.003,
+          0.107
+        ]
+      },
+      "clips": {},
+      "weights": null
+    },
+    "rocket_launcher": {
+      "file": "assets/models/weapons/rocket_launcher.glb",
+      "objects": [
+        "RocketLauncher"
+      ],
+      "triangles": 1032,
+      "rest_bbox_min": [
+        -0.17,
+        -0.805,
+        -0.267
+      ],
+      "rest_bbox_max": [
+        0.237,
+        0.33,
+        0.415
+      ],
+      "images": [],
+      "alpha_modes": {},
+      "material_godot_z": {
+        "Gunmetal": [
+          -0.28,
+          0.64
+        ],
+        "WeaponDark": [
+          -0.25,
+          0.55
+        ],
+        "Steel": [
+          0.51,
+          0.73
+        ],
+        "WeaponRed": [
+          0.675,
+          0.805
+        ],
+        "WeaponWhite": [
+          0.62,
+          0.7
+        ],
+        "Olive": [
+          -0.33,
+          0.22
+        ],
+        "LaserCyan": [
+          0.155,
+          0.205
+        ]
+      },
+      "clips": {},
+      "weights": null
+    },
+    "shotgun": {
+      "file": "assets/models/weapons/shotgun.glb",
+      "objects": [
+        "Shotgun"
+      ],
+      "triangles": 1544,
+      "rest_bbox_min": [
+        -0.061,
+        -0.87,
+        -0.217
+      ],
+      "rest_bbox_max": [
+        0.082,
+        0.563,
+        0.146
+      ],
+      "images": [],
+      "alpha_modes": {},
+      "material_godot_z": {
+        "Steel": [
+          0.09,
+          0.87
+        ],
+        "Gunmetal": [
+          -0.19,
+          0.76
+        ],
+        "Wood": [
+          -0.563,
+          0.55
+        ],
+        "WeaponDark": [
+          -0.206,
+          0.516
+        ],
+        "WeaponOrange": [
+          0.824,
+          0.856
+        ],
+        "WeaponRed": [
+          -0.123,
+          0.088
+        ]
+      },
+      "clips": {},
+      "weights": null
+    },
+    "sniper": {
+      "file": "assets/models/weapons/sniper.glb",
+      "objects": [
+        "SniperRifle"
+      ],
+      "triangles": 724,
+      "rest_bbox_min": [
+        -0.17,
+        -1.23,
+        -0.345
+      ],
+      "rest_bbox_max": [
+        0.17,
+        0.519,
+        0.202
+      ],
+      "images": [],
+      "alpha_modes": {},
+      "material_godot_z": {
+        "Gunmetal": [
+          -0.21,
+          1.23
+        ],
+        "Steel": [
+          0.295,
+          1.145
+        ],
+        "Olive": [
+          -0.519,
+          0.63
+        ],
+        "WeaponDark": [
+          -0.4,
+          0.25
+        ],
+        "LaserCyan": [
+          0.245,
+          0.275
+        ]
+      },
+      "clips": {},
+      "weights": null
+    },
+    "sword": {
       "file": "assets/models/weapons/sword.glb",
       "objects": [
         "StarSword"
       ],
-      "object_triangles": {
-        "StarSword": 950
-      },
       "triangles": 950,
-      "bbox_min": [
+      "rest_bbox_min": [
         -0.192,
         -0.98,
         -0.053
       ],
-      "bbox_max": [
+      "rest_bbox_max": [
         0.192,
         0.338,
         0.065
       ],
-      "size_m": [
-        0.384,
-        1.318,
-        0.118
-      ],
-      "bytes": 35672,
-      "forward_godot": "+Z muzzle",
-      "child_yaw_rad": 3.141592653589793,
-      "materials": [
-        "Steel",
-        "LaserCyan",
-        "WeaponYellow",
-        "WeaponBlue",
-        "WeaponDark"
-      ]
-    },
-    "city_kit": {
-      "file": "assets/models/city_kit.glb",
-      "objects": [
-        "Building_A_Tower",
-        "Building_B_Midrise",
-        "Building_C_Shop",
-        "Building_D_GlassTower",
-        "Building_E_BrickWalkup",
-        "Building_F_Cafe",
-        "Car",
-        "Car_B_Taxi",
-        "Car_C_Van",
-        "NPC_A",
-        "NPC_B",
-        "Tree",
-        "Tree_B_Blossom",
-        "Tree_C_Pine",
-        "Tree_D_Palm",
-        "StreetLamp",
-        "CitySign",
-        "TrafficLight",
-        "RoadSegment",
-        "BusStop",
-        "FireHydrant",
-        "TrashBin",
-        "RoadBarrier",
-        "Bench",
-        "PlanterBox",
-        "CrosswalkSign",
-        "WaterTower",
-        "ACUnit",
-        "TrafficCone"
-      ],
-      "object_triangles": {
-        "Building_A_Tower": 1870,
-        "Building_B_Midrise": 2570,
-        "Building_C_Shop": 946,
-        "Building_D_GlassTower": 1410,
-        "Building_E_BrickWalkup": 3678,
-        "Building_F_Cafe": 1726,
-        "Car": 1968,
-        "Car_B_Taxi": 1964,
-        "Car_C_Van": 1864,
-        "NPC_A": 1008,
-        "NPC_B": 1136,
-        "Tree": 1166,
-        "Tree_B_Blossom": 2014,
-        "Tree_C_Pine": 1164,
-        "Tree_D_Palm": 2748,
-        "StreetLamp": 272,
-        "CitySign": 176,
-        "TrafficLight": 356,
-        "RoadSegment": 1352,
-        "BusStop": 488,
-        "FireHydrant": 1056,
-        "TrashBin": 456,
-        "RoadBarrier": 624,
-        "Bench": 324,
-        "PlanterBox": 1732,
-        "CrosswalkSign": 372,
-        "WaterTower": 1244,
-        "ACUnit": 336,
-        "TrafficCone": 140
+      "images": [],
+      "alpha_modes": {},
+      "material_godot_z": {
+        "Steel": [
+          0,
+          0.98
+        ],
+        "LaserCyan": [
+          0.03,
+          0.73
+        ],
+        "WeaponYellow": [
+          -0.338,
+          -0.003
+        ],
+        "WeaponBlue": [
+          -0.27,
+          -0.05
+        ],
+        "WeaponDark": [
+          -0.237,
+          -0.083
+        ]
       },
-      "triangles": 36160,
-      "bbox_min": [
-        -36.1,
-        -16.532,
-        -0.15
-      ],
-      "bbox_max": [
-        35.807,
-        22.1,
-        30.86
-      ],
-      "size_m": [
-        71.907,
-        38.632,
-        31.01
-      ],
-      "bytes": 3577140,
-      "forward_godot": "+Z all pieces, NPC_A NPC_B child yaw PI",
-      "child_yaw_rad": 0.0,
-      "images": [
-        {
-          "width": 512,
-          "height": 512,
-          "colorspace": "Non-Color",
-          "format": "JPEG",
-          "name": "concrete_dark_normal",
-          "mime": "image/jpeg",
-          "embedded_bytes": 5127
-        },
-        {
-          "width": 512,
-          "height": 512,
-          "colorspace": "sRGB",
-          "format": "JPEG",
-          "name": "concrete_dark_albedo",
-          "mime": "image/jpeg",
-          "embedded_bytes": 29634
-        },
-        {
-          "width": 512,
-          "height": 512,
-          "colorspace": "Non-Color",
-          "format": "JPEG",
-          "name": "bark_normal",
-          "mime": "image/jpeg",
-          "embedded_bytes": 35603
-        },
-        {
-          "width": 512,
-          "height": 512,
-          "colorspace": "sRGB",
-          "format": "JPEG",
-          "name": "bark_albedo",
-          "mime": "image/jpeg",
-          "embedded_bytes": 32464
-        },
-        {
-          "width": 1024,
-          "height": 1024,
-          "colorspace": "sRGB",
-          "format": "JPEG",
-          "name": "glass_tower_emissive",
-          "mime": "image/jpeg",
-          "embedded_bytes": 59963
-        },
-        {
-          "width": 1024,
-          "height": 1024,
-          "colorspace": "sRGB",
-          "format": "JPEG",
-          "name": "glass_tower_albedo",
-          "mime": "image/jpeg",
-          "embedded_bytes": 195287
-        },
-        {
-          "width": 512,
-          "height": 512,
-          "colorspace": "Non-Color",
-          "format": "JPEG",
-          "name": "glass_tower_rough",
-          "mime": "image/png",
-          "embedded_bytes": 6513
-        },
-        {
-          "width": 1024,
-          "height": 512,
-          "colorspace": "sRGB",
-          "format": "JPEG",
-          "name": "storefront_emissive",
-          "mime": "image/jpeg",
-          "embedded_bytes": 20181
-        },
-        {
-          "width": 1024,
-          "height": 512,
-          "colorspace": "sRGB",
-          "format": "JPEG",
-          "name": "storefront_albedo",
-          "mime": "image/jpeg",
-          "embedded_bytes": 55958
-        },
-        {
-          "width": 512,
-          "height": 512,
-          "colorspace": "Non-Color",
-          "format": "JPEG",
-          "name": "stone_facade_normal",
-          "mime": "image/jpeg",
-          "embedded_bytes": 5120
-        },
-        {
-          "width": 512,
-          "height": 512,
-          "colorspace": "sRGB",
-          "format": "JPEG",
-          "name": "stone_facade_albedo",
-          "mime": "image/jpeg",
-          "embedded_bytes": 33066
-        },
-        {
-          "width": 512,
-          "height": 512,
-          "colorspace": "Non-Color",
-          "format": "JPEG",
-          "name": "concrete_panel_normal",
-          "mime": "image/jpeg",
-          "embedded_bytes": 5123
-        },
-        {
-          "width": 512,
-          "height": 512,
-          "colorspace": "sRGB",
-          "format": "JPEG",
-          "name": "concrete_panel_albedo",
-          "mime": "image/jpeg",
-          "embedded_bytes": 43113
-        },
-        {
-          "width": 1024,
-          "height": 1024,
-          "colorspace": "sRGB",
-          "format": "JPEG",
-          "name": "glass_midrise_emissive",
-          "mime": "image/jpeg",
-          "embedded_bytes": 40083
-        },
-        {
-          "width": 1024,
-          "height": 1024,
-          "colorspace": "sRGB",
-          "format": "JPEG",
-          "name": "glass_midrise_albedo",
-          "mime": "image/jpeg",
-          "embedded_bytes": 155869
-        },
-        {
-          "width": 512,
-          "height": 512,
-          "colorspace": "Non-Color",
-          "format": "JPEG",
-          "name": "glass_midrise_rough",
-          "mime": "image/png",
-          "embedded_bytes": 6396
-        },
-        {
-          "width": 256,
-          "height": 256,
-          "colorspace": "sRGB",
-          "format": "JPEG",
-          "name": "leaf_clump_albedo",
-          "mime": "image/jpeg",
-          "embedded_bytes": 9259
-        },
-        {
-          "width": 512,
-          "height": 512,
-          "colorspace": "Non-Color",
-          "format": "JPEG",
-          "name": "brick_muted_normal",
-          "mime": "image/jpeg",
-          "embedded_bytes": 5151
-        },
-        {
-          "width": 512,
-          "height": 512,
-          "colorspace": "sRGB",
-          "format": "JPEG",
-          "name": "brick_muted_albedo",
-          "mime": "image/jpeg",
-          "embedded_bytes": 54652
-        },
-        {
-          "width": 1024,
-          "height": 1024,
-          "colorspace": "Non-Color",
-          "format": "JPEG",
-          "name": "asphalt_normal",
-          "mime": "image/jpeg",
-          "embedded_bytes": 18257
-        },
-        {
-          "width": 1024,
-          "height": 1024,
-          "colorspace": "sRGB",
-          "format": "JPEG",
-          "name": "asphalt_albedo",
-          "mime": "image/jpeg",
-          "embedded_bytes": 362434
-        },
-        {
-          "width": 512,
-          "height": 512,
-          "colorspace": "Non-Color",
-          "format": "JPEG",
-          "name": "asphalt_rough",
-          "mime": "image/png",
-          "embedded_bytes": 36781
-        },
-        {
-          "width": 512,
-          "height": 512,
-          "colorspace": "Non-Color",
-          "format": "JPEG",
-          "name": "sidewalk_slab_normal",
-          "mime": "image/jpeg",
-          "embedded_bytes": 5121
-        },
-        {
-          "width": 512,
-          "height": 512,
-          "colorspace": "sRGB",
-          "format": "JPEG",
-          "name": "sidewalk_slab_albedo",
-          "mime": "image/jpeg",
-          "embedded_bytes": 43858
-        },
-        {
-          "width": 512,
-          "height": 512,
-          "colorspace": "sRGB",
-          "format": "PNG",
-          "name": "leaves_broadleaf_albedo",
-          "mime": "image/png",
-          "embedded_bytes": 96203
-        },
-        {
-          "width": 512,
-          "height": 512,
-          "colorspace": "sRGB",
-          "format": "PNG",
-          "name": "leaves_light_albedo",
-          "mime": "image/png",
-          "embedded_bytes": 90476
-        },
-        {
-          "width": 512,
-          "height": 512,
-          "colorspace": "sRGB",
-          "format": "PNG",
-          "name": "leaves_blossom_albedo",
-          "mime": "image/png",
-          "embedded_bytes": 101253
-        },
-        {
-          "width": 512,
-          "height": 512,
-          "colorspace": "sRGB",
-          "format": "PNG",
-          "name": "leaves_pine_albedo",
-          "mime": "image/png",
-          "embedded_bytes": 129195
-        },
-        {
-          "width": 512,
-          "height": 512,
-          "colorspace": "sRGB",
-          "format": "PNG",
-          "name": "leaves_palm_albedo",
-          "mime": "image/png",
-          "embedded_bytes": 91799
-        }
-      ],
-      "embedded_texture_bytes": 1773939,
-      "materials": [
-        "CityMetal",
-        "CityDark",
-        "ConcreteDark",
-        "Bark",
-        "GlassCurtainTower",
-        "StorefrontGlass",
-        "StoneFacade",
-        "Concrete",
-        "TrafficRed",
-        "CityTeal",
-        "CityYellow",
-        "SignCyan",
-        "CityWhite",
-        "GlassCurtainMidrise",
-        "CityCoral",
-        "RoofSlate",
-        "SignPink",
-        "WindowLit",
-        "LeafClump",
-        "SignGreen",
-        "BrickMuted",
-        "BuildingGlass",
-        "WindowCool",
-        "LampGlow",
-        "TaxiYellow",
-        "VanWhite",
-        "HydrantRed",
-        "NpcPantsA",
-        "NpcShirtA",
-        "NpcSkinA",
-        "NpcHair",
-        "NpcPantsB",
-        "NpcShirtB",
-        "NpcSkinB",
-        "Soil",
-        "Flowers",
-        "TrafficAmber",
-        "AsphaltBlack",
-        "SidewalkConcrete",
-        "RoadPaintWhite",
-        "TrafficGreen",
-        "LeavesWindAlpha",
-        "LeavesLightWindAlpha",
-        "BlossomWindAlpha",
-        "PineNeedlesWindAlpha",
-        "PalmFrondsWindAlpha"
-      ]
+      "clips": {},
+      "weights": null
     }
-  },
-  "textures": {
-    "monster_skin_normal": {
-      "width": 1024,
-      "height": 1024,
-      "colorspace": "Non-Color",
-      "format": "JPEG",
-      "name": "monster_skin_normal",
-      "mime": "image/jpeg",
-      "embedded_bytes": 277043
-    },
-    "monster_skin_albedo": {
-      "width": 1024,
-      "height": 1024,
-      "colorspace": "sRGB",
-      "format": "JPEG",
-      "name": "monster_skin_albedo",
-      "mime": "image/jpeg",
-      "embedded_bytes": 184556
-    },
-    "monster_skin_rough": {
-      "width": 512,
-      "height": 512,
-      "colorspace": "Non-Color",
-      "format": "JPEG",
-      "name": "monster_skin_rough",
-      "mime": "image/png",
-      "embedded_bytes": 184887
-    },
-    "belly_scale_tmp_normal": {
-      "name": "belly_scale_tmp_normal",
-      "mime": "image/jpeg",
-      "embedded_bytes": 116373
-    },
-    "monster_belly_albedo": {
-      "width": 512,
-      "height": 512,
-      "colorspace": "sRGB",
-      "format": "JPEG",
-      "name": "monster_belly_albedo",
-      "mime": "image/jpeg",
-      "embedded_bytes": 74229
-    },
-    "belly_scale_tmp_rough": {
-      "name": "belly_scale_tmp_rough",
-      "mime": "image/png",
-      "embedded_bytes": 180707
-    },
-    "monster_skin_dark_normal": {
-      "width": 1024,
-      "height": 1024,
-      "colorspace": "Non-Color",
-      "format": "JPEG",
-      "name": "monster_skin_dark_normal",
-      "mime": "image/jpeg",
-      "embedded_bytes": 275955
-    },
-    "monster_skin_dark_albedo": {
-      "width": 1024,
-      "height": 1024,
-      "colorspace": "sRGB",
-      "format": "JPEG",
-      "name": "monster_skin_dark_albedo",
-      "mime": "image/jpeg",
-      "embedded_bytes": 149017
-    },
-    "monster_skin_dark_rough": {
-      "width": 512,
-      "height": 512,
-      "colorspace": "Non-Color",
-      "format": "JPEG",
-      "name": "monster_skin_dark_rough",
-      "mime": "image/png",
-      "embedded_bytes": 184179
-    },
-    "concrete_dark_normal": {
-      "width": 512,
-      "height": 512,
-      "colorspace": "Non-Color",
-      "format": "JPEG",
-      "name": "concrete_dark_normal",
-      "mime": "image/jpeg",
-      "embedded_bytes": 5127
-    },
-    "concrete_dark_albedo": {
-      "width": 512,
-      "height": 512,
-      "colorspace": "sRGB",
-      "format": "JPEG",
-      "name": "concrete_dark_albedo",
-      "mime": "image/jpeg",
-      "embedded_bytes": 29634
-    },
-    "bark_normal": {
-      "width": 512,
-      "height": 512,
-      "colorspace": "Non-Color",
-      "format": "JPEG",
-      "name": "bark_normal",
-      "mime": "image/jpeg",
-      "embedded_bytes": 35603
-    },
-    "bark_albedo": {
-      "width": 512,
-      "height": 512,
-      "colorspace": "sRGB",
-      "format": "JPEG",
-      "name": "bark_albedo",
-      "mime": "image/jpeg",
-      "embedded_bytes": 32464
-    },
-    "glass_tower_emissive": {
-      "width": 1024,
-      "height": 1024,
-      "colorspace": "sRGB",
-      "format": "JPEG",
-      "name": "glass_tower_emissive",
-      "mime": "image/jpeg",
-      "embedded_bytes": 59963
-    },
-    "glass_tower_albedo": {
-      "width": 1024,
-      "height": 1024,
-      "colorspace": "sRGB",
-      "format": "JPEG",
-      "name": "glass_tower_albedo",
-      "mime": "image/jpeg",
-      "embedded_bytes": 195287
-    },
-    "glass_tower_rough": {
-      "width": 512,
-      "height": 512,
-      "colorspace": "Non-Color",
-      "format": "JPEG",
-      "name": "glass_tower_rough",
-      "mime": "image/png",
-      "embedded_bytes": 6513
-    },
-    "storefront_emissive": {
-      "width": 1024,
-      "height": 512,
-      "colorspace": "sRGB",
-      "format": "JPEG",
-      "name": "storefront_emissive",
-      "mime": "image/jpeg",
-      "embedded_bytes": 20181
-    },
-    "storefront_albedo": {
-      "width": 1024,
-      "height": 512,
-      "colorspace": "sRGB",
-      "format": "JPEG",
-      "name": "storefront_albedo",
-      "mime": "image/jpeg",
-      "embedded_bytes": 55958
-    },
-    "stone_facade_normal": {
-      "width": 512,
-      "height": 512,
-      "colorspace": "Non-Color",
-      "format": "JPEG",
-      "name": "stone_facade_normal",
-      "mime": "image/jpeg",
-      "embedded_bytes": 5120
-    },
-    "stone_facade_albedo": {
-      "width": 512,
-      "height": 512,
-      "colorspace": "sRGB",
-      "format": "JPEG",
-      "name": "stone_facade_albedo",
-      "mime": "image/jpeg",
-      "embedded_bytes": 33066
-    },
-    "concrete_panel_normal": {
-      "width": 512,
-      "height": 512,
-      "colorspace": "Non-Color",
-      "format": "JPEG",
-      "name": "concrete_panel_normal",
-      "mime": "image/jpeg",
-      "embedded_bytes": 5123
-    },
-    "concrete_panel_albedo": {
-      "width": 512,
-      "height": 512,
-      "colorspace": "sRGB",
-      "format": "JPEG",
-      "name": "concrete_panel_albedo",
-      "mime": "image/jpeg",
-      "embedded_bytes": 43113
-    },
-    "glass_midrise_emissive": {
-      "width": 1024,
-      "height": 1024,
-      "colorspace": "sRGB",
-      "format": "JPEG",
-      "name": "glass_midrise_emissive",
-      "mime": "image/jpeg",
-      "embedded_bytes": 40083
-    },
-    "glass_midrise_albedo": {
-      "width": 1024,
-      "height": 1024,
-      "colorspace": "sRGB",
-      "format": "JPEG",
-      "name": "glass_midrise_albedo",
-      "mime": "image/jpeg",
-      "embedded_bytes": 155869
-    },
-    "glass_midrise_rough": {
-      "width": 512,
-      "height": 512,
-      "colorspace": "Non-Color",
-      "format": "JPEG",
-      "name": "glass_midrise_rough",
-      "mime": "image/png",
-      "embedded_bytes": 6396
-    },
-    "leaf_clump_albedo": {
-      "width": 256,
-      "height": 256,
-      "colorspace": "sRGB",
-      "format": "JPEG",
-      "name": "leaf_clump_albedo",
-      "mime": "image/jpeg",
-      "embedded_bytes": 9259
-    },
-    "brick_muted_normal": {
-      "width": 512,
-      "height": 512,
-      "colorspace": "Non-Color",
-      "format": "JPEG",
-      "name": "brick_muted_normal",
-      "mime": "image/jpeg",
-      "embedded_bytes": 5151
-    },
-    "brick_muted_albedo": {
-      "width": 512,
-      "height": 512,
-      "colorspace": "sRGB",
-      "format": "JPEG",
-      "name": "brick_muted_albedo",
-      "mime": "image/jpeg",
-      "embedded_bytes": 54652
-    },
-    "asphalt_normal": {
-      "width": 1024,
-      "height": 1024,
-      "colorspace": "Non-Color",
-      "format": "JPEG",
-      "name": "asphalt_normal",
-      "mime": "image/jpeg",
-      "embedded_bytes": 18257
-    },
-    "asphalt_albedo": {
-      "width": 1024,
-      "height": 1024,
-      "colorspace": "sRGB",
-      "format": "JPEG",
-      "name": "asphalt_albedo",
-      "mime": "image/jpeg",
-      "embedded_bytes": 362434
-    },
-    "asphalt_rough": {
-      "width": 512,
-      "height": 512,
-      "colorspace": "Non-Color",
-      "format": "JPEG",
-      "name": "asphalt_rough",
-      "mime": "image/png",
-      "embedded_bytes": 36781
-    },
-    "sidewalk_slab_normal": {
-      "width": 512,
-      "height": 512,
-      "colorspace": "Non-Color",
-      "format": "JPEG",
-      "name": "sidewalk_slab_normal",
-      "mime": "image/jpeg",
-      "embedded_bytes": 5121
-    },
-    "sidewalk_slab_albedo": {
-      "width": 512,
-      "height": 512,
-      "colorspace": "sRGB",
-      "format": "JPEG",
-      "name": "sidewalk_slab_albedo",
-      "mime": "image/jpeg",
-      "embedded_bytes": 43858
-    },
-    "leaves_broadleaf_albedo": {
-      "width": 512,
-      "height": 512,
-      "colorspace": "sRGB",
-      "format": "PNG",
-      "name": "leaves_broadleaf_albedo",
-      "mime": "image/png",
-      "embedded_bytes": 96203
-    },
-    "leaves_light_albedo": {
-      "width": 512,
-      "height": 512,
-      "colorspace": "sRGB",
-      "format": "PNG",
-      "name": "leaves_light_albedo",
-      "mime": "image/png",
-      "embedded_bytes": 90476
-    },
-    "leaves_blossom_albedo": {
-      "width": 512,
-      "height": 512,
-      "colorspace": "sRGB",
-      "format": "PNG",
-      "name": "leaves_blossom_albedo",
-      "mime": "image/png",
-      "embedded_bytes": 101253
-    },
-    "leaves_pine_albedo": {
-      "width": 512,
-      "height": 512,
-      "colorspace": "sRGB",
-      "format": "PNG",
-      "name": "leaves_pine_albedo",
-      "mime": "image/png",
-      "embedded_bytes": 129195
-    },
-    "leaves_palm_albedo": {
-      "width": 512,
-      "height": 512,
-      "colorspace": "sRGB",
-      "format": "PNG",
-      "name": "leaves_palm_albedo",
-      "mime": "image/png",
-      "embedded_bytes": 91799
-    }
-  },
-  "total_triangles": 82642,
-  "total_bytes": 8029024,
-  "npc_usage": "Load npc_a.glb, npc_b.glb, or npc_c.glb per civilian; each has its own rig and Idle Walk Run Panic Fall clips. NPC_A and NPC_B inside city_kit.glb stay as static backdrop figures for compatibility.",
-  "city_usage": "Extract city_kit.glb nodes by name, reset the preview grid node translation to zero, then place the piece; every origin is its ground center. Buildings cars and props face +Z in Godot: east side of a Z avenue yaw -PI/2, west side yaw +PI/2. NPC_A and NPC_B face +Z, child yaw PI. Loading shows the preview grid.",
-  "orientation": {
-    "starboy_npc_weapons": "face +Z in Godot, gameplay child yaw PI, do not flip the GLB",
-    "giant_monster": "faces +Z in Godot, child yaw 0, weak points +Z",
-    "city_buildings_cars_props": "face +Z in Godot, east yaw -PI/2, west yaw +PI/2 on a Z avenue",
-    "road_segment": "length along Godot Z, 9 m carriageway along X"
-  },
-  "tree_wind": "COLOR_0 red channel is wind sway weight, 0 at trunk and roots, 1 at leaf card tips. Leaf materials are alpha MASK: LeavesWindAlpha, LeavesLightWindAlpha, BlossomWindAlpha, PineNeedlesWindAlpha, PalmFrondsWindAlpha.",
-  "limitations": [
-    "Rigid vertex-group skinning: each body part follows one bone, so joints stay chunky-stylized rather than smoothly deforming.",
-    "No facial blendshapes, finger bones, or cloth simulation; the scarf tail and backpack follow the chest rigidly.",
-    "Monster and city textures are procedural and embedded in the GLB files; the largest texture is 1024 px, so Android VRAM stays bounded. Godot import compression still applies on export.",
-    "Weapons are separate GLB files with grip origins and muzzles toward +Z in Godot; gameplay child yaw PI turns them to aim.",
-    "City kit pieces arrive in a preview grid; extract, reset node translation, and reposition the named nodes when building.",
-    "Monster Death is a forward collapse keyed on the hips; feet can clip the ground briefly at the end of the fall.",
-    "Leaf cards are alpha MASK planes; wind sway needs a Godot shader reading COLOR_0 red, the weight is baked but no shader ships inside the GLB."
-  ]
+  }
 }

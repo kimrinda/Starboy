@@ -65,7 +65,7 @@ func _fire_weapon(weapon: Dictionary) -> void:
 			effect_manager._beam(muzzle, end, weapon["color"], 0.1, 0.12)
 			_impact_fx(end, weapon_id, bool(hit["hit"]))
 			if hit["hit"]:
-				monster_combat._damage_monster(float(weapon["damage"]), String(hit["zone"]), end)
+				monster_combat._damage_monster(float(weapon["damage"]), String(hit["zone"]), end, weapon_id, String(hit.get("part", "")))
 			else:
 				projectile_system._collateral_at(end, weapon, 1.6)
 		_: # sniper and shotgun hitscan, blocked by building facades
@@ -80,7 +80,10 @@ func _fire_weapon(weapon: Dictionary) -> void:
 				if i == 0:
 					_impact_fx(end, weapon_id, bool(hit["hit"]))
 				if hit["hit"]:
-					monster_combat._damage_monster(float(weapon["damage"]), String(hit["zone"]), end)
+					var pellet_damage := float(weapon["damage"])
+					if weapon_id == "shotgun":
+						pellet_damage *= WeaponData.pellet_falloff(float(hit["distance"]))
+					monster_combat._damage_monster(pellet_damage, String(hit["zone"]), end, weapon_id, String(hit.get("part", "")))
 				elif i == 0:
 					projectile_system._collateral_at(end, weapon, 1.8)
 			effect_manager.add_shake(0.14 if weapon_id == "sniper" else 0.18)
@@ -147,7 +150,7 @@ func _impact_fx(point: Vector3, weapon_id: String, hit_monster: bool) -> void:
 			effect_manager.burst_kind("dust", point)
 
 func _sword_attack(weapon: Dictionary) -> void:
-	var reach := float(weapon["range"])
+	var reach := float(weapon["range"]) * (1.0 + 0.35 * float(weapon.get("charge_fraction", 0.0)))
 	var center = player_state.player.global_position + Vector3(0, 1.2, 0)
 	var facing := MovementRules.camera_forward(player_state.cam_yaw)
 	var best_zone := ""
@@ -165,7 +168,7 @@ func _sword_attack(weapon: Dictionary) -> void:
 			best_point = point
 	if best_zone != "" and best_dist <= reach:
 		audio_manager.play_sound("flesh_hit", -6.0, 1.15)
-		monster_combat._damage_monster(float(weapon["damage"]), best_zone, best_point)
+		monster_combat._damage_monster(float(weapon["damage"]), best_zone, best_point, String(weapon["id"]))
 	projectile_system._collateral_at(center + facing * 2.2, weapon, 2.4)
 
 func _glass_shatter_fx(point: Vector3) -> void:

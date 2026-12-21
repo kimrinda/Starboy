@@ -13,9 +13,11 @@ var monster: Dictionary = {}
 var monster_root: Node3D
 var monster_hp := MonsterCombatRules.MONSTER_MAX_HP
 var leg_damage := 0.0
+var leg_damage_idle := 0.0
 var staggers_done := 0
-var monster_state := "walk" # walk, kneel, dead
+var monster_state := "walk" # walk, kneel, retreat, dead
 var kneel_timer := 0.0
+var kneel_elapsed := 0.0
 var walk_phase := 0.0
 var last_step_sign := 1.0
 var smash_timer := 0.0
@@ -32,38 +34,206 @@ var limp_timer := 0.0
 var head_flinch_timer := 0.0
 var bite_timer := 0.0
 var roar_cooldown := 0.0
+# 0.4.0 persistent combat state.
+var body_parts: Dictionary = {}
+var phase := 1
+var recent_damage := 0.0
+var damage_history: Dictionary = {}
+var adapted_weapon := ""
+var adapt_timer := 0.0
+var adapt_cooldown := 0.0
+var aggro_player := false
+var throw_cooldown := 0.0
+var climb_cooldown := 0.0
+var climb_timer := 0.0
+var stagger_clip_timer := 0.0
+var retreat_timer := 0.0
+var pending_impacts: Array = []
+var weak_point_markers: Dictionary = {}
+var skeleton: Skeleton3D = null
+
+const PART_NAMES: Array = ["eye", "jaw", "arm_left", "arm_right",
+	"leg_left", "leg_right", "core", "head", "body"]
+# Bone names in giant_monster.glb. The model left side sits at positive x,
+# so marker names follow the wound side convention, not the bone suffix.
+const MARKER_BONES := {
+	"head": "Head", "jaw": "Jaw", "core": "Chest",
+	"arm_left": "Forearm.R", "arm_right": "Forearm.L",
+	"leg_left": "Shin.R", "leg_right": "Shin.L",
+	"foot_left": "Foot.R", "foot_right": "Foot.L",
+	"body": "Spine",
+}
+const MARKER_FALLBACKS := {
+	"head": Vector3(0, 24.6, 1.2), "jaw": Vector3(0, 23.2, 2.7),
+	"core": Vector3(0, 18.1, 4.7),
+	"arm_left": Vector3(-5.6, 15.5, 0), "arm_right": Vector3(5.6, 15.5, 0),
+	"leg_left": Vector3(-3.3, 6.9, 2.0), "leg_right": Vector3(3.3, 6.9, 2.0),
+	"foot_left": Vector3(-2.6, 0.4, 1.5), "foot_right": Vector3(2.6, 0.4, 1.5),
+	"body": Vector3(0, 16.5, 0),
+}
+
+func _init() -> void:
+	reset_combat_state()
+
+func reset_combat_state() -> void:
+	monster_hp = MonsterCombatRules.MONSTER_MAX_HP
+	leg_damage = 0.0
+	leg_damage_idle = 0.0
+	staggers_done = 0
+	monster_state = "walk"
+	kneel_timer = 0.0
+	kneel_elapsed = 0.0
+	smash_timer = 0.0
+	smash_anim = 0.0
+	attack_timer = 0.0
+	monster_hurt_timer = 0.0
+	monster_target = {}
+	monster_direction = 1.0
+	death_timer = 0.0
+	wound_counts = {}
+	limp_timer = 0.0
+	head_flinch_timer = 0.0
+	bite_timer = 0.0
+	roar_cooldown = 0.0
+	body_parts = {}
+	for part in PART_NAMES:
+		body_parts[part] = {"damage": 0.0, "stage": 0}
+	phase = 1
+	recent_damage = 0.0
+	damage_history = {}
+	adapted_weapon = ""
+	adapt_timer = 0.0
+	adapt_cooldown = 0.0
+	aggro_player = false
+	throw_cooldown = 0.0
+	climb_cooldown = 0.0
+	climb_timer = 0.0
+	stagger_clip_timer = 0.0
+	retreat_timer = 0.0
+	pending_impacts = []
+	for decal in wound_decals:
+		if is_instance_valid(decal):
+			(decal as Node).queue_free()
+	wound_decals = []
+	if monster_root != null:
+		monster_root.rotation = Vector3.ZERO
+		_update_core_visual()
+
+func part_stage(part: String) -> int:
+	return int((body_parts.get(part, {}) as Dictionary).get("stage", 0))
+
+func part_stages() -> Dictionary:
+	var stages: Dictionary = {}
+	for part in PART_NAMES:
+		stages[part] = part_stage(part)
+	return stages
+
+func consequences() -> Dictionary:
+	return MonsterCombatRules.part_consequences(part_stages())
+
+func part_break_count() -> int:
+	var count := 0
+	for part in PART_NAMES:
+		if part_stage(part) >= 2:
+			count += 1
+	return count
 
 func _build_monster() -> void:
 	monster = ActorFactory.build_monster(self)
 	monster_root = monster["root"]
 	monster_root.position = City.MONSTER_SPAWN
+	_build_weak_point_markers()
 	_update_core_visual()
+
+## Weak points ride the animated skeleton when the GLB provides one, so
+## knees, jaw and forearms track the walk, attack and stagger clips.
+## Procedural fallback keeps marker nodes at the authored offsets and the
+## pose code moves them with the limbs.
+func _build_weak_point_markers() -> void:
+	weak_point_markers = {}
+	skeleton = _find_skeleton(monster.get("model"))
+	for marker_name in MARKER_BONES.keys():
+		var bone_name := String(MARKER_BONES[marker_name])
+		if skeleton != null and skeleton.find_bone(bone_name) >= 0:
+			var attachment := BoneAttachment3D.new()
+			attachment.name = "WeakPoint_" + marker_name
+			skeleton.add_child(attachment)
+			attachment.bone_name = bone_name
+			weak_point_markers[marker_name] = attachment
+		else:
+			var marker := Marker3D.new()
+			marker.name = "WeakPoint_" + marker_name
+			marker.position = MARKER_FALLBACKS[marker_name]
+			monster_root.add_child(marker)
+			weak_point_markers[marker_name] = marker
+
+func _find_skeleton(node: Variant) -> Skeleton3D:
+	if node == null or not (node is Node):
+		return null
+	if node is Skeleton3D:
+		return node
+	for child in (node as Node).get_children():
+		var found := _find_skeleton(child)
+		if found != null:
+			return found
+	return null
+
+## World position of a weak point marker, or the authored fallback offset
+## rotated into world space when markers were never built.
+func marker_position(marker_name: String) -> Vector3:
+	var marker: Node3D = weak_point_markers.get(marker_name)
+	if marker != null and is_instance_valid(marker):
+		return marker.global_position
+	var local: Vector3 = MARKER_FALLBACKS.get(marker_name, Vector3.ZERO)
+	return monster_root.global_transform * local
 
 func _update_core_visual() -> void:
 	if monster.is_empty():
 		return
 	var core: Node3D = monster["core"]
 	var exposed := monster_state == "kneel"
-	core.scale = Vector3.ONE * (1.3 if exposed else 0.55)
+	var crack_scale := 1.0 + 0.18 * float(part_stage("core"))
+	core.scale = Vector3.ONE * (1.3 if exposed else 0.55) * crack_scale
 	core.visible = monster_state != "dead"
 
 func _pose_monster(delta: float, kneeling: bool) -> void:
+	_update_wound_decal_positions()
 	if monster.get("glb", false):
 		var clip := "Walk"
-		if kneeling:
+		if kneeling and kneel_elapsed < 1.15:
+			# The stagger clip actually plays on the way down, then the
+			# kneel holds the core window open.
+			clip = "Stagger"
+		elif kneeling:
 			clip = "Kneel"
-		elif attack_timer > 0.0:
+		elif stagger_clip_timer > 0.0:
+			clip = "Stagger"
+		elif attack_timer > 0.0 or climb_timer > 0.0:
 			clip = "Attack"
 		elif monster_hurt_timer > 0.25:
 			clip = "Hurt"
-		ActorFactory.play_clip(monster, clip, 0.9)
+		var speed := 0.9
+		if clip == "Walk":
+			speed = clampf(float(consequences()["speed_multiplier"])
+				* MonsterCombatRules.phase_speed_multiplier(phase), 0.45, 1.25)
+		ActorFactory.play_clip(monster, clip, speed)
 		var target_y := -1.2 if kneeling else 0.0
+		if climb_timer > 0.0:
+			# Climbing the facade before the slam: body rises and leans in.
+			var climb_t := clampf(1.0 - climb_timer
+				/ MonsterCombatRules.impact_delay("climb_slam"), 0.0, 1.0)
+			target_y = sin(climb_t * PI) * 5.5
 		monster_root.position.y = lerpf(monster_root.position.y, target_y,
 			1.0 - exp(-4.0 * delta))
 		if monster_state != "dead":
+			var lean := 0.16 if kneeling else 0.0
+			if climb_timer > 0.0:
+				lean = 0.34
 			monster_root.rotation.x = lerpf(monster_root.rotation.x,
-				0.16 if kneeling else 0.0, 1.0 - exp(-4.0 * delta))
-			var limp_tilt := sin(walk_phase) * 0.05 if limp_timer > 0.0 else 0.0
+				lean, 1.0 - exp(-4.0 * delta))
+			var leg_stages := part_stage("leg_left") + part_stage("leg_right")
+			var limp_tilt := sin(walk_phase) * (0.03 + 0.035 * float(leg_stages)) \
+				if limp_timer > 0.0 or leg_stages > 0 else 0.0
 			var flinch := sin(game_state.elapsed * 26.0) * 0.035 \
 				if head_flinch_timer > 0.0 else 0.0
 			monster_root.rotation.z = lerpf(monster_root.rotation.z,
@@ -102,5 +272,61 @@ func _pose_monster(delta: float, kneeling: bool) -> void:
 		plate.position.x = lerpf(plate.position.x, 0.0, blend)
 		plate.rotation.y = lerpf(plate.rotation.y, 0.0, blend)
 
+## Wound decals are parented to the root for scale sanity, so each frame
+## they are re-anchored to their body part marker. A jaw wound stays on
+## the jaw through the bite, a knee wound rides the leg swing.
+func _update_wound_decal_positions() -> void:
+	if monster_root == null:
+		return
+	for decal in wound_decals:
+		if not is_instance_valid(decal):
+			continue
+		var part := String((decal as Node).get_meta("wound_part", ""))
+		if part == "" or not weak_point_markers.has(part):
+			continue
+		var offset: Vector3 = (decal as Node).get_meta("wound_offset",
+			Vector3.ZERO)
+		var world := marker_position(part) + offset
+		(decal as Node3D).global_position = world
 
-# --- Cars ----------------------------------------------------------------------------
+func capture_state() -> Dictionary:
+	var parts: Dictionary = {}
+	for part in PART_NAMES:
+		parts[part] = float((body_parts.get(part, {}) as Dictionary).get("damage", 0.0))
+	return {
+		"monster_hp": monster_hp, "monster_state": monster_state,
+		"staggers_done": staggers_done, "leg_damage": leg_damage,
+		"body_parts": parts, "phase": phase,
+		"adapted_weapon": adapted_weapon, "adapt_timer": adapt_timer,
+		"position": [monster_root.position.x, monster_root.position.y,
+			monster_root.position.z] if monster_root != null else [0.0, 0.0, -152.0],
+		"rotation_y": monster_root.rotation.y if monster_root != null else 0.0,
+	}
+
+func restore_state(data: Dictionary) -> void:
+	if data.is_empty():
+		return
+	monster_hp = clampf(float(data.get("monster_hp", monster_hp)), 1.0,
+		MonsterCombatRules.MONSTER_MAX_HP)
+	monster_state = String(data.get("monster_state", "walk"))
+	if monster_state not in ["walk", "kneel", "retreat"]:
+		monster_state = "walk"
+	staggers_done = maxi(int(data.get("staggers_done", 0)), 0)
+	leg_damage = maxf(float(data.get("leg_damage", 0.0)), 0.0)
+	var saved_parts: Dictionary = data.get("body_parts", {})
+	for part in PART_NAMES:
+		var damage := maxf(float(saved_parts.get(part, 0.0)), 0.0)
+		body_parts[part] = {"damage": damage,
+			"stage": MonsterCombatRules.part_stage(part, damage)}
+	phase = MonsterCombatRules.phase_for_hp(monster_hp)
+	adapted_weapon = String(data.get("adapted_weapon", ""))
+	adapt_timer = maxf(float(data.get("adapt_timer", 0.0)), 0.0)
+	kneel_timer = MonsterCombatRules.core_window(staggers_done,
+		part_stage("core")) if monster_state == "kneel" else 0.0
+	kneel_elapsed = 0.0
+	pending_impacts = []
+	var pos: Array = data.get("position", [])
+	if monster_root != null and pos.size() >= 3:
+		monster_root.position = Vector3(float(pos[0]), float(pos[1]), float(pos[2]))
+		monster_root.rotation.y = float(data.get("rotation_y", 0.0))
+	_update_core_visual()

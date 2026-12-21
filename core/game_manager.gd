@@ -66,8 +66,13 @@ func _show_menu() -> void:
 	menu_controller.over_panel.visible = false
 	hud_controller.hud_root.visible = false
 	touch_controller.touch_root.visible = false
-	menu_controller.continue_button.disabled = not save_manager._has_save()
-	menu_controller.continue_button.text = "Continue" if save_manager._has_save() else "Continue (no save)"
+	if menu_controller.has_method("refresh_continue_button"):
+		menu_controller.refresh_continue_button()
+	else:
+		menu_controller.continue_button.disabled = not save_manager._has_save()
+		menu_controller.continue_button.text = "Continue" if save_manager._has_save() else "Continue (no save)"
+	if audio_manager.has_method("set_music_state"):
+		audio_manager.set_music_state("menu")
 
 func _start_run(continue_run: bool) -> void:
 	if game_state.state == "loading":
@@ -111,6 +116,10 @@ func _start_run(continue_run: bool) -> void:
 	hud_controller.show_message("A giant monster is smashing down the avenue.\nShoot its glowing knees, keep destruction under %d%%!" %
 		int(DestructionCalculator.DESTRUCTION_LIMIT_PERCENT), 5.0)
 	audio_manager.play_sound("alarm", -6.0)
+	if audio_manager.has_method("set_music_state"):
+		audio_manager.set_music_state("combat")
+	if audio_manager.has_method("set_ambience_intensity"):
+		audio_manager.set_ambience_intensity(0.35)
 	monster_combat._monster_roar(0.8, "start")
 	event_bus.run_started.emit(continue_run)
 	save_manager._save_run()
@@ -119,12 +128,18 @@ func _reset_city() -> void:
 	for entry in destruction_registry.destructibles:
 		entry["damage"] = 0.0
 		destruction_manager._apply_entry_visual(entry)
-	for proj in projectile_system.projectiles:
-		(proj["node"] as Node).queue_free()
-	projectile_system.projectiles.clear()
-	for effect in effect_manager.effects:
-		(effect["node"] as Node).queue_free()
-	effect_manager.effects.clear()
+	if projectile_system.has_method("release_all_projectiles"):
+		projectile_system.release_all_projectiles()
+	else:
+		for proj in projectile_system.projectiles:
+			(proj["node"] as Node).queue_free()
+		projectile_system.projectiles.clear()
+	if effect_manager.has_method("release_all_effects"):
+		effect_manager.release_all_effects()
+	else:
+		for effect in effect_manager.effects:
+			(effect["node"] as Node).queue_free()
+		effect_manager.effects.clear()
 
 func _reset_actors() -> void:
 	for car in traffic_manager.cars:
@@ -155,6 +170,9 @@ func _reset_actors() -> void:
 
 func _reset_run_state() -> void:
 	game_state.elapsed = 0.0
+	game_state.reset_run_progress()
+	player_state.reset_run_state()
+	monster_controller.reset_combat_state()
 	player_state.player_hp = 100.0
 	monster_controller.monster_hp = MonsterCombatRules.MONSTER_MAX_HP
 	monster_controller.monster_state = "walk"
@@ -178,6 +196,12 @@ func _reset_run_state() -> void:
 	weapon_manager._reset_ammo()
 	weapon_manager.equip_weapon(0, true)
 	monster_controller._update_core_visual()
+	for pickup in destruction_registry.pickups:
+		var node: Node3D = pickup.get("node")
+		if node != null:
+			node.visible = true
+			pickup["taken"] = false
+			pickup["respawn_timer"] = 0.0
 
 func _set_paused(paused: bool) -> void:
 	if paused and game_state.state == "playing":
@@ -299,6 +323,7 @@ func _physics_process(delta: float) -> void:
 		game_state.autosave_timer = 0.0
 		save_manager._save_run()
 	player_movement._update_player(delta)
+	_update_pickups(delta)
 	monster_ai._update_monster(delta)
 	traffic_manager._update_cars(delta)
 	npc_controller._update_npcs(delta)
@@ -358,10 +383,70 @@ func _end_game(player_won: bool) -> void:
 	menu_controller.over_stats.text = "Destruction: %.1f%% of %d%% limit\nPeople: %d casualties, %d rescued, %d escaped\nTime: %d:%02d" % [
 		destruction_manager.destruction_percent, int(DestructionCalculator.DESTRUCTION_LIMIT_PERCENT),
 		npc_controller.npc_casualties, npc_controller.npc_rescued, npc_controller.npc_escaped, minutes, seconds]
-	menu_controller.over_panel.visible = true
+	var grade := GameStateRules.run_grade(
+		destruction_manager.destruction_percent, npc_controller.npc_casualties,
+		npc_controller.npc_rescued, game_state.elapsed, game_state.deaths,
+		game_state.checkpoint_restores)
+	if menu_controller.has_method("show_run_results"):
+		menu_controller.show_run_results({
+			"won": game_state.won,
+			"destruction_percent": destruction_manager.destruction_percent,
+			"npc_rescued": npc_controller.npc_rescued,
+			"npc_escaped": npc_controller.npc_escaped,
+			"npc_casualties": npc_controller.npc_casualties,
+			"staggers_done": monster_controller.staggers_done,
+			"timer": game_state.elapsed,
+			"monster_hp_fraction": clampf(monster_controller.monster_hp
+				/ MonsterCombatRules.MONSTER_MAX_HP, 0.0, 1.0),
+			"build": hud_controller.current_build() if hud_controller.has_method("current_build") else {},
+			"score": game_state.score, "grade": grade,
+			"chosen_rewards": game_state.chosen_rewards.duplicate(),
+		})
+	else:
+		menu_controller.over_panel.visible = true
 	if event_bus != null:
 		event_bus.run_ended.emit(game_state.won)
 	if game_state.won:
 		audio_manager.play_sound("core_hit", -2.0, 0.8)
 	else:
 		monster_combat._monster_roar(0.9, "defeat")
+
+
+## City pickups are tactical route rewards: ammo in alleys, health near
+## shelters, score stars on decks. They respawn slowly so a long run
+## always has a reason to move, never a farm loop.
+func _update_pickups(delta: float) -> void:
+	if player_state.player == null:
+		return
+	var player_pos: Vector3 = player_state.player.global_position
+	for pickup in destruction_registry.pickups:
+		var node: Node3D = pickup.get("node")
+		if node == null:
+			continue
+		if bool(pickup.get("taken", false)):
+			pickup["respawn_timer"] = float(pickup.get("respawn_timer", 0.0)) - delta
+			if float(pickup["respawn_timer"]) <= 0.0:
+				pickup["taken"] = false
+				node.visible = true
+			continue
+		node.rotate_y(delta * 1.8)
+		if player_pos.distance_to(node.global_position) > 2.6:
+			continue
+		pickup["taken"] = true
+		pickup["respawn_timer"] = 75.0
+		node.visible = false
+		var kind := String(pickup.get("kind", "ammo"))
+		match kind:
+			"health":
+				player_state.player_hp = minf(player_state.player_hp + 35.0,
+					float(player_state.max_hp) if "max_hp" in player_state else 100.0)
+				hud_controller.show_message("Field kit: health restored.", 2.0)
+			"reward":
+				game_state.add_score(250)
+				hud_controller.show_message("Star cache: +250 score.", 2.0)
+			_:
+				weapon_manager.grant_ammo(0.65, true)
+		if audio_manager.has_method("play_at"):
+			audio_manager.play_at("unlock", node.global_position, -10.0, 1.0, 1)
+		else:
+			audio_manager.play_sound("unlock", -10.0)

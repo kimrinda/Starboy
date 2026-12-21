@@ -1,0 +1,247 @@
+class_name ActorRigRuntime
+extends Node3D
+## Per actor runtime layer that runs after the AnimationTree each frame.
+## It adds spring secondary motion to scarf, backpack, hair, ear, bag,
+## jaw and tail bones, lightweight foot planting from a short raycast,
+## weapon holder sync to the hand BoneAttachment3D, and weak point sync
+## to monster bones. It only moves visual nodes, never gameplay bodies,
+## so movement, combat and destruction stay exactly as authoritative
+## code left them.
+
+var parts: Dictionary = {}
+var skeleton: Skeleton3D
+var model: Node3D
+var base_model_y := 0.0
+var secondary: Array = []
+var foot_indices: Array = []
+var foot_plant_enabled := true
+var ankle_height := 0.08
+var plant_scale := 1.0
+var plant_offset := 0.0
+var exclude_rid := RID()
+var weapon_holder: Node3D
+var weapon_attachment: BoneAttachment3D
+var weapon_anchor_local := Vector3(0.34, 1.02, -0.25)
+var weapon_weight := 0.75
+var weak_points: Array = []
+
+var _last_global := Vector3.ZERO
+var _last_velocity := Vector3.ZERO
+var _last_yaw := 0.0
+var _time := 0.0
+var _frame := 0
+var _ready_done := false
+var _last_holder_local_y := 1.02
+var _current_dip_y := 0.0
+
+
+func setup(actor_parts: Dictionary, options: Dictionary) -> void:
+	parts = actor_parts
+	skeleton = options.get("skeleton", null)
+	model = options.get("model", null)
+	if model != null:
+		base_model_y = model.position.y
+	foot_plant_enabled = bool(options.get("foot_plant", true))
+	plant_scale = float(options.get("plant_scale", 1.0))
+	ankle_height = float(options.get("ankle_height", 0.08))
+	exclude_rid = options.get("exclude_rid", RID())
+	weapon_holder = options.get("weapon_holder", null)
+	weapon_attachment = options.get("weapon_attachment", null)
+	weak_points = options.get("weak_points", [])
+	if skeleton != null:
+		for spec in options.get("secondary", []):
+			var idx := skeleton.find_bone(String(spec[0]))
+			if idx >= 0:
+				secondary.append({
+					"idx": idx,
+					"pitch_factor": float(spec[1]),
+					"roll_factor": float(spec[2]),
+					"phase": float(secondary.size()) * 1.37,
+					"state": Vector2.ZERO,
+					"velocity": Vector2.ZERO,
+				})
+		for bone_name in ["Foot.L", "Foot.R"]:
+			var idx := skeleton.find_bone(bone_name)
+			if idx >= 0:
+				foot_indices.append(idx)
+
+
+func _ready() -> void:
+	process_priority = 90
+	_last_global = global_position
+	_last_yaw = global_rotation.y
+	_ready_done = true
+
+
+func _process(delta: float) -> void:
+	if not _ready_done or delta <= 0.0 or skeleton == null:
+		return
+	_time += delta
+	_frame += 1
+	var velocity := (global_position - _last_global) / delta
+	velocity.y = 0.0
+	var accel := (velocity - _last_velocity) / delta
+	accel = accel.limit_length(28.0)
+	var yaw_rate := wrapf(global_rotation.y - _last_yaw, -PI, PI) / delta
+	_last_global = global_position
+	_last_velocity = velocity
+	_last_yaw = global_rotation.y
+	_update_blend(delta)
+	_update_secondary(delta, accel, yaw_rate)
+	_update_foot_plant(delta)
+	_sync_weapon(delta)
+	_sync_weak_points()
+
+
+func _update_blend(delta: float) -> void:
+	var tree: AnimationTree = parts.get("anim_tree", null)
+	if tree == null:
+		return
+	var upper_until := int(parts.get("upper_until_msec", 0))
+	if String(parts.get("upper_clip", "")) != "" and upper_until > 0 \
+			and Time.get_ticks_msec() > upper_until:
+		parts["upper_clip"] = ""
+		parts["blend_target"] = 0.0
+		parts["weapon_hand_weight"] = 0.62
+	var target := float(parts.get("blend_target", 0.0))
+	var current := float(tree.get("parameters/Mix/blend_amount"))
+	var next := lerpf(current, target, 1.0 - exp(-14.0 * delta))
+	tree.set("parameters/Mix/blend_amount", next)
+
+
+func _update_secondary(delta: float, accel: Vector3, yaw_rate: float) -> void:
+	if secondary.is_empty():
+		return
+	# Acceleration in actor local space. Hero and NPC roots face -Z,
+	# the monster root faces +Z, so the sign comes from parts.
+	var facing := float(parts.get("facing_sign", -1.0))
+	var local_accel := global_transform.basis.inverse() * accel
+	var forward_accel := local_accel.z * facing
+	var target_pitch := clampf(-forward_accel * 0.012, -0.22, 0.22)
+	var target_roll := clampf(local_accel.x * 0.010 - yaw_rate * 0.05,
+		-0.26, 0.26)
+	for entry in secondary:
+		var state: Vector2 = entry["state"]
+		var spring_velocity: Vector2 = entry["velocity"]
+		var goal := Vector2(
+			target_pitch * float(entry["pitch_factor"])
+				+ sin(_time * 2.1 + float(entry["phase"])) * 0.018,
+			target_roll * float(entry["roll_factor"])
+				+ cos(_time * 1.7 + float(entry["phase"])) * 0.014)
+		# Damped spring: secondary bones trail starts, stops and turns.
+		var stiffness := 42.0
+		var damping := 7.5
+		spring_velocity += ((goal - state) * stiffness
+			- spring_velocity * damping) * delta
+		state += spring_velocity * delta
+		entry["state"] = state
+		entry["velocity"] = spring_velocity
+		var idx := int(entry["idx"])
+		var pose := skeleton.get_bone_pose_rotation(idx)
+		var offset := Quaternion(Vector3.RIGHT, state.x) \
+			* Quaternion(Vector3.BACK, state.y)
+		skeleton.set_bone_pose_rotation(idx, pose * offset)
+
+
+func _update_foot_plant(delta: float) -> void:
+	if not foot_plant_enabled or model == null or foot_indices.is_empty():
+		return
+	# Distant NPCs skip raycasts; hero and monster always plant.
+	if bool(parts.get("foot_plant_far_skip", false)) and _frame % 3 != 0:
+		return
+	var camera := get_viewport().get_camera_3d()
+	if bool(parts.get("foot_plant_far_skip", false)) and camera != null \
+			and camera.global_position.distance_squared_to(global_position) > 3600.0:
+		plant_offset = lerpf(plant_offset, 0.0, 1.0 - exp(-8.0 * delta))
+		model.position.y = base_model_y + plant_offset
+		return
+	var grounded := bool(parts.get("grounded", true))
+	var clip := String(parts.get("lower_clip", ""))
+	if clip in ["Jump", "Dash", "Death", "Fall"]:
+		grounded = false
+	var target_offset := 0.0
+	if grounded:
+		var space := get_world_3d().direct_space_state
+		var lowest_foot := INF
+		var ground_y := -INF
+		var ground_normal := Vector3.UP
+		for idx in foot_indices:
+			var foot_global: Vector3 = skeleton.global_transform \
+				* skeleton.get_bone_global_pose(idx).origin
+			lowest_foot = minf(lowest_foot, foot_global.y)
+			var from := foot_global + Vector3.UP * 1.4 * plant_scale
+			var to := foot_global - Vector3.UP * 1.1 * plant_scale
+			var query := PhysicsRayQueryParameters3D.create(from, to, 1)
+			if exclude_rid.is_valid():
+				query.exclude = [exclude_rid]
+			var hit := space.intersect_ray(query)
+			if not hit.is_empty():
+				var hit_y := float(hit["position"].y)
+				if hit_y > ground_y and absf(hit_y - global_position.y) \
+						< 0.55 * plant_scale + 0.35:
+					ground_y = hit_y
+					ground_normal = hit["normal"]
+		if ground_y > -INF and lowest_foot < INF:
+			target_offset = clampf(
+				ground_y - (lowest_foot - ankle_height),
+				-0.14 * plant_scale, 0.14 * plant_scale)
+			_align_feet(ground_normal)
+	plant_offset = lerpf(plant_offset, target_offset,
+		1.0 - exp(-11.0 * delta))
+	model.position.y = base_model_y + plant_offset
+
+
+func _align_feet(normal: Vector3) -> void:
+	# Small pitch and roll toward the ground normal. This is a visual
+	# plant, not IK: knees keep the authored clip pose.
+	var pitch := clampf(asin(clampf(normal.z, -1.0, 1.0)), -0.32, 0.32)
+	var roll := clampf(-asin(clampf(normal.x, -1.0, 1.0)), -0.32, 0.32)
+	if absf(pitch) < 0.01 and absf(roll) < 0.01:
+		return
+	var facing := float(parts.get("facing_sign", -1.0))
+	for idx in foot_indices:
+		var pose := skeleton.get_bone_pose_rotation(idx)
+		var offset := Quaternion(Vector3.RIGHT, pitch * facing * 0.55) \
+			* Quaternion(Vector3.BACK, roll * 0.55)
+		skeleton.set_bone_pose_rotation(idx, pose * offset)
+
+
+func _sync_weapon(delta: float) -> void:
+	if weapon_holder == null or weapon_attachment == null:
+		return
+	var root_node := get_parent() as Node3D
+	if root_node == null:
+		return
+	# Movement code writes dip and sword swing into the holder local
+	# transform each physics frame. Read those, then place the holder
+	# at the hand attachment with a stable aim orientation.
+	# Only a fresh movement write changes the dip. Idle frames can run
+	# several times per physics frame and must not accumulate it.
+	if absf(weapon_holder.position.y - _last_holder_local_y) > 0.001:
+		_current_dip_y = clampf(weapon_holder.position.y - 1.02,
+			-0.5, 0.5)
+	var dip_y := _current_dip_y
+	var local_rotation := weapon_holder.rotation
+	var target_weight := float(parts.get("weapon_hand_weight", 0.75))
+	weapon_weight = lerpf(weapon_weight, target_weight,
+		1.0 - exp(-10.0 * delta))
+	var anchor_global: Vector3 = root_node.global_transform \
+		* weapon_anchor_local
+	var hand_global := weapon_attachment.global_position
+	var pos := anchor_global.lerp(hand_global, weapon_weight)
+	pos.y += dip_y
+	var basis := root_node.global_transform.basis.orthonormalized() \
+		* Basis.from_euler(local_rotation)
+	weapon_holder.global_transform = Transform3D(basis, pos)
+	_last_holder_local_y = weapon_holder.position.y
+
+
+func _sync_weak_points() -> void:
+	for entry in weak_points:
+		var node: Node3D = entry.get("node", null)
+		var attachment: BoneAttachment3D = entry.get("attachment", null)
+		if node == null or attachment == null:
+			continue
+		var offset: Vector3 = entry.get("offset", Vector3.ZERO)
+		node.global_position = attachment.global_position \
+			+ global_transform.basis.orthonormalized() * offset

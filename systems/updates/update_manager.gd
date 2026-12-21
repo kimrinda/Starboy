@@ -25,7 +25,10 @@ var update_checked := false
 var latest_version := ""
 var latest_release_url := UPDATE_PAGE_URL
 var update_asset: Dictionary = {}
+var checksum_asset: Dictionary = {}
 var downloaded_update_path := ""
+var checksum_http: HTTPRequest
+var last_update_error := ""
 
 func _build_update_banner() -> void:
 	update_banner = PanelContainer.new()
@@ -85,6 +88,11 @@ func _build_update_banner() -> void:
 	download_http.timeout = 120.0
 	add_child(download_http)
 	download_http.request_completed.connect(_on_update_download_completed)
+	checksum_http = HTTPRequest.new()
+	checksum_http.timeout = 30.0
+	add_child(checksum_http)
+	checksum_http.request_completed.connect(_on_checksum_completed)
+	_report_previous_update_result()
 
 func _check_for_updates() -> void:
 	if update_checked or game_state.state != "menu":
@@ -112,10 +120,15 @@ func _on_update_check_completed(result: int, response_code: int,
 		return
 	var wanted_suffix := ".apk" if OS.get_name() == "Android" else ".exe"
 	update_asset = {}
+	checksum_asset = {}
 	for asset in release.get("assets", []):
-		if asset is Dictionary and String(asset.get("name", "")).ends_with(wanted_suffix):
+		if not (asset is Dictionary):
+			continue
+		var asset_name := String(asset.get("name", ""))
+		if asset_name.ends_with(wanted_suffix) and update_asset.is_empty():
 			update_asset = asset
-			break
+		elif asset_name == "SHA256SUMS":
+			checksum_asset = asset
 	update_label.text = "New release: Starboy v" + latest_version
 	update_status.text = "You have v%s. Download the update here, or read the changelog first." % GameStateRules.VERSION
 	if game_state.state == "menu":
@@ -127,7 +140,12 @@ func _download_update() -> void:
 		return
 	var asset_name := String(update_asset.get("name", "Starboy-update"))
 	var download_dir := OS.get_system_dir(OS.SYSTEM_DIR_DOWNLOADS)
-	if download_dir == "" or OS.get_name() == "Android":
+	# Android scoped storage often refuses direct Downloads writes from
+	# an app without a document provider. Probe with a tiny file and
+	# fall back to the app folder, telling the player the exact path.
+	if download_dir != "" and not _can_write_dir(download_dir):
+		download_dir = ""
+	if download_dir == "":
 		download_dir = ProjectSettings.globalize_path("user://updates")
 		DirAccess.make_dir_recursive_absolute(download_dir)
 	downloaded_update_path = download_dir.path_join(asset_name)
@@ -139,30 +157,79 @@ func _download_update() -> void:
 	if error != OK:
 		update_status.text = "Download could not start. Use Changelog to open the release page."
 
+func _can_write_dir(dir_path: String) -> bool:
+	var probe_path := dir_path.path_join(".starboy_write_test")
+	var probe := FileAccess.open(probe_path, FileAccess.WRITE)
+	if probe == null:
+		return false
+	probe.store_string("ok")
+	probe.close()
+	DirAccess.remove_absolute(probe_path)
+	return true
+
+
 func _on_update_download_completed(result: int, response_code: int,
 		_headers: PackedStringArray, _body: PackedByteArray) -> void:
 	if result != HTTPRequest.RESULT_SUCCESS or response_code < 200 or response_code >= 300:
-		update_status.text = "Download failed. Check your connection and try again."
+		last_update_error = "Download failed (result %d, HTTP %d)." % [
+			result, response_code]
+		update_status.text = "Download failed. Check your connection and try again.\n" + last_update_error
 		return
 	var digest := String(update_asset.get("digest", ""))
 	if digest.begins_with("sha256:"):
-		var expected := digest.trim_prefix("sha256:").to_lower()
-		var actual := _sha256_of_file(downloaded_update_path)
-		if actual != expected:
-			update_status.text = "Checksum mismatch. The download was not trusted. Try again later."
-			DirAccess.remove_absolute(downloaded_update_path)
-			downloaded_update_path = ""
-			return
-		update_status.text = "Download verified (SHA-256 match).\nSaved to: " + downloaded_update_path
+		_verify_download(digest.trim_prefix("sha256:").to_lower())
+	elif not checksum_asset.is_empty():
+		update_status.text = "Downloaded. Verifying against SHA256SUMS..."
+		var headers := PackedStringArray(
+			["User-Agent: Starboy/" + GameStateRules.VERSION])
+		var error := checksum_http.request(
+			String(checksum_asset.get("browser_download_url", "")), headers)
+		if error != OK:
+			_finish_download(false,
+				"Could not fetch SHA256SUMS, so the download is unverified.")
 	else:
-		update_status.text = "Downloaded.\nSaved to: " + downloaded_update_path
+		_finish_download(false, "No checksum was published for this build.")
+
+
+func _on_checksum_completed(result: int, response_code: int,
+		_headers: PackedStringArray, body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
+		_finish_download(false,
+			"Could not fetch SHA256SUMS, so the download is unverified.")
+		return
+	var asset_name := String(update_asset.get("name", ""))
+	for line in body.get_string_from_utf8().split("\n"):
+		var parts := line.strip_edges().split(" ", false)
+		if parts.size() >= 2 and String(parts[parts.size() - 1]) \
+				.trim_prefix("*") == asset_name:
+			_verify_download(String(parts[0]).to_lower())
+			return
+	_finish_download(false,
+		"SHA256SUMS did not list this file, so it is unverified.")
+
+
+func _verify_download(expected: String) -> void:
+	var actual := _sha256_of_file(downloaded_update_path)
+	if actual == "" or actual != expected:
+		last_update_error = "Checksum mismatch. Expected %s, got %s." % [
+			expected, actual]
+		update_status.text = "Checksum mismatch. The download was deleted and not trusted. Try again later."
+		DirAccess.remove_absolute(downloaded_update_path)
+		downloaded_update_path = ""
+		return
+	_finish_download(true, "SHA-256 checksum verified.")
+
+
+func _finish_download(verified: bool, note: String) -> void:
+	update_status.text = "%s\nSaved to: %s" % [note, downloaded_update_path]
 	if OS.get_name() == "Android":
-		update_status.text += "\nTap Install and Restart, then confirm the system install prompt."
+		update_status.text += "\nTap Install Update. If Android does not open the installer, open this APK from your Downloads or files app and allow installs from that app. A first release signed build may require uninstalling the old debug signed build once."
 		update_install_button.text = "Install Update"
 	else:
-		update_status.text += "\nTap Install and Restart to replace this copy safely, or close the game and replace Starboy.exe with the downloaded file yourself."
+		update_status.text += "\nTap Install and Restart to swap this copy safely with a backup kept beside it, or close the game and replace Starboy.exe yourself."
 		update_install_button.text = "Install and Restart"
 	update_install_button.visible = true
+
 
 func _sha256_of_file(path: String) -> String:
 	var file := FileAccess.open(path, FileAccess.READ)
@@ -174,36 +241,89 @@ func _sha256_of_file(path: String) -> String:
 		hashing.update(file.get_buffer(65536))
 	return hashing.finish().hex_encode()
 
+func _report_previous_update_result() -> void:
+	# The Windows helper leaves a result file next to the download. If a
+	# previous update rolled back, say so instead of failing silently.
+	var downloads := OS.get_system_dir(OS.SYSTEM_DIR_DOWNLOADS)
+	if downloads == "":
+		return
+	var result_path := downloads.path_join("starboy_update_result.txt")
+	if not FileAccess.file_exists(result_path):
+		return
+	var file := FileAccess.open(result_path, FileAccess.READ)
+	if file == null:
+		return
+	var text := file.get_as_text().strip_edges()
+	DirAccess.remove_absolute(result_path)
+	if text.begins_with("ERROR") or text.begins_with("ROLLBACK"):
+		last_update_error = text
+		update_label.text = "Update did not finish"
+		update_status.text = text + "\nYour previous version was kept. You can retry from the release page."
+		update_banner.visible = true
+
+
 func _install_downloaded_update() -> void:
 	if downloaded_update_path == "" or not FileAccess.file_exists(downloaded_update_path):
 		update_status.text = "No downloaded update found. Tap Update first."
 		return
 	if OS.get_name() == "Android":
-		# Hand the APK to Android, which shows its own install confirmation.
+		# Without a custom Gradle template and FileProvider, Godot cannot
+		# hand Android a content URI for the APK, and file URIs are
+		# blocked on modern Android. Try the shell open anyway, then give
+		# exact manual steps. This path is not device verified.
 		var error := OS.shell_open("file://" + downloaded_update_path)
 		if error != OK:
-			update_status.text = "Could not open the installer. Open the APK from your files app: " + downloaded_update_path
+			last_update_error = "Android installer could not be opened automatically (error %d)." % error
+		update_status.text = "If the system installer did not open, install manually:\n1. Open your Downloads or files app.\n2. Tap %s\n3. Allow installs from that app if Android asks.\n4. If Android refuses because the signing key changed, uninstall the old Starboy once, then install this APK. Future updates keep the same key." % downloaded_update_path
 		return
-	# Windows: a tiny helper waits for this process to exit, copies the new
-	# single exe over the current one, then relaunches it. The downloaded
-	# file stays in Downloads as a backup either way.
+	# Windows: helper waits for this process, backs up the current exe,
+	# swaps in the new one, relaunches, and rolls back on failure while
+	# leaving a result file the next launch reports.
 	var current_exe := OS.get_executable_path()
+	if current_exe.contains("\"") or downloaded_update_path.contains("\""):
+		update_status.text = "Update path contains a quote character. Close the game and replace Starboy.exe manually."
+		return
+	var backup_exe := current_exe + ".bak"
+	var result_path := downloaded_update_path.get_base_dir().path_join(
+		"starboy_update_result.txt")
 	var helper_path := downloaded_update_path.get_base_dir().path_join(
 		"starboy_update_helper.bat")
 	var helper := FileAccess.open(helper_path, FileAccess.WRITE)
 	if helper == null:
-		update_status.text = "Could not write the update helper. Close the game and replace Starboy.exe manually."
+		last_update_error = "Could not write the update helper."
+		update_status.text = last_update_error + " Close the game and replace Starboy.exe manually."
 		return
-	helper.store_string("@echo off\r\n" +
-		"timeout /t 2 /nobreak > nul\r\n" +
-		"copy /Y \"" + downloaded_update_path + "\" \"" + current_exe + "\" > nul\r\n" +
-		"start \"\" \"" + current_exe + "\"\r\n" +
-		"del \"%~f0\"\r\n")
+	var pid := OS.get_process_id()
+	helper.store_string("@echo off\r\n"
+		+ "setlocal\r\n"
+		+ ":waitloop\r\n"
+		+ "tasklist /FI \"PID eq " + str(pid) + "\" | findstr /I \"Starboy\" > nul\r\n"
+		+ "if not errorlevel 1 (\r\n"
+		+ "  timeout /t 1 /nobreak > nul\r\n"
+		+ "  goto waitloop\r\n"
+		+ ")\r\n"
+		+ "copy /Y \"" + current_exe + "\" \"" + backup_exe + "\" > nul\r\n"
+		+ "if errorlevel 1 goto rollback\r\n"
+		+ "copy /Y \"" + downloaded_update_path + "\" \"" + current_exe + ".new\" > nul\r\n"
+		+ "if errorlevel 1 goto rollback\r\n"
+		+ "move /Y \"" + current_exe + ".new\" \"" + current_exe + "\" > nul\r\n"
+		+ "if errorlevel 1 goto rollback\r\n"
+		+ "echo OK Updated. Backup kept at " + backup_exe + " > \"" + result_path + "\"\r\n"
+		+ "start \"\" \"" + current_exe + "\"\r\n"
+		+ "del \"%~f0\"\r\n"
+		+ "exit /b 0\r\n"
+		+ ":rollback\r\n"
+		+ "if exist \"" + backup_exe + "\" copy /Y \"" + backup_exe + "\" \"" + current_exe + "\" > nul\r\n"
+		+ "echo ROLLBACK The update could not replace Starboy.exe, so the previous version was restored. > \"" + result_path + "\"\r\n"
+		+ "start \"\" \"" + current_exe + "\"\r\n"
+		+ "del \"%~f0\"\r\n")
 	helper.close()
 	save_manager._save_run()
-	var pid := OS.create_process("cmd.exe",
+	update_status.text = "Installing. Starboy will restart. A backup of this version stays beside the exe as Starboy.exe.bak."
+	var helper_pid := OS.create_process("cmd.exe",
 		PackedStringArray(["/c", "start", "", helper_path]))
-	if pid < 0:
-		update_status.text = "Could not start the update helper. Close the game and replace Starboy.exe manually."
+	if helper_pid < 0:
+		last_update_error = "Could not start the update helper."
+		update_status.text = last_update_error + " Close the game and replace Starboy.exe manually."
 		return
 	get_tree().quit()

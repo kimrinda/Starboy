@@ -2,9 +2,12 @@
 
 Run: blender -b --factory-startup -noaudio --python blender/verify_assets.py
 Prints one JSON object per file: objects, triangles, rest bbox, embedded
-images, alpha modes, material front/back positions in Godot axes, and for
-each animation clip the largest pose-bone head movement between sampled
-frames. A frozen clip or a wrong facing fails the check.
+images, alpha modes, material front/back positions in Godot axes, skin
+weight influence counts from JOINTS_0 and WEIGHTS_0, and for each
+animation clip the largest pose-bone head movement between sampled
+frames. A frozen clip, a wrong facing, a missing required clip or
+secondary bone, more than four influences, or a rigged mesh with almost
+no multi influence vertices fails the check.
 
 Orientation contract checked here, in Godot axes after glTF conversion:
 - starboy Glasses at positive Z, BackpackRed at negative Z (faces +Z,
@@ -18,6 +21,7 @@ Orientation contract checked here, in Godot axes after glTF conversion:
 
 import glob
 import json
+import math
 import os
 import struct
 import sys
@@ -37,6 +41,64 @@ def gltf_json(path):
         data = fh.read()
     json_len = struct.unpack("<I", data[12:16])[0]
     return json.loads(data[20:20 + json_len])
+
+
+COMPONENT = {5120: ("b", 1), 5121: ("B", 1), 5122: ("h", 2),
+             5123: ("H", 2), 5125: ("I", 4), 5126: ("f", 4)}
+TYPE_COUNT = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
+
+
+def read_accessor(gltf, binary, index):
+    acc = gltf["accessors"][index]
+    view = gltf["bufferViews"][acc["bufferView"]]
+    fmt, size = COMPONENT[acc["componentType"]]
+    count = TYPE_COUNT[acc["type"]]
+    stride = view.get("byteStride", size * count)
+    base = view.get("byteOffset", 0) + acc.get("byteOffset", 0)
+    values = []
+    for i in range(acc["count"]):
+        chunk = binary[base + i * stride:
+                       base + i * stride + size * count]
+        values.append(struct.unpack("<" + fmt * count, chunk))
+    if acc.get("normalized"):
+        peak = float(2 ** (8 * size) - 1)
+        values = [tuple(v / peak for v in item) for item in values]
+    return values
+
+
+def weight_stats(path, gltf):
+    """Influence counts straight from the exported skin attributes."""
+    with open(path, "rb") as fh:
+        data = fh.read()
+    json_len = struct.unpack("<I", data[12:16])[0]
+    offset = 20 + json_len
+    bin_len = struct.unpack("<I", data[offset:offset + 4])[0]
+    binary = data[offset + 8:offset + 8 + bin_len]
+    verts = 0
+    multi = 0
+    max_influences = 0
+    total_influences = 0
+    for mesh in gltf.get("meshes", []):
+        for prim in mesh["primitives"]:
+            attrs = prim["attributes"]
+            if "JOINTS_0" not in attrs or "WEIGHTS_0" not in attrs:
+                continue
+            weights = read_accessor(gltf, binary, attrs["WEIGHTS_0"])
+            for item in weights:
+                influences = sum(1 for w in item if w > 0.001)
+                verts += 1
+                multi += 1 if influences > 1 else 0
+                total_influences += influences
+                max_influences = max(max_influences, influences)
+    if not verts:
+        return None
+    return {
+        "skinned_vertices": verts,
+        "multi_influence_vertices": multi,
+        "multi_influence_fraction": round(multi / verts, 4),
+        "average_influences": round(total_influences / verts, 3),
+        "max_influences": max_influences,
+    }
 
 
 def material_z_ranges(gltf):
@@ -86,6 +148,7 @@ def check(path):
                         if m.get("alphaMode")},
         "material_godot_z": material_z_ranges(gltf),
         "clips": {},
+        "weights": weight_stats(path, gltf),
     }
     arms = [o for o in bpy.data.objects if o.type == "ARMATURE"]
     if arms:
@@ -130,11 +193,47 @@ def orientation_failures(result):
             if z.get(mat_name, [0, 0])[0] < 0.2:
                 failures.append("monster " + mat_name + " not at +Z Godot")
         for clip in ("Walk", "Stagger", "Kneel", "Hurt", "Attack",
-                     "Death"):
+                     "Death", "Throw", "Climb", "Enrage"):
             if clip not in result["clips"]:
                 failures.append("monster missing clip " + clip)
+        for bone in ("Jaw", "Tail", "TailMid", "TailTip", "Ear.L",
+                     "Ear.R", "Toe.L", "Toe.R"):
+            if bone not in result.get("bones", []):
+                failures.append("monster missing secondary bone " + bone)
         if not result["images"]:
             failures.append("monster has no embedded skin textures")
+    if name == "starboy.glb":
+        for clip in ("Idle", "Walk", "Run", "Aim", "Shoot", "Reload",
+                     "Equip", "Landing", "TurnLeft", "TurnRight",
+                     "Death"):
+            if clip not in result["clips"]:
+                failures.append("starboy missing clip " + clip)
+        for bone in ("Scarf", "ScarfTip", "Backpack", "Hair", "Ear.L",
+                     "Ear.R", "Hand.L", "Hand.R"):
+            if bone not in result.get("bones", []):
+                failures.append("starboy missing secondary bone " + bone)
+    if name.startswith("npc_") and name.endswith(".glb"):
+        for clip in ("Idle", "Walk", "Run", "Panic", "Fall", "Phone",
+                     "Chat", "Wave", "Point"):
+            if clip not in result["clips"]:
+                failures.append(name + " missing clip " + clip)
+        for bone in ("Hand.L", "Hand.R"):
+            if bone not in result.get("bones", []):
+                failures.append(name + " missing secondary bone " + bone)
+        if not any(b in result.get("bones", [])
+                   for b in ("Bag", "Backpack", "HairTail")):
+            failures.append(name + " has no accessory secondary bone")
+    weights = result.get("weights")
+    if result.get("bones"):
+        if not weights:
+            failures.append(name + " has bones but no skin weights")
+        else:
+            if weights["max_influences"] > 4:
+                failures.append(name + " exceeds four influences")
+            if weights["multi_influence_fraction"] < 0.08:
+                failures.append(
+                    name + " skinning is effectively rigid: "
+                    + str(weights["multi_influence_fraction"]))
     if "weapons" in result["file"]:
         lo = min(v[0] for v in z.values())
         hi = max(v[1] for v in z.values())

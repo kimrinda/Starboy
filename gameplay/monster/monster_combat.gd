@@ -15,6 +15,7 @@ var player_state: Node
 var destruction_registry: Node
 var game_state: Node
 var traffic_manager: Node
+var weapon_manager: Node
 
 var event_bus: Node
 
@@ -32,42 +33,44 @@ func setup(dependencies: Dictionary) -> void:
 	destruction_registry = dependencies["registry"]
 	game_state = dependencies["state"]
 	traffic_manager = dependencies["traffic"]
+	weapon_manager = dependencies.get("weapons")
 
 
 func _monster_zones() -> Array:
-	# Zones follow the monster +Z root convention. Small front zones (eye,
-	# jaw) sit ahead of the body sphere so surface distance picks them.
+	# Zones ride BoneAttachment3D weak point markers when the GLB skeleton
+	# exists, authored offsets otherwise. Small front zones (eye, jaw) sit
+	# ahead of the body sphere so surface distance picks them. Offsets are
+	# world space along facing and side, tuned from the bone rest pose:
+	# Head bone sits near y 21.7, Chest near y 17.1, Shin near y 6.6.
 	var zones: Array = []
-	var knee_left: Node3D = monster_controller.monster["knee_left"]
-	var knee_right: Node3D = monster_controller.monster["knee_right"]
-	var core: Node3D = monster_controller.monster["core"]
 	var facing := MovementRules.monster_forward(monster_controller.monster_root.rotation.y)
 	var side := Vector3(cos(monster_controller.monster_root.rotation.y), 0.0,
 		-sin(monster_controller.monster_root.rotation.y))
 	var base = monster_controller.monster_root.global_position
-	zones.append({"zone": "knee", "center": knee_left.global_position, "radius": 1.9})
-	zones.append({"zone": "knee", "center": knee_right.global_position, "radius": 1.9})
-	zones.append({"zone": "core", "center": core.global_position, "radius": 2.3})
-	zones.append({"zone": "head",
-		"center": base + Vector3(0, 24.6, 0) + facing * 1.2, "radius": 3.0})
-	zones.append({"zone": "head",
-		"center": base + Vector3(0, 25.7, 0) + facing * 2.6 + side * 1.05,
-		"radius": 0.95})
-	zones.append({"zone": "head",
-		"center": base + Vector3(0, 23.2, 0) + facing * 2.7, "radius": 1.5})
-	zones.append({"zone": "body",
-		"center": base + Vector3(0, 15.5, 0) + side * 5.6, "radius": 2.6})
-	zones.append({"zone": "body",
-		"center": base + Vector3(0, 15.5, 0) - side * 5.6, "radius": 2.6})
-	zones.append({"zone": "body",
-		"center": base + Vector3(0, 16.5, 0), "radius": 5.6})
-	zones.append({"zone": "armor",
-		"center": base + Vector3(0, 21.5, 0) - facing, "radius": 4.6})
+	var knee_left: Vector3 = monster_controller.marker_position("leg_left") + facing * 1.5 + Vector3(0, 0.3, 0)
+	var knee_right: Vector3 = monster_controller.marker_position("leg_right") + facing * 1.5 + Vector3(0, 0.3, 0)
+	var core: Vector3 = monster_controller.marker_position("core") + facing * 3.4 + Vector3(0, 1.0, 0)
+	var head: Vector3 = monster_controller.marker_position("head") + facing * 1.0 + Vector3(0, 1.6, 0)
+	var eye: Vector3 = monster_controller.marker_position("head") + facing * 2.4 + side * 1.05 + Vector3(0, 2.2, 0)
+	var jaw: Vector3 = monster_controller.marker_position("jaw") + facing * 2.2 + Vector3(0, -0.2, 0)
+	var arm_left: Vector3 = monster_controller.marker_position("arm_left")
+	var arm_right: Vector3 = monster_controller.marker_position("arm_right")
+	zones.append({"zone": "knee", "center": knee_left, "radius": 1.9, "part": "leg_left"})
+	zones.append({"zone": "knee", "center": knee_right, "radius": 1.9, "part": "leg_right"})
+	zones.append({"zone": "core", "center": core, "radius": 2.3, "part": "core"})
+	zones.append({"zone": "head", "center": head, "radius": 3.0, "part": "head"})
+	zones.append({"zone": "head", "center": eye, "radius": 0.95, "part": "eye"})
+	zones.append({"zone": "head", "center": jaw, "radius": 1.5, "part": "jaw"})
+	zones.append({"zone": "body", "center": arm_left, "radius": 2.6, "part": "arm_left"})
+	zones.append({"zone": "body", "center": arm_right, "radius": 2.6, "part": "arm_right"})
+	zones.append({"zone": "body", "center": base + Vector3(0, 16.5, 0), "radius": 5.6, "part": "body"})
+	zones.append({"zone": "armor", "center": base + Vector3(0, 21.5, 0) - facing, "radius": 4.6, "part": "body"})
 	return zones
 
 func _raycast_monster(origin: Vector3, dir: Vector3, max_range: float) -> Dictionary:
 	var best_t := max_range
 	var best_zone := ""
+	var best_part := ""
 	var best_point := origin + dir * max_range
 	if monster_controller.monster_state != "dead":
 		for zone in _monster_zones():
@@ -85,6 +88,7 @@ func _raycast_monster(origin: Vector3, dir: Vector3, max_range: float) -> Dictio
 				if surface_t < best_t:
 					best_t = surface_t
 					best_zone = String(zone["zone"])
+					best_part = String(zone.get("part", ""))
 					best_point = origin + dir * surface_t
 	# Buildings block hitscan. A facade closer than the monster eats the
 	# shot, shatters glass and takes collateral instead.
@@ -104,26 +108,67 @@ func _raycast_monster(origin: Vector3, dir: Vector3, max_range: float) -> Dictio
 			best_zone = ""
 			best_point = origin + dir * ground_t
 			blocked = false
-	return {"hit": best_zone != "", "zone": best_zone, "point": best_point,
+	return {"hit": best_zone != "", "zone": best_zone, "part": best_part, "point": best_point,
 		"distance": best_t, "blocked": blocked}
 
-func _damage_monster(base_damage: float, zone: String, point: Vector3) -> void:
+## Damage pipeline for the long run, in order: zone multiplier, weapon
+## wound identity, act armor on lazy body fire, adaptation resistance,
+## core crack and build bonuses, then the act HP gate. Overflow past a
+## gate becomes score and stagger progress instead of a skipped act.
+func _damage_monster(base_damage: float, zone: String, point: Vector3,
+		weapon_id: String = "", part: String = "") -> void:
 	if monster_controller.monster_state == "dead" or game_state.game_over:
 		return
 	var core_exposed = monster_controller.monster_state == "kneel"
-	var damage := MonsterCombatRules.apply_damage(base_damage, zone, core_exposed)
-	monster_controller.monster_hp = maxf(monster_controller.monster_hp - damage, 0.0)
-	if event_bus != null:
-		event_bus.monster_damaged.emit(zone, damage)
-	# Local hit coordinates refine the wound: eye, jaw, arm or leg.
 	var yaw = monster_controller.monster_root.rotation.y
 	var rel = point - monster_controller.monster_root.global_position
 	var local_x = rel.dot(Vector3(cos(yaw), 0.0, -sin(yaw)))
 	var local_z = rel.dot(MovementRules.monster_forward(yaw))
 	var wound := MonsterCombatRules.classify_wound(zone, local_x, point.y)
+	# Marker zones know their exact part. Classification from local space
+	# stays as the fallback for splash and sword hits.
+	if part != "":
+		wound = part
+	var damage := MonsterCombatRules.apply_damage(base_damage, zone, core_exposed)
+	damage *= MonsterCombatRules.weapon_wound_multiplier(weapon_id, wound)
+	damage *= MonsterCombatRules.act_armor_multiplier(zone, wound,
+		game_state.act_index, core_exposed)
+	damage *= MonsterCombatRules.adaptation_multiplier(weapon_id,
+		monster_controller.adapted_weapon, monster_controller.adapt_timer)
+	if monster_controller.monster_state == "retreat":
+		damage *= 0.15
+	if zone == "core" and core_exposed:
+		damage *= float(monster_controller.consequences()["core_damage_multiplier"])
+		damage *= float(game_state.build_modifiers.get("core_damage", 1.0))
+	# Legacy saves from before act gates can load with HP far below the
+	# current floor. Those runs skip the gate instead of feeling immune.
+	var gate_act: int = game_state.act_index
+	if monster_controller.monster_hp \
+			< MonsterCombatRules.act_hp_floor(gate_act) - 3000.0:
+		gate_act = MonsterCombatRules.ACT_HP_FLOORS.size() - 1
+	var gated := MonsterCombatRules.gated_damage(
+		monster_controller.monster_hp, damage, gate_act)
+	var overflow := damage - gated
+	monster_controller.monster_hp = maxf(
+		monster_controller.monster_hp - gated, 0.0)
+	if overflow > 1.0:
+		game_state.add_score(int(overflow * 0.6))
+		if wound in ["leg_left", "leg_right"]:
+			monster_controller.leg_damage += overflow * 0.5
+	if event_bus != null:
+		event_bus.monster_damaged.emit(zone, gated)
 	monster_controller.wound_counts[wound] = int(monster_controller.wound_counts.get(wound, 0)) + 1
-	effect_manager._show_damage_number(point, damage, zone)
-	_wound_fx(wound, point, Vector3(local_x, point.y, local_z), damage)
+	monster_controller.recent_damage += gated
+	if weapon_id != "":
+		monster_controller.damage_history[weapon_id] = \
+			float(monster_controller.damage_history.get(weapon_id, 0.0)) + gated
+	_check_adaptation(weapon_id)
+	_apply_body_part_damage(wound, gated, core_exposed)
+	effect_manager._show_damage_number(point, gated, zone)
+	_wound_fx(wound, point, Vector3(local_x, point.y, local_z), gated)
+	if weapon_manager != null:
+		weapon_manager.award_progress(gated, zone, core_exposed)
+	game_state.add_score(int(gated * (0.35 if zone == "core" and core_exposed else 0.12)))
 	if monster_controller.monster_hurt_timer <= 0.0:
 		monster_controller.monster_hurt_timer = 0.55
 	match MonsterCombatRules.wound_reaction(wound):
@@ -131,16 +176,21 @@ func _damage_monster(base_damage: float, zone: String, point: Vector3) -> void:
 			monster_controller.head_flinch_timer = 0.7
 			audio_manager.play_sound("flesh_hit", -5.0, 1.2)
 		"bite_roar":
-			monster_controller.bite_timer = 0.8
+			monster_controller.bite_timer = maxf(monster_controller.bite_timer, 0.8)
 			monster_controller.attack_timer = maxf(monster_controller.attack_timer, 0.8)
 			if monster_controller.roar_cooldown <= 0.0:
 				_monster_roar(0.65, "jaw")
 		"limp":
 			audio_manager.play_sound("flesh_hit", -5.0, 0.85)
-			monster_controller.leg_damage += damage
-			if monster_controller.leg_damage > MonsterCombatRules.stagger_threshold(monster_controller.staggers_done) * 0.45:
+			monster_controller.leg_damage += gated
+			monster_controller.leg_damage_idle = 0.0
+			var threshold := MonsterCombatRules.stagger_threshold(
+				monster_controller.staggers_done) \
+				* float(monster_controller.consequences()["stagger_threshold_multiplier"])
+			if monster_controller.leg_damage > threshold * 0.45:
 				monster_controller.limp_timer = maxf(monster_controller.limp_timer, 4.0)
-			if monster_controller.monster_state == "walk" and MonsterCombatRules.should_stagger(monster_controller.leg_damage, monster_controller.staggers_done):
+			if monster_controller.monster_state == "walk" \
+					and monster_controller.leg_damage >= threshold:
 				_start_kneel()
 		"core_crack":
 			if core_exposed:
@@ -155,8 +205,80 @@ func _damage_monster(base_damage: float, zone: String, point: Vector3) -> void:
 			monster_controller.attack_timer = maxf(monster_controller.attack_timer, 0.5)
 		_:
 			audio_manager.play_sound("flesh_hit", -8.0)
+	_check_phase_transition()
 	if MonsterCombatRules.monster_defeated(monster_controller.monster_hp):
 		_kill_monster()
+
+func _apply_body_part_damage(wound: String, damage: float,
+		core_exposed: bool) -> void:
+	var part := wound
+	if part == "knee":
+		part = "leg_left"
+	if not monster_controller.body_parts.has(part):
+		return
+	var counted := damage
+	if part == "core" and not core_exposed:
+		counted *= 0.25
+	var entry: Dictionary = monster_controller.body_parts[part]
+	var before_stage := int(entry["stage"])
+	entry["damage"] = float(entry["damage"]) + counted
+	entry["stage"] = MonsterCombatRules.part_stage(part, float(entry["damage"]))
+	monster_controller.body_parts[part] = entry
+	if int(entry["stage"]) > before_stage:
+		var stage := int(entry["stage"])
+		var label := part.replace("_", " ").capitalize()
+		hud_controller.show_message("%s %s!" % [label,
+			"broken" if stage >= 2 else "hurt"], 2.6)
+		audio_manager.play_sound("roar", -5.0, 0.9)
+		effect_manager.add_shake(0.45)
+		game_state.add_score(400 * stage)
+		if weapon_manager != null:
+			weapon_manager.award_upgrade_point(label + " " + ("broken" if stage >= 2 else "hurt"))
+			weapon_manager.spawn_ammo_pickup(
+				player_state.player.global_position + Vector3(3.0, 0, 2.0), 0.8)
+		if event_bus != null:
+			event_bus.body_part_stage.emit(part, stage)
+		monster_controller._update_core_visual()
+
+func _check_adaptation(weapon_id: String) -> void:
+	if monster_controller.adapt_timer > 0.0 \
+			or monster_controller.adapt_cooldown > 0.0:
+		return
+	if game_state.act_index < 3:
+		return
+	var target := MonsterCombatRules.adaptation_target(
+		monster_controller.damage_history)
+	if target == "":
+		return
+	monster_controller.adapted_weapon = target
+	monster_controller.adapt_timer = MonsterCombatRules.ADAPT_DURATION
+	monster_controller.damage_history = {}
+	var index := WeaponData.weapon_index_for_id(target)
+	var name := String(WeaponData.weapon(index)["name"]) if index >= 0 else target
+	hud_controller.show_message(
+		"It is adapting to your %s. Switch weapons!" % name, 3.0)
+	_monster_roar(0.8, "adapt")
+	if event_bus != null:
+		event_bus.monster_adapted.emit(target)
+
+func _check_phase_transition() -> void:
+	var new_phase := MonsterCombatRules.phase_for_hp(monster_controller.monster_hp)
+	if new_phase <= monster_controller.phase:
+		return
+	monster_controller.phase = new_phase
+	monster_controller.stagger_clip_timer = 1.2
+	_monster_roar(1.0, "phase")
+	effect_manager.add_shake(0.7)
+	hud_controller.show_message(
+		"The monster is enraged. It moves and smashes faster."
+		if new_phase >= 3 else
+		"The monster is wounded. It throws cars and climbs buildings now.", 3.4)
+	game_state.add_score(1000)
+	if weapon_manager != null:
+		weapon_manager.spawn_ammo_pickup(
+			player_state.player.global_position + Vector3(-3.0, 0, 2.0), 1.0)
+	if event_bus != null:
+		event_bus.monster_phase_changed.emit(new_phase)
 
 
 ## Blood spray, a persistent wound mark on the body, a ground pool and
@@ -178,6 +300,8 @@ func _wound_fx(wound: String, point: Vector3, local: Vector3,
 		Vector3(local.x, local.y, local.z + 0.25),
 		Color(0.42, 0.03, 0.04, 0.92), 0.0, Vector3(1.0, 1.0, 0.35))
 	decal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	decal.set_meta("wound_part", wound)
+	decal.set_meta("wound_offset", Vector3(0, 0, 0.25))
 	monster_controller.wound_decals.append(decal)
 	if wound == "core":
 		var crack := MF.box(monster_controller.monster_root, Vector3(0.14, 2.6, 0.14),
@@ -185,6 +309,8 @@ func _wound_fx(wound: String, point: Vector3, local: Vector3,
 			Color(1.0, 0.5, 0.15), 0.6, 1.8)
 		crack.rotation.z = game_state.rng.randf_range(-0.7, 0.7)
 		crack.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		crack.set_meta("wound_part", "core")
+		crack.set_meta("wound_offset", Vector3(0, 0, 0.5))
 		monster_controller.wound_decals.append(crack)
 	# Blood reaches the street and pools there.
 	effect_manager._spawn_effect("blood_pool", Vector3(point.x + game_state.rng.randf_range(-1.5, 1.5),
@@ -202,7 +328,7 @@ func _monster_roar(intensity: float, reason: String) -> void:
 	var profile: Dictionary = MonsterCombatRules.ROAR_PROFILE
 	audio_manager.play_sound("roar", -2.0, game_state.rng.randf_range(0.92, 1.05))
 	audio_manager.play_sound("stomp", -7.0, 0.6)
-	var head = monster_controller.monster_root.global_position + Vector3(0, 24.0, 0) \
+	var head: Vector3 = monster_controller.monster_root.global_position + Vector3(0, 24.0, 0) \
 		+ MovementRules.monster_forward(monster_controller.monster_root.rotation.y) * 3.0
 	for i in int(profile["rings"]):
 		var ring = effect_manager._spawn_effect("sound_ring", head,
@@ -230,20 +356,34 @@ func _monster_roar(intensity: float, reason: String) -> void:
 
 func _start_kneel() -> void:
 	monster_controller.monster_state = "kneel"
-	monster_controller.kneel_timer = MonsterCombatRules.KNEEL_TIME
+	monster_controller.kneel_elapsed = 0.0
+	monster_controller.kneel_timer = MonsterCombatRules.core_window(
+		monster_controller.staggers_done, monster_controller.part_stage("core"))
 	monster_controller.staggers_done += 1
 	monster_controller.leg_damage = 0.0
 	monster_controller.limp_timer = 0.0
+	monster_controller.pending_impacts = []
 	_monster_roar(0.9, "kneel")
 	audio_manager.play_sound("stomp", -2.0)
 	effect_manager.add_shake(0.65)
 	effect_manager._hitstop(0.09)
 	hud_controller.show_message("It kneels! The core is exposed. Hit it hard!", 3.2)
+	game_state.add_score(500)
+	if weapon_manager != null:
+		weapon_manager.award_upgrade_point("stagger")
+		# Stagger drops are the ammo economy heartbeat.
+		var at: Vector3 = player_state.player.global_position
+		weapon_manager.spawn_ammo_pickup(at + Vector3(3.5, 0, 1.5), 1.0)
+		weapon_manager.spawn_ammo_pickup(at + Vector3(-3.5, 0, -1.5), 0.7)
+	if event_bus != null:
+		event_bus.monster_staggered.emit(monster_controller.staggers_done)
 	monster_controller._update_core_visual()
 
 func _kill_monster() -> void:
 	monster_controller.monster_state = "dead"
 	monster_controller.death_timer = 0.0
+	monster_controller.pending_impacts = []
+	game_state.replay_unlocked = true
 	_monster_roar(1.0, "death")
 	audio_manager.play_sound("explosion", -2.0)
 	effect_manager.burst_kind("fire", monster_controller.monster_root.global_position + Vector3(0, 17, 0))
@@ -252,4 +392,5 @@ func _kill_monster() -> void:
 		Color(1.0, 0.75, 0.35), 16.0, 0.9)
 	effect_manager.add_shake(0.9)
 	effect_manager._hitstop(0.14)
+	game_state.add_score(5000)
 	game_manager._end_game(true)

@@ -26,9 +26,20 @@ Grab the latest build from the
   game data embedded. Just run it, no unzip and no extra data file.
 - `Starboy-vX.Y.Z-android.apk` for Android phones and tablets.
 
-The Android build is a debug signed prototype APK for playtesting. It is
-not a Play Store release build, so Android may ask you to allow installs
-from your browser or file manager.
+The Android build is signed with the project release key when the
+release workflow has its signing secrets, and falls back to a debug
+signed prototype APK otherwise; the release notes say which. It is not
+a Play Store build, so Android may ask you to allow installs from your
+browser or file manager. If you installed an older debug signed build,
+the first release signed APK may require uninstalling the old build
+once. Future updates keep the same key.
+
+On Windows, download only from the official Releases page above and
+check the file against the `SHA256SUMS` asset in the same release. An
+unsigned build can trigger SmartScreen ("Windows protected your PC")
+because the file has no established publisher reputation yet. That
+warning is about reputation, not a virus verdict. After verifying the
+checksum, choose **More info**, then **Run anyway**.
 
 Release notes for every version come from [CHANGELOG.md](CHANGELOG.md).
 
@@ -37,11 +48,15 @@ Release notes for every version come from [CHANGELOG.md](CHANGELOG.md).
 When a newer release exists, the main menu shows a banner with three
 choices: Update, Changelog, or Later. Update downloads the build for your
 platform, verifies its SHA-256 checksum when GitHub provides one, and
-saves it to your Downloads folder. On Windows, Install and Restart swaps
-the new single exe in for the old one and relaunches; you can also close
-the game and replace the file yourself. On Android, the downloaded APK
-opens for the normal system install confirmation. If you are offline,
-the check fails silently and the game plays as usual.
+saves it to your Downloads folder when the platform allows it and
+verifies it against the release checksum. On Windows, Install and
+Restart backs up the current exe as `Starboy.exe.bak`, swaps in the new
+one, relaunches, and rolls back with a visible message if the swap
+fails. On Android, the game tries to open the installer and otherwise
+shows the exact APK path for a manual install from your files app,
+because a plain Godot export cannot hand Android a content URI without
+a custom template. If you are offline, the check fails silently and
+the game plays as usual.
 
 ## How to play
 
@@ -53,8 +68,9 @@ roads, trees, cars and people. Your own splash damage counts too, so
 bazooka shots into a storefront are a bad idea.
 
 - Knee and shin hits deal bonus damage and build stagger.
-- Enough leg damage makes the monster kneel for 6 seconds.
-- While it kneels, the chest core is exposed and takes triple damage.
+- Enough leg damage makes the monster kneel and exposes the core.
+  Later staggers cost more and the window shrinks.
+- Eye, jaw, arm, leg and core damage persists and changes the fight.
 - Destruction at 60 percent is defeat. Monster health at zero is
   victory.
 - People stroll, check their phones, chat, cross at crosswalks, then
@@ -62,13 +78,28 @@ bazooka shots into a storefront are a bad idea.
   who reach an avenue end escape; people who slip into alleys are
   rescued.
 
-Seven weapons are ready from the start: bazooka, laser blaster, rocket
-launcher, sniper rifle, shotgun, star bow, and iron sword. Each has a
-magazine and a reload, shown next to the weapon name.
+You start with bazooka, laser blaster and iron sword. Rocket launcher,
+shotgun, star bow and sniper rifle unlock through reward choices.
+Every gun has finite reserve ammo and its own reload rhythm. The laser
+overheats, the bow and sniper and sword charge, the shotgun reloads
+shell by shell, and rockets home mildly toward weak points.
 
-The game saves your run automatically: monster health and position,
-destruction, weapon and ammo, player position, people counts and timer.
-Continue on the main menu picks up where you left off.
+A full run is a 25 to 35 minute, seven act arc: First Contact, Market
+Row defense, citizen rescue, monster adaptation, a calm breather that
+turns into a hunt, Harbor End defense, and the Cracked Core climax.
+Objectives, districts and city events keep changing. After objectives
+you pick 1 of 3 rewards: a weapon unlock, upgrade, ammo, repair,
+survival or build modifier. Calm windows are for reloading, rescuing
+and choosing. The HUD shows act, objective, district integrity, people
+safe, score and grade pace. Tutorial prompts teach one thing at a time.
+
+The game saves checkpoints automatically with monster health and
+position, destruction, weapon and ammo, player position, people
+counts, phase, objective, build and score. Continue on the main menu
+shows the checkpoint phase, time and score. Saves are written
+atomically with a backup and checksum, so a corrupt save restores
+instead of eating the run. The results screen grades the run S to D
+with a score breakdown and your build.
 
 ## Controls
 
@@ -98,8 +129,10 @@ Android, landscape:
 - Hold WEAPON: radial weapon wheel. Drag to a weapon, release to equip
 - Pause button top right, or the Android back button
 
-Settings cover master, music and SFX volume, camera sensitivity,
-quality, and fullscreen on PC. They persist between launches.
+Settings cover master, music, SFX and ambience volume, camera
+sensitivity, quality, a performance overlay, and fullscreen on PC.
+They persist between launches. Android starts on Low quality on first
+run; raise it if your phone stays smooth.
 
 ## Build from source
 
@@ -108,7 +141,7 @@ press Play, or use a terminal:
 
 ```sh
 godot --path .
-for suite in gameplay combat destruction architecture; do
+for suite in gameplay combat destruction architecture retention smoke; do
   godot --headless --path . --script "tests/test_${suite}.gd"
 done
 ```
@@ -127,7 +160,7 @@ preset targets arm64, immersive landscape, package name
 `com.starboy.citydefense`, with internet permission only for the update
 check and install permission only for update installs.
 
-Tagged releases are built by GitHub Actions. Pushing a tag like `v0.3.1`
+Tagged releases are built by GitHub Actions. Pushing a tag like `v0.4.0`
 builds the Android APK and the single Windows exe, then publishes them
 on the Releases page with notes from the matching CHANGELOG section.
 Linux is not part of releases.
@@ -165,33 +198,33 @@ shaped procedural meshes and simpler clips, so the project always runs.
 - MultiMesh batches for windows, lane dashes, crosswalks, lamps, and
   traffic cones. Buildings, road segments and trees are individual
   holders so they can be damaged and destroyed
-- Hard caps: 12 cars, 22 NPCs, 40 projectiles, 56 effects, 10 particle
-  bursts, 14 audio players
+- Hard caps: 12 cars, 22 NPCs, 40 projectiles, pooled effect visuals,
+  10 particle bursts, 14 2D audio voices and 24 positional voices with
+  reserved priority slots for roars and explosions
 - One directional shadow. Point lights never cast shadows. The quality
-  setting trades shadows, anti-aliasing and render scale for speed
+  setting trades shadows, anti-aliasing, render scale, visibility range
+  and mesh LOD bias for speed. HUD text is throttled and cached, and
+  synthesized audio prewarms in deferred chunks
+- Exports exclude docs, Blender sources, tests and build folders. See
+  [docs/PERFORMANCE.md](docs/PERFORMANCE.md)
 - Analytic ray versus sphere weak point tests instead of physics queries
   for shooting
 
 ## Prototype status
 
-Version 0.3.1 is a behavior preserving architecture refactor of
-0.3.0: the single gameplay file became cohesive modules for player,
-monster, NPCs, weapons, destruction, city, traffic, UI, and systems,
-wired by one composition root. Saves, settings, and updates from
-0.3.0 keep working. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Version 0.4.0 is the retention and feel pass: a seven act 25 to 35
+minute run with changing objectives, district defense, rescue, monster
+phases and adaptation, weapon unlocks and build rewards, checkpoints,
+score grades and replay, smooth skinning, a district city, music and
+ambience that follow the run, pooled effects, positional audio, atomic
+checksum saves, and basic release signing through GitHub secrets with
+SHA256SUMS. See [docs/SIGNING.md](docs/SIGNING.md) for what is signed,
+what is not, and why SmartScreen may warn.
 
-Version 0.3.0 answers the first Windows playtest: the hero no longer
-runs backward, the avenue is black asphalt, buildings are reflective
-glass towers with storefronts, trees have branches and layered leaves,
-weapon fire and explosions are much heavier, and the monster is a
-scarier spiked kaiju with zone wounds, blood spray and a roar that
-shakes the street. Lighting follows one sun direction with readable
-shade instead of flat glare.
-
-Known limits: balance, phone frame rate, touch feel and final sound
-still need real device playtesting. The monster is stylized rather
-than photoreal, and wound marks follow the monster root instead of
-deforming with the skin.
+Known limits: real clear time, balance, phone frame rate, touch feel
+and final sound still need device playtesting. The monster is stylized
+rather than photoreal, skinning still pinches in extreme poses, and
+rooftop routes are fire escape decks rather than full roof traversal.
 
 All characters, models, and sounds are original. Starboy is not
 affiliated with any existing animated series or film.

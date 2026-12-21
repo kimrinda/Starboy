@@ -10,16 +10,28 @@ func setup(dependencies: Dictionary) -> void:
 	environment_generator = dependencies["environment"]
 	game_state = dependencies["state"]
 
-var settings: Dictionary = SettingsRules.default_settings()
+var settings: Dictionary = SettingsRules.default_settings(OS.get_name())
 var setting_controls: Dictionary = {}
+## Live quality values other modules can read without reaching into the
+## settings dictionary. Also mirrored into game_state metadata.
+var current_visibility_distance := 560.0
+var current_lod_bias := 1.0
+var _applied_quality := -1
 
 func _load_settings() -> void:
 	var config := ConfigFile.new()
 	if config.load(SETTINGS_PATH) == OK:
 		var raw := {}
-		for key in SettingsRules.default_settings().keys():
-			raw[key] = config.get_value("settings", key, SettingsRules.default_settings()[key])
-		settings = SettingsRules.normalize_settings(raw)
+		var defaults := SettingsRules.default_settings(OS.get_name())
+		for key in defaults.keys():
+			raw[key] = config.get_value("settings", key, defaults[key])
+		settings = SettingsRules.normalize_settings(raw, OS.get_name())
+	else:
+		# First run: Android starts on low quality, desktop on medium.
+		# Persist immediately so the choice is stable and visible in the
+		# settings screen instead of being recomputed every launch.
+		settings = SettingsRules.default_settings(OS.get_name())
+		_save_settings()
 
 func _save_settings() -> void:
 	var config := ConfigFile.new()
@@ -32,6 +44,7 @@ func _apply_settings() -> void:
 		"Master": float(settings["master_volume"]),
 		"Music": float(settings["music_volume"]),
 		"SFX": float(settings["sfx_volume"]),
+		"Ambience": float(settings.get("ambience_volume", 0.7)),
 	}
 	for bus_name in volumes.keys():
 		var index := AudioServer.get_bus_index(bus_name)
@@ -44,6 +57,11 @@ func _apply_settings() -> void:
 	var profile := SettingsRules.quality_profile(quality)
 	game_state.particle_scale = float(profile["particle_scale"])
 	game_state.effect_cap = int(profile["effect_cap"])
+	current_visibility_distance = float(profile["visibility_distance"])
+	current_lod_bias = float(profile["lod_bias"])
+	game_state.set_meta("visibility_distance", current_visibility_distance)
+	game_state.set_meta("lod_bias", current_lod_bias)
+	game_state.set_meta("audio_voices", int(profile["audio_voices"]))
 	if environment_generator.sun != null:
 		# Low quality keeps a shorter shadow range instead of dropping
 		# shadows, so shade and contact stay readable on Android.
@@ -56,7 +74,41 @@ func _apply_settings() -> void:
 		viewport.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X,
 			Viewport.MSAA_4X][quality]
 		viewport.scaling_3d_scale = float(profile["scaling"])
+		viewport.positional_shadow_atlas_size = int(
+			profile["positional_shadow_atlas"])
 	if OS.get_name() != "Android":
 		DisplayServer.window_set_mode(
 			DisplayServer.WINDOW_MODE_FULLSCREEN if bool(settings["fullscreen"])
 			else DisplayServer.WINDOW_MODE_WINDOWED)
+	if quality != _applied_quality:
+		_applied_quality = quality
+		# Traversing the world is only worth it when the tier changes,
+		# not on every volume slider tick.
+		apply_visibility_hooks.call_deferred()
+
+
+## Applies the quality profile visibility range and mesh LOD bias to the
+## built world. Safe to call again after a world rebuild; modules that
+## spawn new geometry later can call apply_visibility_hooks(new_root).
+func apply_visibility_hooks(root: Node = null) -> void:
+	var target := root
+	if target == null:
+		target = get_tree().current_scene
+	if target == null:
+		return
+	_apply_visibility_recursive(target)
+
+
+func _apply_visibility_recursive(node: Node) -> void:
+	if node is GeometryInstance3D:
+		var geometry := node as GeometryInstance3D
+		# Never shorten a range another system set deliberately below the
+		# profile distance (small props, particles); only cap the far end.
+		if geometry.visibility_range_end <= 0.0 \
+				or geometry.visibility_range_end > current_visibility_distance:
+			geometry.visibility_range_end = current_visibility_distance
+			geometry.visibility_range_end_margin = 24.0
+	if node is MeshInstance3D:
+		(node as MeshInstance3D).lod_bias = current_lod_bias
+	for child in node.get_children():
+		_apply_visibility_recursive(child)

@@ -1,9 +1,16 @@
 class_name HudController
 extends CanvasLayer
 
+const Perf := preload("res://systems/performance/performance_metrics.gd")
+const Director := preload("res://systems/progression/run_director.gd")
+
+signal reward_chosen(upgrade_id: String)
+signal phase_changed(phase_id: String)
+
 
 var destruction_manager: Node
 var monster_controller: Node
+var monster_ai: Node
 var npc_controller: Node
 var player_state: Node
 var destruction_registry: Node
@@ -11,10 +18,13 @@ var game_state: Node
 var touch_controller: Node
 var weapon_manager: Node
 var radial_wheel_node: Node
+var save_manager: Node
+var audio_manager: Node
 
 func setup(dependencies: Dictionary) -> void:
 	destruction_manager = dependencies["destruction"]
 	monster_controller = dependencies["monster"]
+	monster_ai = dependencies.get("monster_ai")
 	npc_controller = dependencies["npc"]
 	player_state = dependencies["player_state"]
 	destruction_registry = dependencies["registry"]
@@ -22,6 +32,8 @@ func setup(dependencies: Dictionary) -> void:
 	touch_controller = dependencies["touch"]
 	weapon_manager = dependencies["weapons"]
 	radial_wheel_node = dependencies["radial"]
+	save_manager = dependencies.get("save")
+	audio_manager = dependencies.get("audio")
 
 var hud_layer: CanvasLayer
 var hud_root: Control
@@ -40,6 +52,41 @@ var message_timer := 0.0
 var slot_labels: Array = []
 var crosshair_label: Label
 var radial_wheel: Control
+var performance_label: Label
+var performance_overlay_enabled := false
+# HUD update caches. Text shaping and the destruction breakdown are the
+# expensive parts, so they refresh on a throttle and only when the cached
+# string actually changes. Bars still move every frame.
+var _text_timer := 0.0
+var _overlay_timer := 0.0
+var _cache: Dictionary = {}
+# Retention state: phase, build, rewards, banners and toasts.
+var phase_label: Label
+var tracker_label: Label
+var score_label: Label
+var district_bar: ProgressBar
+var rescue_bar: ProgressBar
+var rescue_label: Label
+var banner_label: Label
+var banner_sub_label: Label
+var toast_label: Label
+var tutorial_label: Label
+var reward_panel: PanelContainer
+var reward_title: Label
+var reward_buttons: Array = []
+var reward_choices: Array = []
+var build: Dictionary = {}
+var reward_slot := 0
+var auto_reward_choices := false
+var tutorial_enabled := true
+var _phase_index := -1
+var _banner_timer := 0.0
+var _toast_timer := 0.0
+var _toast_queue: Array = []
+var _last_elapsed := -1.0
+var _last_rescued := 0
+var _last_escaped := 0
+var _build_restored := false
 
 func _label(parent: Control, text: String, size: int,
 		color: Color = Color.WHITE) -> Label:
@@ -92,6 +139,18 @@ func _build_hud() -> void:
 	breakdown_label = _label(left_box, "", 13, Color(1, 1, 1, 0.8))
 	_label(left_box, "STARBOY", 14, Color(1.0, 0.85, 0.4))
 	player_bar = _bar(left_box, Color(1.0, 0.75, 0.25), 250.0)
+	phase_label = _label(left_box, "", 15, Color(0.65, 0.9, 1.0))
+	tracker_label = _label(left_box, "", 13, Color(1, 1, 1, 0.85))
+	tracker_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tracker_label.custom_minimum_size = Vector2(300, 0)
+	_label(left_box, "DISTRICT INTEGRITY", 11, Color(0.7, 1.0, 0.8, 0.8))
+	district_bar = _bar(left_box, Color(0.4, 0.95, 0.6), 250.0)
+	district_bar.custom_minimum_size = Vector2(250, 8)
+	rescue_label = _label(left_box, "PEOPLE SAFE 0", 11,
+		Color(0.8, 0.9, 1.0, 0.85))
+	rescue_bar = _bar(left_box, Color(0.45, 0.8, 1.0), 250.0)
+	rescue_bar.custom_minimum_size = Vector2(250, 8)
+	score_label = _label(left_box, "", 14, Color(1.0, 0.9, 0.55))
 	# Top center: objective and monster health.
 	var center_box := VBoxContainer.new()
 	center_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -115,6 +174,32 @@ func _build_hud() -> void:
 	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	message_label.visible = false
+	banner_label = _label(hud_root, "", 42, Color(1.0, 0.88, 0.45))
+	banner_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	banner_label.position = Vector2(-420, 120)
+	banner_label.custom_minimum_size = Vector2(840, 56)
+	banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner_label.visible = false
+	banner_sub_label = _label(hud_root, "", 19, Color(0.92, 0.96, 1.0))
+	banner_sub_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	banner_sub_label.position = Vector2(-420, 182)
+	banner_sub_label.custom_minimum_size = Vector2(840, 30)
+	banner_sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner_sub_label.visible = false
+	toast_label = _label(hud_root, "", 18, Color(0.75, 1.0, 0.85))
+	toast_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	toast_label.position = Vector2(-420, 222)
+	toast_label.custom_minimum_size = Vector2(840, 28)
+	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	toast_label.visible = false
+	tutorial_label = _label(hud_root, "", 17, Color(1, 1, 1, 0.92))
+	tutorial_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	tutorial_label.position = Vector2(-420, -86)
+	tutorial_label.custom_minimum_size = Vector2(840, 30)
+	tutorial_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tutorial_label.visible = false
+	_build_reward_panel()
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	# Bottom right: current weapon, ammo and cooldown. Clean and small.
 	var weapon_box := VBoxContainer.new()
 	weapon_box.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -141,6 +226,10 @@ func _build_hud() -> void:
 		14, Color(1, 1, 1, 0.55))
 	hint.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	hint.position = Vector2(16, -30)
+	performance_label = _label(hud_root, "", 13, Color(0.75, 1.0, 0.85, 0.9))
+	performance_label.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	performance_label.position = Vector2(16, -92)
+	performance_label.visible = performance_overlay_enabled
 	# Weapon radial wheel, centered, hidden until Tab or touch hold.
 	radial_wheel = radial_wheel_node
 	radial_wheel.set_anchors_preset(Control.PRESET_CENTER)
@@ -152,14 +241,300 @@ func _build_hud() -> void:
 	touch_controller.set_touch_mode(DisplayServer.is_touchscreen_available()
 		or OS.get_name() == "Android")
 
+
+func _build_reward_panel() -> void:
+	reward_panel = PanelContainer.new()
+	reward_panel.set_anchors_preset(Control.PRESET_CENTER)
+	reward_panel.position = Vector2(-430, -210)
+	reward_panel.custom_minimum_size = Vector2(860, 420)
+	reward_panel.process_mode = Node.PROCESS_MODE_ALWAYS
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.04, 0.09, 0.18, 0.96)
+	style.border_color = Color(1.0, 0.78, 0.25, 0.95)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(14)
+	style.set_content_margin_all(22)
+	reward_panel.add_theme_stylebox_override("panel", style)
+	hud_root.add_child(reward_panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 14)
+	reward_panel.add_child(box)
+	reward_title = _label(box, "CHOOSE AN UPGRADE", 34,
+		Color(1.0, 0.88, 0.45))
+	reward_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var subtitle := _label(box,
+		"Checkpoint saved. Pick 1 of 3 for the next phase. Keys 1 to 3 work too.",
+		16, Color(0.9, 0.94, 1.0))
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_child(row)
+	for i in 3:
+		var button := Button.new()
+		button.custom_minimum_size = Vector2(258, 190)
+		button.focus_mode = Control.FOCUS_NONE
+		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		button.add_theme_font_size_override("font_size", 20)
+		var index := i
+		button.pressed.connect(func() -> void: _choose_reward(index))
+		row.add_child(button)
+		reward_buttons.append(button)
+	reward_panel.visible = false
+
+
+func build_modifiers() -> Dictionary:
+	return Director.build_modifiers(build)
+
+
+func current_build() -> Dictionary:
+	return build.duplicate()
+
+
+func restore_build(saved_build: Dictionary, saved_slot: int) -> void:
+	build = saved_build.duplicate()
+	reward_slot = maxi(saved_slot, 0)
+	_build_restored = true
+
+
+func show_phase_banner(title: String, subtitle: String) -> void:
+	if banner_label == null:
+		return
+	banner_label.text = title
+	banner_sub_label.text = subtitle
+	banner_label.visible = true
+	banner_sub_label.visible = true
+	_banner_timer = 3.6
+
+
+func show_unlock_toast(text: String) -> void:
+	_toast_queue.append(text)
+
+
+func show_reward_choice() -> void:
+	if reward_panel == null or reward_panel.visible:
+		return
+	# Authoritative reward flow is the act director in GameState. The
+	# older timed Director choices stay only as a fallback if no act
+	# reward is pending, so the player never sees two build systems.
+	if game_state != null and not game_state.pending_reward_choices.is_empty():
+		reward_choices = []
+		for reward_id in game_state.pending_reward_choices:
+			var reward: Dictionary = GameStateRules.reward(String(reward_id)).duplicate()
+			reward["id"] = String(reward_id)
+			reward["description"] = String(reward.get("text", ""))
+			reward["max_picks"] = 1
+			reward_choices.append(reward)
+	else:
+		reward_choices = Director.reward_choices(reward_slot, build)
+	if reward_choices.is_empty():
+		reward_slot += 1
+		return
+	reward_title.text = "PHASE REWARD: CHOOSE 1 OF 3"
+	for i in reward_buttons.size():
+		var button: Button = reward_buttons[i]
+		if i < reward_choices.size():
+			var upgrade: Dictionary = reward_choices[i]
+			var owned := int(build.get(String(upgrade["id"]), 0))
+			button.text = "%d. %s\n\n%s\n\nOwned: %d / %d" % [i + 1,
+				String(upgrade["name"]), String(upgrade["description"]),
+				owned, int(upgrade["max_picks"])]
+			button.visible = true
+		else:
+			button.visible = false
+	reward_panel.visible = true
+	get_tree().paused = true
+	if audio_manager != null:
+		audio_manager.play_sound("unlock", -8.0)
+
+
+func _choose_reward(index: int) -> void:
+	if index < 0 or index >= reward_choices.size():
+		return
+	var upgrade: Dictionary = reward_choices[index]
+	var upgrade_id := String(upgrade["id"])
+	if game_state != null and upgrade_id in game_state.pending_reward_choices \
+			and monster_ai != null and monster_ai.has_method("apply_reward_choice"):
+		monster_ai.apply_reward_choice(upgrade_id)
+		build[upgrade_id] = int(build.get(upgrade_id, 0)) + 1
+	else:
+		build[upgrade_id] = int(build.get(upgrade_id, 0)) + 1
+		reward_slot += 1
+	reward_panel.visible = false
+	get_tree().paused = false
+	show_unlock_toast("Unlocked: %s x%d. %s" % [String(upgrade["name"]),
+		int(build[upgrade_id]), Director.build_summary(build)])
+	if audio_manager != null:
+		audio_manager.play_sound("checkpoint", -8.0)
+	_register_checkpoint()
+	reward_chosen.emit(upgrade_id)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if reward_panel != null and reward_panel.visible \
+			and event is InputEventKey and event.pressed \
+			and not event.echo:
+		var key := (event as InputEventKey).keycode
+		if key in [KEY_1, KEY_2, KEY_3]:
+			_choose_reward(int(key) - int(KEY_1))
+
+
+func _register_checkpoint() -> void:
+	if save_manager == null:
+		return
+	save_manager.register_additive_state("build", build.duplicate())
+	save_manager.register_additive_state("reward_slot", reward_slot)
+	save_manager.register_additive_state("phase_index",
+		maxi(_phase_index, 0))
+	if game_state != null and String(game_state.state) == "playing":
+		save_manager._save_run()
+
+
+func _reset_retention_for_new_run() -> void:
+	build = {}
+	reward_slot = 0
+	_phase_index = -1
+	_build_restored = false
+	_last_rescued = 0
+	_last_escaped = 0
+	_toast_queue.clear()
+	if reward_panel != null:
+		reward_panel.visible = false
+
+
+func _update_retention(delta: float) -> void:
+	var elapsed := float(game_state.elapsed)
+	if _last_elapsed >= 0.0 and elapsed < _last_elapsed - 1.0:
+		_reset_retention_for_new_run()
+	_last_elapsed = elapsed
+	if not _build_restored and save_manager != null:
+		var loaded: Dictionary = save_manager.loaded_additive_state
+		if loaded.has("build"):
+			restore_build(loaded["build"],
+				int(loaded.get("reward_slot", 0)))
+		else:
+			_build_restored = true
+	# Banner and toast timers run on the fast path.
+	if _banner_timer > 0.0:
+		_banner_timer -= delta
+		if _banner_timer <= 0.0:
+			banner_label.visible = false
+			banner_sub_label.visible = false
+	if _toast_timer > 0.0:
+		_toast_timer -= delta
+		if _toast_timer <= 0.0:
+			toast_label.visible = false
+	elif not _toast_queue.is_empty():
+		toast_label.text = String(_toast_queue.pop_front())
+		toast_label.visible = true
+		_toast_timer = 3.2
+	var phase := Director.phase_for_elapsed(elapsed)
+	var phase_index := int(phase["index"])
+	if phase_index != _phase_index:
+		var first := _phase_index < 0
+		_phase_index = phase_index
+		show_phase_banner(String(phase["title"]),
+			String(phase["objective"]))
+		phase_changed.emit(String(phase["id"]))
+		if not first:
+			show_unlock_toast("Checkpoint saved: "
+				+ String(phase["title"]).to_lower().capitalize())
+			if audio_manager != null:
+				audio_manager.play_sound("checkpoint", -10.0)
+		_register_checkpoint()
+	# Rescue feedback the moment it happens.
+	if npc_controller.npc_rescued > _last_rescued:
+		show_unlock_toast("Resident rescued. Keep them coming.")
+	if npc_controller.npc_escaped > _last_escaped:
+		show_unlock_toast("A resident escaped the avenue.")
+	_last_rescued = npc_controller.npc_rescued
+	_last_escaped = npc_controller.npc_escaped
+	if game_state != null and not game_state.pending_reward_choices.is_empty() \
+			and String(game_state.state) == "playing" \
+			and reward_panel != null and not reward_panel.visible:
+		show_reward_choice()
+	# Timed rewards are disabled by default now that act rewards drive
+	# the build. Kept behind the flag for smoke tests only.
+	if auto_reward_choices and reward_slot < Director.REWARD_TIMES.size() \
+			and elapsed >= float(Director.REWARD_TIMES[reward_slot]) \
+			and String(game_state.state) == "playing":
+		show_reward_choice()
+
+
+func _refresh_retention_text() -> void:
+	var elapsed := float(game_state.elapsed)
+	var act: Dictionary = game_state.current_act() if game_state != null else {}
+	_set_label_cached("phase", phase_label, "ACT %d/%d: %s - %s" % [
+		int(game_state.act_index) + 1, GameStateRules.act_count(),
+		String(act.get("name", "Hold the city")),
+		String(act.get("district", ""))])
+	var tracker: String = game_state.objective_text() if game_state != null else ""
+	if game_state != null and float(game_state.calm_timer) > 0.0:
+		tracker += "\nCalm window: reload, rescue, reposition."
+	elif game_state != null and not game_state.pending_reward_choices.is_empty():
+		tracker += "\nChoose your reward."
+	else:
+		tracker += "\nReward after this objective."
+	_set_label_cached("tracker", tracker_label, tracker)
+	_set_bar_cached("district", district_bar,
+		100.0 - destruction_manager.destruction_percent)
+	var safe: int = npc_controller.npc_rescued + npc_controller.npc_escaped
+	var total_people: int = maxi(npc_controller.npcs.size(), 1)
+	_set_bar_cached("rescue", rescue_bar,
+		float(safe) / float(total_people) * 100.0)
+	_set_label_cached("rescue_label", rescue_label,
+		"PEOPLE SAFE %d / %d  (%d rescued, %d escaped, %d down)" % [
+			safe, total_people, npc_controller.npc_rescued,
+			npc_controller.npc_escaped, npc_controller.npc_casualties])
+	var score := Director.score_run({
+		"destruction_percent": destruction_manager.destruction_percent,
+		"npc_rescued": npc_controller.npc_rescued,
+		"npc_escaped": npc_controller.npc_escaped,
+		"npc_casualties": npc_controller.npc_casualties,
+		"staggers_done": monster_controller.staggers_done,
+		"timer": elapsed, "won": false,
+		"monster_hp_fraction": monster_controller.monster_hp
+			/ MonsterCombatRules.MONSTER_MAX_HP,
+		"build": build})
+	var live_grade := GameStateRules.run_grade(
+		destruction_manager.destruction_percent, npc_controller.npc_casualties,
+		npc_controller.npc_rescued, elapsed, int(game_state.deaths),
+		int(game_state.checkpoint_restores))
+	_set_label_cached("score", score_label, "SCORE %d  GRADE PACE %s" % [
+		int(game_state.score) + int(score["total"]) / 10, live_grade])
+	var prompt := Director.tutorial_prompt(elapsed) \
+		if tutorial_enabled else ""
+	if _cache.get("tutorial", "") != prompt:
+		_cache["tutorial"] = prompt
+		tutorial_label.text = prompt
+		tutorial_label.visible = prompt != ""
+
+
 func _refresh_slots() -> void:
 	if weapon_label == null:
 		return
-	weapon_label.text = String(WeaponData.weapon(weapon_manager.weapon_index)["name"]).to_upper()
+	var weapon_name: String = weapon_manager.weapon_display_name(
+		weapon_manager.weapon_index).to_upper() \
+		if weapon_manager.has_method("weapon_display_name") else String(
+		WeaponData.weapon(weapon_manager.weapon_index)["name"]).to_upper()
+	if _cache.get("weapon_name", "") != weapon_name:
+		_cache["weapon_name"] = weapon_name
+		weapon_label.text = weapon_name
+	var slot_key := "%d:%s" % [weapon_manager.weapon_index,
+		str(weapon_manager.unlocked) if "unlocked" in weapon_manager else ""]
+	if String(_cache.get("slot_key", "")) == slot_key:
+		return
+	_cache["slot_key"] = slot_key
 	for i in slot_labels.size():
 		var slot: Label = slot_labels[i]
+		var locked: bool = weapon_manager.has_method("is_unlocked") \
+			and not weapon_manager.is_unlocked(i)
+		slot.text = "%d %s%s" % [i + 1,
+			String(WeaponData.weapon(i)["name"]).split(" ")[0],
+			" LOCKED" if locked else ""]
 		slot.add_theme_color_override("font_color",
-			Color(1.0, 0.85, 0.3) if i == weapon_manager.weapon_index else Color(1, 1, 1, 0.6))
+			Color(1.0, 0.85, 0.3) if i == weapon_manager.weapon_index \
+			else Color(1, 0.45, 0.4, 0.75) if locked else Color(1, 1, 1, 0.6))
 
 func show_message(text: String, duration: float) -> void:
 	if message_label == null:
@@ -168,48 +543,124 @@ func show_message(text: String, duration: float) -> void:
 	message_label.visible = true
 	message_timer = duration
 
-func _update_hud(_delta: float) -> void:
+
+func set_performance_overlay_enabled(enabled: bool) -> void:
+	performance_overlay_enabled = enabled
+	if performance_label != null:
+		performance_label.visible = enabled
+		_overlay_timer = 0.0
+
+
+func _set_label_cached(key: String, label: Label, text: String) -> void:
+	if _cache.get(key, "") != text:
+		_cache[key] = text
+		label.text = text
+
+
+func _set_bar_cached(key: String, bar: ProgressBar, value: float,
+		epsilon: float = 0.05) -> void:
+	if absf(float(_cache.get(key, -100000.0)) - value) > epsilon:
+		_cache[key] = value
+		bar.value = value
+
+
+## One pass over the registry instead of four category scans per frame.
+func _breakdown_text() -> String:
+	var totals := {"building": 0.0, "road": 0.0, "tree": 0.0, "car": 0.0}
+	var damaged := {"building": 0.0, "road": 0.0, "tree": 0.0, "car": 0.0}
+	for entry in destruction_registry.destructibles:
+		var kind := String(entry.get("kind", ""))
+		if not totals.has(kind):
+			continue
+		var weight := float(entry.get("weight",
+			DestructionCalculator.destruction_weight(kind)))
+		totals[kind] = float(totals[kind]) + weight
+		damaged[kind] = float(damaged[kind]) + weight * clampf(
+			float(entry.get("damage", 0.0)), 0.0, 1.0)
+	var percents: Array = []
+	for kind in ["building", "road", "tree", "car"]:
+		var total := float(totals[kind])
+		percents.append(0.0 if total <= 0.0 else clampf(
+			float(damaged[kind]) / total * 100.0, 0.0, 100.0))
+	return "Buildings %.0f%%  Roads %.0f%%  Trees %.0f%%  Cars %.0f%%\nPeople: %d down, %d rescued, %d escaped" % [
+		percents[0], percents[1], percents[2], percents[3],
+		npc_controller.npc_casualties, npc_controller.npc_rescued,
+		npc_controller.npc_escaped]
+
+
+func _update_hud(delta: float) -> void:
 	if destruction_bar == null or not hud_root.visible:
 		return
-	destruction_bar.value = destruction_manager.destruction_percent
-	destruction_label.text = "CITY DESTRUCTION %.1f%% / %d%%" % [
-		destruction_manager.destruction_percent, int(DestructionCalculator.DESTRUCTION_LIMIT_PERCENT)]
-	destruction_label.add_theme_color_override("font_color",
-		Color(1.0, 0.4, 0.3) if destruction_manager.destruction_percent > 42.0
-		else Color(1.0, 0.75, 0.45))
-	breakdown_label.text = "Buildings %.0f%%  Roads %.0f%%  Trees %.0f%%  Cars %.0f%%\nPeople: %d down, %d rescued, %d escaped" % [
-		DestructionCalculator.category_destruction_percent(destruction_registry.destructibles, "building"),
-		DestructionCalculator.category_destruction_percent(destruction_registry.destructibles, "road"),
-		DestructionCalculator.category_destruction_percent(destruction_registry.destructibles, "tree"),
-		DestructionCalculator.category_destruction_percent(destruction_registry.destructibles, "car"),
-		npc_controller.npc_casualties, npc_controller.npc_rescued, npc_controller.npc_escaped]
-	player_bar.value = player_state.player_hp
-	monster_bar.value = monster_controller.monster_hp
-	timer_label.text = "%d:%02d" % [int(game_state.elapsed) / 60, int(game_state.elapsed) % 60]
+	_update_retention(delta)
+	# Fast path every frame: bars and crosshair only, all cached.
+	_set_bar_cached("destruction_bar", destruction_bar,
+		destruction_manager.destruction_percent)
+	_set_bar_cached("player_bar", player_bar, player_state.player_hp)
+	_set_bar_cached("monster_bar", monster_bar, monster_controller.monster_hp)
 	var weapon := WeaponData.weapon(weapon_manager.weapon_index)
-	var magazine := int(weapon["magazine"])
-	if weapon_manager.reload_timer > 0.0:
-		ammo_label.text = "RELOADING..."
-	elif magazine <= 0:
-		ammo_label.text = "AMMO INF"
-	else:
-		ammo_label.text = "AMMO %d / %d" % [int(weapon_manager.ammo[weapon_manager.weapon_index]), magazine]
 	var cooldown_total := maxf(float(weapon["fire_rate"]), 0.01)
-	cooldown_bar.value = 100.0 * (1.0 - clampf(weapon_manager.fire_cooldown / cooldown_total, 0.0, 1.0))
-	crosshair_label.visible = game_state.state == "playing"
-	if monster_controller.monster_state == "kneel":
-		objective_label.text = "CORE EXPOSED - %.1fs" % maxf(monster_controller.kneel_timer, 0.0)
-		objective_label.add_theme_color_override("font_color", Color(1.0, 0.6, 0.25))
-	elif monster_controller.monster_state == "dead":
-		objective_label.text = "MONSTER DOWN"
-		objective_label.add_theme_color_override("font_color", Color(0.55, 1.0, 0.6))
-	elif not monster_controller.monster_target.is_empty():
-		objective_label.text = "MONSTER IS SMASHING A %s" % \
-			String(monster_controller.monster_target["kind"]).to_upper()
-		objective_label.add_theme_color_override("font_color", Color.WHITE)
-	else:
-		objective_label.text = "STOP THE MONSTER"
-		objective_label.add_theme_color_override("font_color", Color.WHITE)
+	_set_bar_cached("cooldown_bar", cooldown_bar,
+		100.0 * (1.0 - clampf(weapon_manager.fire_cooldown / cooldown_total,
+			0.0, 1.0)), 0.5)
+	var crosshair_visible: bool = game_state.state == "playing"
+	if crosshair_label.visible != crosshair_visible:
+		crosshair_label.visible = crosshair_visible
+	# Ammo can change on a shot, so it stays on the fast path but cached.
+	var magazine := int(weapon["magazine"])
+	var reserve := int(weapon_manager.reserve_ammo[weapon_manager.weapon_index]) \
+		if weapon_manager.reserve_ammo.size() > weapon_manager.weapon_index else 0
+	var ammo_text := "RELOADING..." if weapon_manager.reload_timer > 0.0 \
+		else "AMMO INF" if magazine <= 0 else "AMMO %d / %d  RESERVE %d" % [
+			int(weapon_manager.ammo[weapon_manager.weapon_index]), magazine, reserve]
+	if String(weapon["id"]) == "laser":
+		ammo_text += "  HEAT %d%%%s" % [int(weapon_manager.heat),
+			" VENTING" if weapon_manager.overheated else ""]
+	var charge: float = weapon_manager.charge_fraction() \
+		if weapon_manager.has_method("charge_fraction") else 0.0
+	if charge > 0.02:
+		ammo_text += "  CHARGE %d%%" % int(charge * 100.0)
+	_set_label_cached("ammo", ammo_label, ammo_text)
+	_refresh_slots()
+	# Throttled text path: destruction label, breakdown, timer, objective.
+	_text_timer -= delta
+	if _text_timer <= 0.0:
+		_text_timer = 0.12
+		_set_label_cached("destruction", destruction_label,
+			"CITY DESTRUCTION %.1f%% / %d%%" % [
+				destruction_manager.destruction_percent,
+				int(DestructionCalculator.DESTRUCTION_LIMIT_PERCENT)])
+		var danger: bool = destruction_manager.destruction_percent > 42.0
+		if bool(_cache.get("danger", false)) != danger:
+			_cache["danger"] = danger
+			destruction_label.add_theme_color_override("font_color",
+				Color(1.0, 0.4, 0.3) if danger else Color(1.0, 0.75, 0.45))
+		_set_label_cached("breakdown", breakdown_label, _breakdown_text())
+		_refresh_retention_text()
+		_set_label_cached("timer", timer_label, "%d:%02d" % [
+			int(game_state.elapsed) / 60, int(game_state.elapsed) % 60])
+		var objective: String = game_state.objective_text().to_upper() \
+			if game_state != null else "STOP THE MONSTER"
+		var objective_color := Color.WHITE
+		if monster_controller.monster_state == "kneel":
+			objective = "CORE EXPOSED - %.1fs" % maxf(
+				monster_controller.kneel_timer, 0.0)
+			objective_color = Color(1.0, 0.6, 0.25)
+		elif monster_controller.monster_state == "dead":
+			objective = "MONSTER DOWN"
+			objective_color = Color(0.55, 1.0, 0.6)
+		elif not monster_controller.monster_target.is_empty():
+			objective = "MONSTER IS SMASHING A %s" % String(
+				monster_controller.monster_target["kind"]).to_upper()
+		if _cache.get("objective", "") != objective:
+			_cache["objective"] = objective
+			objective_label.text = objective
+			objective_label.add_theme_color_override(
+				"font_color", objective_color)
+	if performance_overlay_enabled and performance_label != null:
+		_overlay_timer -= delta
+		if _overlay_timer <= 0.0:
+			_overlay_timer = 0.5
+			performance_label.text = Perf.report_text()
 
 
 # --- Touch controls ------------------------------------------------------------------------

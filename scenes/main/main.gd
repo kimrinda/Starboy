@@ -51,6 +51,10 @@ func _ready() -> void:
 	dependencies["updates"]._check_for_updates()
 
 
+func _exit_tree() -> void:
+	MeshFactory.release_city_kit_template()
+
+
 func _build_world() -> void:
 	# Build order matches the 0.3.0 entry point exactly: settings and
 	# audio first, then environment and city, actors, pools, and UI.
@@ -63,6 +67,10 @@ func _build_world() -> void:
 	registry.obstacles = city_data.get("obstacles", [])
 	registry.building_boxes = city_data.get("building_boxes", [])
 	registry.crosswalks = city_data.get("crosswalks", registry.crosswalks)
+	for field in ["zones", "objectives", "protect_targets", "shelters",
+			"rescue_exits", "doors", "pickups", "event_props",
+			"traffic_lights", "rooftop_routes", "alleys", "buildings"]:
+		registry.set(field, city_data.get(field, []))
 	dependencies["player"]._build_player()
 	dependencies["monster"]._build_monster()
 	dependencies["traffic"]._build_traffic()

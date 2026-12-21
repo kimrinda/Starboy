@@ -26,14 +26,19 @@ func setup(dependencies: Dictionary) -> void:
 	game_state = dependencies["state"]
 
 var projectiles: Array = []
+var _root_pool: Array = []
 
 func _spawn_projectile(weapon: Dictionary, from: Vector3, dir: Vector3) -> void:
 	if projectiles.size() >= MAX_PROJECTILES:
 		var old: Dictionary = projectiles.pop_front()
-		(old["node"] as Node).queue_free()
-	var node := Node3D.new()
+		_release_projectile_node(old["node"])
+	var node: Node3D = _root_pool.pop_back() if not _root_pool.is_empty() else Node3D.new()
+	if node.get_parent() == null:
+		add_child(node)
 	node.position = from
-	add_child(node)
+	node.rotation = Vector3.ZERO
+	node.scale = Vector3.ONE
+	node.visible = true
 	var color: Color = weapon["color"]
 	var flame: MeshInstance3D = null
 	match String(weapon["id"]):
@@ -78,7 +83,25 @@ func _update_projectiles(delta: float) -> void:
 		if weapon_id == "bazooka":
 			velocity.y -= 3.2 * delta
 		elif weapon_id == "bow":
-			velocity.y -= 6.5 * delta
+			# A full draw flies flatter. Charge is stored on the weapon
+			# dictionary the manager built for this shot.
+			velocity.y -= lerpf(6.5, 2.2,
+				float(weapon.get("charge_fraction", 0.0))) * delta
+		elif weapon_id == "rocket" and monster_controller.monster_state != "dead":
+			# Mild homing is the rocket identity against the dumbfire
+			# bazooka: steer toward the nearest weak point, never snap.
+			var best_center := Vector3.ZERO
+			var best_dist := 1e9
+			for zone in monster_combat._monster_zones():
+				var center: Vector3 = zone["center"]
+				var dist := node.position.distance_to(center)
+				if dist < best_dist:
+					best_dist = dist
+					best_center = center
+			if best_dist < 90.0 and best_dist > 4.0:
+				var speed := velocity.length()
+				var desired := (best_center - node.position).normalized() * speed
+				velocity = velocity.lerp(desired, clampf(delta * 1.6, 0.0, 1.0))
 		proj["velocity"] = velocity
 		proj["life"] = float(proj["life"]) - delta
 		node.position += velocity * delta
@@ -126,7 +149,7 @@ func _update_projectiles(delta: float) -> void:
 			exploded = true
 		if exploded or float(proj["life"]) <= 0.0:
 			_explode(node.position, weapon)
-			node.queue_free()
+			_release_projectile_node(node)
 			projectiles.remove_at(i)
 
 func _explode(point: Vector3, weapon: Dictionary) -> void:
@@ -135,8 +158,12 @@ func _explode(point: Vector3, weapon: Dictionary) -> void:
 		# Layered blast: fireball core, shockwave ring, debris chunks,
 		# sparks, dust, ground scorch, flash, shake and a short hitstop
 		# when the blast is close enough to feel.
-		audio_manager.play_sound("explosion", -3.0)
-		audio_manager.play_sound("debris", -8.0)
+		if audio_manager.has_method("play_at"):
+			audio_manager.play_at("explosion", point, -3.0, 1.0, 3)
+			audio_manager.play_at("debris", point, -8.0, 1.0, 1)
+		else:
+			audio_manager.play_sound("explosion", -3.0)
+			audio_manager.play_sound("debris", -8.0)
 		effect_manager.burst_kind("fire", point)
 		effect_manager.burst_kind("sparks", point)
 		effect_manager.burst_kind("dust", point + Vector3(0, 0.4, 0))
@@ -158,6 +185,7 @@ func _explode(point: Vector3, weapon: Dictionary) -> void:
 		if player_dist < 26.0:
 			effect_manager._hitstop(0.045)
 		var best_zone := ""
+		var best_part := ""
 		var best_point := point
 		var best_dist := 1e9
 		if monster_controller.monster_state != "dead":
@@ -167,11 +195,12 @@ func _explode(point: Vector3, weapon: Dictionary) -> void:
 				if dist < best_dist:
 					best_dist = dist
 					best_zone = String(zone["zone"])
+					best_part = String(zone.get("part", ""))
 					best_point = center
 		if best_zone != "" and best_dist <= splash:
 			var damage := MonsterCombatRules.splash_damage(float(weapon["damage"]),
 				maxf(best_dist, 0.0), splash)
-			monster_combat._damage_monster(damage, best_zone, point)
+			monster_combat._damage_monster(damage, best_zone, point, String(weapon["id"]), best_part)
 		_collateral_at(point, weapon, splash)
 	else:
 		audio_manager.play_sound("thock", -6.0)
@@ -181,7 +210,7 @@ func _explode(point: Vector3, weapon: Dictionary) -> void:
 			for zone in monster_combat._monster_zones():
 				var center: Vector3 = zone["center"]
 				if point.distance_to(center) <= float(zone["radius"]) + 1.2:
-					monster_combat._damage_monster(float(weapon["damage"]), String(zone["zone"]), point)
+					monster_combat._damage_monster(float(weapon["damage"]), String(zone["zone"]), point, String(weapon["id"]), String(zone.get("part", "")))
 					hit_monster = true
 					break
 		if not hit_monster:
@@ -205,3 +234,20 @@ func _collateral_at(point: Vector3, weapon: Dictionary, radius: float) -> void:
 			fraction *= 0.7
 		if fraction > 0.003:
 			destruction_manager._damage_entry(entry, fraction, point, false)
+
+
+func _release_projectile_node(node: Node) -> void:
+	for child in node.get_children():
+		child.queue_free()
+	(node as Node3D).visible = false
+	(node as Node3D).position = Vector3(0, -1000, 0)
+	if _root_pool.size() < MAX_PROJECTILES and not _root_pool.has(node):
+		_root_pool.append(node)
+	else:
+		node.queue_free()
+
+
+func release_all_projectiles() -> void:
+	for proj in projectiles:
+		_release_projectile_node(proj["node"])
+	projectiles.clear()

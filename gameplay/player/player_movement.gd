@@ -42,6 +42,12 @@ func _move_input() -> Vector2:
 	return input.limit_length(1.0)
 
 func _update_player(delta: float) -> void:
+	if player_state.respawn_timer > 0.0:
+		# Down time: no input, no regen, camera stays where it fell.
+		player_state.last_input = Vector2.ZERO
+		player_state.hurt_timer = maxf(player_state.hurt_timer - delta, 0.0)
+		_animate_player(0.0, delta)
+		return
 	var input := _move_input()
 	player_state.last_input = input
 	var forward := MovementRules.camera_forward(player_state.cam_yaw)
@@ -54,7 +60,7 @@ func _update_player(delta: float) -> void:
 	touch_controller.touch_dash = false
 	if wants_dash and player_state.dash_cooldown <= 0.0 and player_state.dash_timer <= 0.0:
 		player_state.dash_timer = 0.2
-		player_state.dash_cooldown = 1.1
+		player_state.dash_cooldown = 1.1 * float(game_state.build_modifiers.get("dash_cooldown", 1.0))
 		player_state.dash_direction = wish if wish.length() > 0.1 else forward
 		player_state.player.rotation.y = MovementRules.facing_yaw(player_state.dash_direction)
 		audio_manager.play_sound("dash", -8.0)
@@ -69,14 +75,14 @@ func _update_player(delta: float) -> void:
 		player_state.velocity_y -= PLAYER_GRAVITY * delta
 	touch_controller.touch_jump = false
 	var speed_scale := 0.62 if player_state.aiming else 1.0
-	var horizontal := wish * PLAYER_SPEED * speed_scale
+	var horizontal := wish * PLAYER_SPEED * speed_scale * float(game_state.build_modifiers.get("move_speed", 1.0))
 	if player_state.dash_timer > 0.0:
 		player_state.dash_timer -= delta
 		horizontal = player_state.dash_direction * 19.0
 	player_state.player.velocity = Vector3(horizontal.x, player_state.velocity_y, horizontal.z)
 	player_state.player.move_and_slide()
-	player_state.player.position.x = clampf(player_state.player.position.x, -14.6, 14.6)
-	player_state.player.position.z = clampf(player_state.player.position.z, -162.0, 162.0)
+	player_state.player.position.x = clampf(player_state.player.position.x, -46.0, 46.0)
+	player_state.player.position.z = clampf(player_state.player.position.z, -166.0, 166.0)
 	if player_state.player.position.y < -4.0:
 		player_state.player.position = City.PLAYER_SPAWN
 		player_state.velocity_y = 0.0
@@ -97,7 +103,10 @@ func _update_player(delta: float) -> void:
 			1.0 - exp(-turn_rate * delta))
 	player_state.run_phase += delta * (2.0 + speed * 1.55)
 	_animate_player(speed, delta)
-	player_state.player_hp = minf(player_state.player_hp + delta * 4.0, 100.0)
+	player_state.regen_delay = maxf(player_state.regen_delay - delta, 0.0)
+	if player_state.regen_delay <= 0.0:
+		player_state.player_hp = minf(player_state.player_hp + delta * 3.0,
+			player_state.max_hp)
 
 func _animate_player(speed: float, delta: float) -> void:
 	weapon_manager.holder_dip = maxf(weapon_manager.holder_dip - delta * 3.2, 0.0)

@@ -1,83 +1,201 @@
 class_name WeaponData
 extends RefCounted
 ## Pure data and math. No scene nodes, so headless tests can load it directly.
-
+##
+## 0.4.0 roles, tuned for a 25 to 35 minute run:
+## bazooka  starter stagger burst, dumbfire arc, scarce shells, big splash.
+## laser    starter precision poker, hitscan, heat and overheat cap sustain.
+## rocket   unlock choice, mild homing, faster cycle, smaller splash.
+## sniper   unlock choice, long range weak point deletes, slow bolt and reload.
+## shotgun  unlock choice, close range pellet wall, shell by shell reload.
+## bow      unlock choice, held draw charge shot, quiet, strong eye and jaw hits.
+## sword    starter melee, no ammo, huge leg stagger, real personal risk.
+## Reserve ammo is finite for every gun. Staggers, rescues, calm phase
+## caches and reward choices are the refill economy. The sword and a
+## feathered laser are the always available floor so a dry run never softlocks.
 
 const WEAPONS: Array = [
 	{
-		"id": "bazooka", "magazine": 6, "reload_time": 1.4, "name": "Bazooka", "damage": 95.0, "fire_rate": 0.85,
-		"projectile_speed": 42.0, "pellets": 1, "spread_deg": 0.4,
-		"splash_radius": 7.0, "range": 220.0, "auto": false, "zoom_fov": 58.0,
-		"color": Color(1.0, 0.55, 0.2),
+		"id": "bazooka", "magazine": 4, "reload_time": 2.6, "name": "Bazooka", "damage": 105.0, "fire_rate": 1.05,
+		"projectile_speed": 40.0, "pellets": 1, "spread_deg": 0.4,
+		"splash_radius": 7.5, "range": 220.0, "auto": false, "zoom_fov": 58.0,
+		"color": Color(1.0, 0.55, 0.2), "reserve_start": 10, "reserve_max": 26,
+		"pickup_ammo": 4, "charge_time": 0.0, "role": "stagger burst",
 	},
 	{
-		"id": "laser", "magazine": 60, "reload_time": 1.4, "name": "Laser Blaster", "damage": 16.0, "fire_rate": 0.09,
+		"id": "laser", "magazine": 40, "reload_time": 1.1, "name": "Laser Blaster", "damage": 11.0, "fire_rate": 0.09,
 		"projectile_speed": 0.0, "pellets": 1, "spread_deg": 0.15,
 		"splash_radius": 0.0, "range": 180.0, "auto": true, "zoom_fov": 55.0,
-		"color": Color(0.3, 0.95, 1.0),
+		"color": Color(0.3, 0.95, 1.0), "reserve_start": 160, "reserve_max": 320,
+		"pickup_ammo": 60, "charge_time": 0.0, "role": "precision heat",
 	},
 	{
-		"id": "rocket", "magazine": 8, "reload_time": 1.4, "name": "Rocket Launcher", "damage": 70.0, "fire_rate": 0.55,
-		"projectile_speed": 34.0, "pellets": 1, "spread_deg": 0.8,
+		"id": "rocket", "magazine": 6, "reload_time": 2.0, "name": "Rocket Launcher", "damage": 78.0, "fire_rate": 0.62,
+		"projectile_speed": 36.0, "pellets": 1, "spread_deg": 0.8,
 		"splash_radius": 5.5, "range": 220.0, "auto": false, "zoom_fov": 58.0,
-		"color": Color(1.0, 0.35, 0.3),
+		"color": Color(1.0, 0.35, 0.3), "reserve_start": 18, "reserve_max": 42,
+		"pickup_ammo": 8, "charge_time": 0.0, "role": "homing pressure",
 	},
 	{
-		"id": "sniper", "magazine": 5, "reload_time": 1.4, "name": "Sniper Rifle", "damage": 150.0, "fire_rate": 1.25,
+		"id": "sniper", "magazine": 5, "reload_time": 2.3, "name": "Sniper Rifle", "damage": 165.0, "fire_rate": 1.35,
 		"projectile_speed": 0.0, "pellets": 1, "spread_deg": 0.0,
-		"splash_radius": 0.0, "range": 320.0, "auto": false, "zoom_fov": 26.0,
-		"color": Color(0.85, 0.9, 1.0),
+		"splash_radius": 0.0, "range": 340.0, "auto": false, "zoom_fov": 26.0,
+		"color": Color(0.85, 0.9, 1.0), "reserve_start": 15, "reserve_max": 36,
+		"pickup_ammo": 6, "charge_time": 0.85, "role": "weak point delete",
 	},
 	{
-		"id": "shotgun", "magazine": 6, "reload_time": 1.4, "name": "Shotgun", "damage": 13.0, "fire_rate": 0.8,
+		"id": "shotgun", "magazine": 5, "reload_time": 0.45, "name": "Shotgun", "damage": 11.0, "fire_rate": 0.95,
 		"projectile_speed": 0.0, "pellets": 8, "spread_deg": 4.5,
-		"splash_radius": 0.0, "range": 70.0, "auto": false, "zoom_fov": 62.0,
-		"color": Color(1.0, 0.8, 0.35),
+		"splash_radius": 0.0, "range": 60.0, "auto": false, "zoom_fov": 62.0,
+		"color": Color(1.0, 0.8, 0.35), "reserve_start": 25, "reserve_max": 60,
+		"pickup_ammo": 10, "charge_time": 0.0, "role": "close pellet wall",
 	},
 	{
-		"id": "bow", "magazine": 12, "reload_time": 1.4, "name": "Star Bow", "damage": 55.0, "fire_rate": 0.45,
-		"projectile_speed": 75.0, "pellets": 1, "spread_deg": 0.2,
-		"splash_radius": 0.0, "range": 200.0, "auto": false, "zoom_fov": 50.0,
-		"color": Color(0.6, 1.0, 0.55),
+		"id": "bow", "magazine": 1, "reload_time": 0.45, "name": "Star Bow", "damage": 58.0, "fire_rate": 0.5,
+		"projectile_speed": 58.0, "pellets": 1, "spread_deg": 0.2,
+		"splash_radius": 0.0, "range": 220.0, "auto": false, "zoom_fov": 50.0,
+		"color": Color(0.6, 1.0, 0.55), "reserve_start": 30, "reserve_max": 72,
+		"pickup_ammo": 12, "charge_time": 1.1, "role": "charged weak point",
 	},
 	{
-		"id": "sword", "magazine": 0, "reload_time": 0.0, "name": "Iron Sword", "damage": 80.0, "fire_rate": 0.42,
+		"id": "sword", "magazine": 0, "reload_time": 0.0, "name": "Iron Sword", "damage": 72.0, "fire_rate": 0.42,
 		"projectile_speed": 0.0, "pellets": 1, "spread_deg": 0.0,
-		"splash_radius": 3.2, "range": 6.5, "auto": false, "zoom_fov": 68.0,
-		"color": Color(0.9, 0.95, 1.0),
+		"splash_radius": 3.2, "range": 7.0, "auto": false, "zoom_fov": 68.0,
+		"color": Color(0.9, 0.95, 1.0), "reserve_start": 0, "reserve_max": 0,
+		"pickup_ammo": 0, "charge_time": 0.8, "role": "melee stagger",
 	},
 ]
 
 const SHORTCUT_WEAPON_COUNT := 4
+const STARTER_WEAPON_IDS: Array = ["bazooka", "laser", "sword"]
+const MAX_UPGRADE_TIER := 3
 
-# Zone multipliers. Knees build stagger, the exposed core is the payoff,
-# armored plates shrug off most damage.
+# Laser heat. Burst is strong, sustain is not: holding the trigger from cold
+# overheats after roughly 17 shots, and feathering at the cooling rate caps
+# sustained output near 55 damage per second before zone multipliers.
+const LASER_HEAT_PER_SHOT := 6.0
+const LASER_COOL_PER_SECOND := 30.0
+const LASER_COOL_DELAY := 0.35
+const LASER_OVERHEAT_VENT_TIME := 1.45
+const LASER_OVERHEAT_CLEAR_HEAT := 28.0
+const LASER_HOT_DAMAGE_BONUS := 0.25
+const LASER_HOT_THRESHOLD := 70.0
 
 static func weapon_count() -> int:
-	return WeaponData.WEAPONS.size()
+	return WEAPONS.size()
 
 static func weapon(index: int) -> Dictionary:
-	return WEAPONS[clampi(index, 0, WeaponData.WEAPONS.size() - 1)]
+	return WEAPONS[clampi(index, 0, WEAPONS.size() - 1)]
 
+static func weapon_index_for_id(weapon_id: String) -> int:
+	for i in WEAPONS.size():
+		if String(WEAPONS[i]["id"]) == weapon_id:
+			return i
+	return -1
+
+static func is_starter(weapon_id: String) -> bool:
+	return weapon_id in STARTER_WEAPON_IDS
+
+## Burst damage per second ignoring reload, heat and charge.
 static func weapon_dps(index: int) -> float:
 	var w := weapon(index)
 	var per_shot := float(w["damage"]) * float(int(w["pellets"]))
 	return per_shot / maxf(float(w["fire_rate"]), 0.01)
 
-
-# --- Destruction registry math -------------------------------------------
-# Entries are dictionaries with "kind", "weight" and "damage" (0 to 1).
-# The percent is the weighted share of the whole registered city that is
-# damaged, so one tower counts far more than one tree.
+## Honest sustained damage per second: magazine cycle plus reload, and for
+## the laser the heat budget instead of the magazine. Charge weapons use a
+## half charge shot, which is what a pressured player actually lands.
+static func sustained_dps(index: int) -> float:
+	var w := weapon(index)
+	var weapon_id := String(w["id"])
+	if weapon_id == "laser":
+		var shots_per_second := LASER_COOL_PER_SECOND / LASER_HEAT_PER_SHOT
+		return float(w["damage"]) * shots_per_second
+	var charge := 0.5 if float(w.get("charge_time", 0.0)) > 0.0 else 0.0
+	var per_shot := float(w["damage"]) * float(int(w["pellets"])) \
+		* charge_multiplier(weapon_id, charge)
+	var magazine := maxi(int(w["magazine"]), 1)
+	var cycle := float(w["fire_rate"]) + float(w.get("charge_time", 0.0)) * charge
+	if weapon_id == "shotgun":
+		# Shell by shell: a full tube costs one reload tick per shell.
+		return per_shot * float(magazine) \
+			/ (cycle * float(magazine) + float(w["reload_time"]) * float(magazine))
+	if int(w["magazine"]) <= 0:
+		return per_shot / maxf(cycle, 0.01)
+	var total_time := cycle * float(magazine - 1) + float(w["reload_time"]) + cycle
+	return per_shot * float(magazine) / maxf(total_time, 0.01)
 
 static func shortcut_weapon_index(key_number: int) -> int:
 	if key_number < 1 or key_number > SHORTCUT_WEAPON_COUNT:
 		return -1
 	return key_number - 1
 
+## Held trigger charge. Tap is a real shot, full hold is the payoff, and the
+## curve rewards committing without making tap fire useless.
+static func charge_multiplier(weapon_id: String, charge_fraction: float) -> float:
+	var t := clampf(charge_fraction, 0.0, 1.0)
+	match weapon_id:
+		"bow":
+			return lerpf(0.85, 2.45, t * t * 0.55 + t * 0.45)
+		"sniper":
+			return lerpf(1.0, 1.55, t)
+		"sword":
+			return lerpf(1.0, 2.05, t * t)
+	return 1.0
 
-## Wheel sector for an offset from the wheel center. Sector zero is up and
-## sectors run clockwise. Returns -1 inside the dead zone.
+static func charge_speed_multiplier(weapon_id: String, charge_fraction: float) -> float:
+	if weapon_id == "bow":
+		return lerpf(0.9, 1.65, clampf(charge_fraction, 0.0, 1.0))
+	return 1.0
+
+static func is_charge_weapon(weapon_id: String) -> bool:
+	var index := weapon_index_for_id(weapon_id)
+	return index >= 0 and float(WEAPONS[index].get("charge_time", 0.0)) > 0.0
+
+## Heat after one laser shot, clamped to the 0 to 100 gauge.
+static func heat_after_shot(heat: float, heat_scale: float = 1.0) -> float:
+	return clampf(heat + LASER_HEAT_PER_SHOT * heat_scale, 0.0, 100.0)
+
+## Heat after cooling for delta seconds. Overheated vents at double rate
+## until the gauge falls to the clear point.
+static func cooled_heat(heat: float, delta: float, overheated: bool,
+		cool_scale: float = 1.0) -> float:
+	var rate := LASER_COOL_PER_SECOND * cool_scale
+	if overheated:
+		rate *= 2.0
+	return clampf(heat - rate * maxf(delta, 0.0), 0.0, 100.0)
+
+static func laser_damage_multiplier(heat: float) -> float:
+	return 1.0 + LASER_HOT_DAMAGE_BONUS if heat >= LASER_HOT_THRESHOLD else 1.0
+
+## Rounds a reload actually moves from reserve into the magazine.
+static func reload_amount(magazine: int, current: int, reserve: int) -> int:
+	if magazine <= 0:
+		return 0
+	return clampi(mini(magazine - current, reserve), 0, magazine)
+
+## Death tax on one reserve pool: a quarter, rounded up, never below zero.
+static func reserve_after_death(reserve: int) -> int:
+	return maxi(reserve - int(ceil(float(reserve) * 0.25)), 0)
+
+## Modest upgrade tiers earned from staggers, core damage and part breaks.
+## Tier 1 damage, tier 2 handling, tier 3 damage again. Never a new weapon.
+static func upgrade_damage_multiplier(tier: int) -> float:
+	return 1.0 + 0.08 * float(clampi(tier, 0, MAX_UPGRADE_TIER))
+
+static func upgrade_reload_multiplier(tier: int) -> float:
+	return 0.88 if tier >= 2 else 1.0
+
+static func upgrade_heat_multiplier(tier: int) -> float:
+	return 0.82 if tier >= 2 else 1.0
+
+## Shotgun pellets fall off hard past point blank so the sword keeps a job.
+static func pellet_falloff(distance: float) -> float:
+	if distance <= 16.0:
+		return 1.0
+	if distance >= 48.0:
+		return 0.25
+	return lerpf(1.0, 0.25, (distance - 16.0) / 32.0)
 
 const WEAPON_FX: Dictionary = {
 	"bazooka": {"visual": ["muzzle_flash", "backblast", "smoke_trail",

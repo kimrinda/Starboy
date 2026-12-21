@@ -1,4 +1,4 @@
-# Starboy Assets 0.3.0
+# Starboy Assets 0.4.0
 
 Original Blender assets for the Godot game. Everything is modelled from
 primitives in `blender/build_starboy_assets.py` and every texture is
@@ -9,7 +9,7 @@ only. Units are meters. Armatures export with pose_position POSE, which
 is required for the glTF exporter to keep action motion instead of the
 frozen bind pose.
 
-Total budget: 82,642 triangles and 7.66 MiB across every GLB below.
+Total budget: 88,006 triangles across every GLB below, verified by reimport.
 Embedded textures total about 3.3 MiB of that. The largest texture is
 1024 px, opaque textures embed as JPEG, and alpha leaf cards embed as
 PNG, so the set stays light on a mid range Android phone while the
@@ -47,11 +47,13 @@ bounds and fails if a model gets flipped.
 
 | File | Contents | Triangles | Size |
 | --- | --- | --- | --- |
-| `assets/models/starboy.glb` | Rigged kid hero, 14 bones, 11 clips | 9,444 | 668 KiB |
-| `assets/models/giant_monster.glb` | Rigged kaiju, 19 bones, 6 clips, skin PBR | 22,180 | 2,719 KiB |
+| `assets/models/starboy.glb` | Rigged kid hero, 22 bones, 17 clips, smooth skinning | 9,444 | 880 KiB |
+| `assets/models/giant_monster.glb` | Rigged kaiju, 23 bones, 9 clips, skin PBR, smooth skinning | 22,684 | 2.8 MiB |
 | `assets/models/npc_a.glb` | Rigged civilian, cap and messenger bag | 2,276 | 203 KiB |
 | `assets/models/npc_b.glb` | Rigged civilian, bun, skirt, scarf | 2,536 | 210 KiB |
-| `assets/models/npc_c.glb` | Rigged teen, headphones, backpack | 2,892 | 232 KiB |
+| `assets/models/npc_c.glb` | Rigged teen, headphones, backpack | 2,892 | 303 KiB |
+| `assets/models/npc_d.glb` | Rigged civilian, hood variant | 2,360 | 295 KiB |
+| `assets/models/npc_e.glb` | Rigged civilian, vest and hard hat | 2,360 | 295 KiB |
 | `assets/models/weapons/bazooka.glb` | Shoulder tube launcher | 1,312 | 54 KiB |
 | `assets/models/weapons/rocket_launcher.glb` | Quad tube launcher | 1,032 | 53 KiB |
 | `assets/models/weapons/laser.glb` | Laser blaster, glowing core | 1,040 | 47 KiB |
@@ -74,7 +76,11 @@ cells, plus a wrist gadget and earpiece. Clips at 24 fps:
   `StrafeLeft` (0.67 s), `StrafeRight` (0.67 s), `Backpedal` (0.83 s),
   `Aim` (1.0 s).
 - One shot: `Jump` (1.25 s), `Dash` (0.67 s), `Shoot` (0.5 s),
-  `Hurt` (0.75 s).
+  `Hurt` (0.75 s), `Reload`, `Equip`, `Landing`, `TurnLeft`,
+  `TurnRight`, `Death`.
+- Smooth skinning: 27.0 percent of hero vertices carry two to four
+  influences, average 1.472, max 4. Secondary bones cover hair,
+  scarf, backpack and ears.
 
 Gaits are sampled through the cycle with contact, passing, and swing
 phases, hip roll and bob, counter rotating chest, and a steadier head.

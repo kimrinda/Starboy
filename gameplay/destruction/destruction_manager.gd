@@ -11,6 +11,7 @@ var npc_ai: Node
 var player_combat: Node
 var destruction_registry: Node
 var game_state: Node
+var monster_ai: Node
 
 var event_bus: Node
 
@@ -25,8 +26,10 @@ func setup(dependencies: Dictionary) -> void:
 	player_combat = dependencies["player_combat"]
 	destruction_registry = dependencies["registry"]
 	game_state = dependencies["state"]
+	monster_ai = dependencies.get("monster_ai")
 
 var destruction_percent := 0.0
+var _warned_thresholds: Dictionary = {}
 
 func _prepare_destructibles() -> void:
 	for entry in destruction_registry.destructibles:
@@ -142,9 +145,89 @@ func _refresh_destruction() -> void:
 	destruction_percent = DestructionCalculator.destruction_percent(destruction_registry.destructibles)
 	if event_bus != null:
 		event_bus.destruction_changed.emit(destruction_percent)
+	for threshold in [30.0, 45.0, 52.0]:
+		if destruction_percent >= threshold and not _warned_thresholds.has(threshold):
+			_warned_thresholds[threshold] = true
+			hud_controller.show_message(
+				"City destruction at %d percent of the %d percent limit." % [
+					int(destruction_percent),
+					int(DestructionCalculator.DESTRUCTION_LIMIT_PERCENT)], 2.6)
+			audio_manager.play_sound("alarm", -8.0)
 	if game_state.state == "playing" and not game_state.game_over \
 			and DestructionCalculator.destruction_defeat(destruction_percent):
-		game_manager._end_game(false)
+		# Checkpoint Continue: a casual run that loses the city mid act
+		# rewinds to the act boundary instead of ending. Two restores per
+		# act, grade pays for each, then the defeat is real.
+		if game_state.checkpoint_available() and monster_ai != null \
+				and monster_ai.has_method("restore_checkpoint"):
+			monster_ai.restore_checkpoint("destruction")
+		else:
+			game_manager._end_game(false)
+
+func district_damage(district_name: String) -> float:
+	# Live positions for cars and people, authored positions for the rest.
+	var entries: Array = []
+	for entry in destruction_registry.destructibles:
+		var copy: Dictionary = entry.duplicate()
+		copy["position"] = _entry_position(entry)
+		entries.append(copy)
+	return DestructionCalculator.district_damage_percent(entries, district_name) / 100.0
+
+func district_buildings(district_name: String) -> Array:
+	var bounds := GameStateRules.district_bounds(district_name)
+	var buildings: Array = []
+	for entry in destruction_registry.destructibles:
+		if String(entry["kind"]) != "building":
+			continue
+		var pos := _entry_position(entry)
+		if pos.z >= float(bounds["z_min"]) and pos.z < float(bounds["z_max"]):
+			buildings.append(entry)
+	return buildings
+
+## Repair crews restore a district or the worst one. Returns the percent
+## of city destruction removed so rewards and rescues can report it.
+func repair_district(district_name: String, budget: float = 0.22) -> float:
+	var target := district_name
+	if target == "":
+		var entries: Array = []
+		for entry in destruction_registry.destructibles:
+			var copy: Dictionary = entry.duplicate()
+			copy["position"] = _entry_position(entry)
+			entries.append(copy)
+		target = DestructionCalculator.worst_district(entries)
+	var before := destruction_percent
+	var bounds := GameStateRules.district_bounds(target)
+	for entry in destruction_registry.destructibles:
+		var pos := _entry_position(entry)
+		if pos.z < float(bounds["z_min"]) or pos.z >= float(bounds["z_max"]):
+			continue
+		var repair := DestructionCalculator.repair_fraction(
+			String(entry["kind"]), budget)
+		if repair <= 0.0 or float(entry["damage"]) <= 0.0:
+			continue
+		entry["damage"] = clampf(float(entry["damage"]) - repair, 0.0, 1.0)
+		_apply_entry_visual(entry)
+	_refresh_destruction()
+	return maxf(before - destruction_percent, 0.0)
+
+func capture_state() -> Dictionary:
+	var damage_map: Dictionary = {}
+	for entry in destruction_registry.destructibles:
+		if float(entry["damage"]) > 0.001:
+			damage_map[String(entry["id"])] = float(entry["damage"])
+	return {"destruction_percent": destruction_percent,
+		"destructibles": damage_map}
+
+func restore_state(data: Dictionary) -> void:
+	if data.is_empty():
+		return
+	var damage_map: Dictionary = data.get("destructibles", {})
+	for entry in destruction_registry.destructibles:
+		entry["damage"] = clampf(
+			float(damage_map.get(String(entry["id"]), 0.0)), 0.0, 1.0)
+		_apply_entry_visual(entry)
+	_warned_thresholds = {}
+	_refresh_destruction()
 
 func _update_destruction_fx(delta: float) -> void:
 	for entry in destruction_registry.destructibles:

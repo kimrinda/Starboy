@@ -8,6 +8,79 @@ matches the release tag.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-22
+
+### Added
+
+- A full 25 to 35 minute run in seven acts: First Contact, Market
+  Row defense, citizen rescue, monster adaptation, a calm breather
+  that turns into a hunt, Harbor End defense, and the Cracked Core
+  climax. Objectives change, districts matter by name, city events
+  interrupt the plan, and calm windows let you reload, rescue and
+  choose a build before pressure returns.
+- Reward choices after objectives. Unlock rocket, shotgun, bow or
+  sniper, or take upgrades, ammo, repair crews, medkit, heat sink,
+  core lens, swift boots or citizen guard. The build is the replay
+  hook: finish, grade S to D, then run it again another way.
+- Monster phases and adaptation. It enrages at low health, learns
+  from one-weapon play and resists it for a while, throws real cars,
+  climbs buildings into wall slams, bites, hunts the player when
+  provoked, and deals damage on animation impact frames. Persistent
+  eye, jaw, arm, leg and core damage changes how it fights.
+- Six city districts with named protect buildings, shelters, rescue
+  doors, cross streets, alleys, side roads, fire escape decks,
+  pickups, an evacuation bus, blocked road, market fire, power
+  outage and calm garden. City kit buildings are extracted per piece
+  on the main avenue, with windows and colliders bound to the holder
+  so destruction moves the whole facade.
+- Smooth skinning with two to four bone influences, secondary bones,
+  AnimationTree upper and lower body blending, hand attached weapons,
+  new hero reload, equip, landing, turn and death clips, monster
+  throw, climb and enrage clips, and five NPC variants with phone,
+  chat, wave and point clips.
+- Music stems for menu, calm, combat, kneel, enrage, climax, victory
+  and defeat, layered traffic, wind, crowd, siren and alarm ambience,
+  positional world sound, footsteps, building creaks, and priority
+  voices so roars and explosions are not stolen.
+- Checkpoint Continue with act, time and score on the menu, results
+  grade with score breakdown and chosen rewards, performance overlay,
+  and retention plus runtime smoke test suites.
+
+### Changed
+
+- Combat balance: laser heat caps sustained damage, every gun has
+  finite reserve ammo and its own reload rhythm, bow and sniper and
+  sword charge, shotgun reloads shell by shell, rockets home mildly,
+  stagger and core windows scale, death costs time, score, ammo and
+  an upgrade tier, and destruction pressure is tuned for a long run.
+- NPCs route to named doors, shelters, alleys and the evacuation bus
+  and only count rescued after reaching safety. Traffic turns at
+  intersections, parks, and obeys a shared traffic light cycle.
+- Saves are atomic with backup, SHA-256 checksum, schema migration
+  and strict validation. Act, build, checkpoint, body parts, weapons
+  and destruction state restore together.
+- Android starts Low on first run, desktop Medium. Effects and
+  projectile roots are pooled, HUD text is cached and throttled,
+  audio prewarms in deferred chunks, exports exclude docs, Blender,
+  tests and builds, and city pieces use visibility ranges.
+- Android versionCode is 4. Release builds use the persistent signing
+  key from GitHub secrets when present and verify with apksigner;
+  otherwise they fall back to debug signing and say so. Releases
+  include SHA256SUMS. Windows Authenticode signing is ready through
+  certificate secrets; unsigned builds stay honestly unsigned.
+
+### Notes
+
+- If you installed an older debug signed Android build, the first
+  release signed APK may require uninstalling the old build once.
+  Future updates keep the same signing key.
+- The Windows exe is one standalone file. If SmartScreen warns about
+  an unrecognized app, verify the SHA-256 from the official release,
+  then use More info and Run anyway. See docs/SIGNING.md.
+- Balance and 30 minute pacing are structured and tested headless,
+  but real clear time, phone frame rate and touch feel still need
+  device playtesting.
+
 ## [0.3.1] - 2026-12-22
 
 ### Changed
@@ -172,7 +245,8 @@ matches the release tag.
   shots pass through buildings, and balance still needs device
   playtesting.
 
-[Unreleased]: https://github.com/kimrinda/Starboy/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/kimrinda/Starboy/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.4.0
 [0.3.1]: https://github.com/kimrinda/Starboy/releases/tag/v0.3.1
 [0.3.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.3.0
 [0.2.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.2.0

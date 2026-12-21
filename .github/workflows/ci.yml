@@ -46,6 +46,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for suite in gameplay combat destruction architecture; do
+          for suite in gameplay combat destruction architecture retention smoke; do
             Godot_v4.8-stable_linux.x86_64 --headless --path . --script "tests/test_${suite}.gd"
           done

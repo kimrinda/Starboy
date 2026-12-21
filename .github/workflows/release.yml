@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release tag to build, for example v0.3.1"
+        description: "Release tag to build, for example v0.4.0"
         required: true
         type: string
 
@@ -91,10 +91,16 @@ jobs:
           cp -r templates_extract/templates/. "$HOME/.local/share/godot/export_templates/4.8.stable/"
           ./Godot_v4.8-stable_linux.x86_64 --headless --version
 
-      - name: Create debug keystore and editor settings
+      - name: Configure Android signing
         shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
+          # Debug keystore always exists as the honest fallback.
           keytool -genkeypair -v \
             -keystore "$RUNNER_TEMP/debug.keystore" \
             -alias androiddebugkey \
@@ -112,13 +118,42 @@ jobs:
           export/android/debug_keystore = "$RUNNER_TEMP/debug.keystore"
           export/android/debug_keystore_pass = "android"
           EOF
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] \
+              && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] \
+              && [ -n "$ANDROID_KEY_ALIAS" ] \
+              && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode \
+              > "$RUNNER_TEMP/release.keystore"
+            chmod 600 "$RUNNER_TEMP/release.keystore"
+            # Inject release keystore into the Android preset on the
+            # runner only. Nothing secret is committed.
+            python3 - <<PYEOF
+          import os, pathlib
+          path = pathlib.Path("export_presets.cfg")
+          text = path.read_text()
+          marker = "[preset.2.options]"
+          inject = marker + "\n" + "\n".join([
+              'keystore/release="' + os.environ["RUNNER_TEMP"] + '/release.keystore"',
+              'keystore/release_user="' + os.environ["ANDROID_KEY_ALIAS"] + '"',
+              'keystore/release_password="' + os.environ["ANDROID_KEY_PASSWORD"] + '"',
+          ])
+          if "keystore/release=" not in text:
+              text = text.replace(marker, inject, 1)
+          path.write_text(text)
+          PYEOF
+            echo "ANDROID_SIGNING=release" >> "$GITHUB_ENV"
+            echo "Android release signing configured from secrets."
+          else
+            echo "ANDROID_SIGNING=debug" >> "$GITHUB_ENV"
+            echo "::warning::Android signing secrets absent. Building a debug signed APK; updates may require uninstalling the previous build."
+          fi
 
       - name: Import project and run tests
         shell: bash
         run: |
           set -euo pipefail
           Godot_v4.8-stable_linux.x86_64 --headless --path . --import
-          for suite in gameplay combat destruction architecture; do
+          for suite in gameplay combat destruction architecture retention smoke; do
             Godot_v4.8-stable_linux.x86_64 --headless --path . --script "tests/test_${suite}.gd"
           done
 
@@ -130,7 +165,12 @@ jobs:
           set -euo pipefail
           mkdir -p builds/starboy-android builds/starboy-windows dist
           rm -f builds/starboy-windows/Starboy.exe builds/starboy-windows/Starboy.pck
-          Godot_v4.8-stable_linux.x86_64 --headless --path . --export-debug "Android" builds/starboy-android/Starboy.apk
+          if [ "$ANDROID_SIGNING" = "release" ]; then
+            Godot_v4.8-stable_linux.x86_64 --headless --path . --export-release "Android" builds/starboy-android/Starboy.apk
+          else
+            Godot_v4.8-stable_linux.x86_64 --headless --path . --export-debug "Android" builds/starboy-android/Starboy.apk
+          fi
+          "$ANDROID_SDK_ROOT/build-tools/36.1.0/apksigner" verify --verbose --print-certs builds/starboy-android/Starboy.apk
           Godot_v4.8-stable_linux.x86_64 --headless --path . --export-release "Windows Desktop" builds/starboy-windows/Starboy.exe
           cp builds/starboy-android/Starboy.apk "dist/Starboy-$TAG-android.apk"
           # Windows ships as one standalone exe with the PCK embedded
@@ -142,6 +182,38 @@ jobs:
           fi
           cp builds/starboy-windows/Starboy.exe "dist/Starboy-$TAG-windows.exe"
           ls -lh dist
+
+      - name: Sign Windows exe if a certificate secret exists
+        shell: bash
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$WINDOWS_CERTIFICATE_BASE64" ]; then
+            echo "WINDOWS_SIGNING=unsigned" >> "$GITHUB_ENV"
+            echo "No Windows certificate secret. The exe stays unsigned and SmartScreen may warn."
+            exit 0
+          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq osslsigncode
+          printf '%s' "$WINDOWS_CERTIFICATE_BASE64" | base64 --decode             > "$RUNNER_TEMP/windows-cert.pfx"
+          chmod 600 "$RUNNER_TEMP/windows-cert.pfx"
+          osslsigncode sign             -pkcs12 "$RUNNER_TEMP/windows-cert.pfx"             -pass "$WINDOWS_CERTIFICATE_PASSWORD"             -n "Starboy" -i "https://github.com/${{ github.repository }}"             -t "http://timestamp.digicert.com"             -in "dist/Starboy-$TAG-windows.exe"             -out "dist/Starboy-$TAG-windows-signed.exe"
+          mv "dist/Starboy-$TAG-windows-signed.exe"             "dist/Starboy-$TAG-windows.exe"
+          osslsigncode verify "dist/Starboy-$TAG-windows.exe"
+          echo "WINDOWS_SIGNING=signed" >> "$GITHUB_ENV"
+
+      - name: Generate SHA256SUMS
+        shell: bash
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum "Starboy-$TAG-android.apk"             "Starboy-$TAG-windows.exe" > SHA256SUMS
+          cat SHA256SUMS
 
       - name: Build release notes from CHANGELOG
         shell: bash
@@ -161,14 +233,24 @@ jobs:
             echo "" >> release-notes.md
             echo "See CHANGELOG.md for details." >> release-notes.md
           fi
+          if [ "$ANDROID_SIGNING" = "release" ]; then
+            ANDROID_NOTE="Release signed APK. If you installed an older debug signed build, Android may refuse this update once because the signing key changed: uninstall the old Starboy, then install this APK. Future updates keep the same key and install over the top."
+          else
+            ANDROID_NOTE="Debug signed prototype APK. Because the signing key can change between builds, an update may require uninstalling the previous build first."
+          fi
+          if [ "${WINDOWS_SIGNING:-unsigned}" = "signed" ]; then
+            WINDOWS_NOTE="Authenticode signed standalone exe."
+          else
+            WINDOWS_NOTE="Unsigned standalone exe. Windows SmartScreen may warn about an unrecognized app; use More info, then Run anyway, after verifying the SHA-256 in SHA256SUMS."
+          fi
           cat >> release-notes.md <<EOF
 
           ## Downloads
 
-          - \`Starboy-$TAG-android.apk\` for Android. This is a debug signed
-            prototype APK for playtesting, not a Play Store release build.
+          - \`Starboy-$TAG-android.apk\` for Android. $ANDROID_NOTE
           - \`Starboy-$TAG-windows.exe\` for Windows. One standalone
-            file, just run it. No unzip, no extra data file.
+            file, just run it. No unzip, no extra data file. $WINDOWS_NOTE
+          - \`SHA256SUMS\` checksums for both downloads.
 
           The game runs offline. The main menu checks GitHub once for a newer release and can download the update for you. Full changelog:
           https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md
@@ -192,3 +274,11 @@ jobs:
               --notes-file release-notes.md
           fi
           gh release view "$TAG"
+
+      - name: Remove signing material
+        if: always()
+        shell: bash
+        run: |
+          rm -f "$RUNNER_TEMP/release.keystore" \
+            "$RUNNER_TEMP/debug.keystore" \
+            "$RUNNER_TEMP/windows-cert.pfx"

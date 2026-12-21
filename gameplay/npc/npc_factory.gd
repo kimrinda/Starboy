@@ -7,13 +7,17 @@ const NPC_GLB_PATHS: Array = [
 	"res://assets/models/npc_a.glb",
 	"res://assets/models/npc_b.glb",
 	"res://assets/models/npc_c.glb",
+	"res://assets/models/npc_d.glb",
+	"res://assets/models/npc_e.glb",
 	"res://assets/models/npc.glb",
 ]
 
 
-## Builds one pedestrian. Authored variants npc_a, npc_b and npc_c are
-## tried in a per person order when the files exist; otherwise a varied
-## procedural person is shaped, with its own colors, hair, bag or phone.
+## Builds one pedestrian. Authored variants npc_a to npc_e (cap, bun,
+## headphones, hood, vest and hard hat) are tried in a per person order
+## when the files exist, with AnimationTree upper and lower blending,
+## secondary bag, backpack, hair and brim motion, and lightweight foot
+## planting. Otherwise a varied procedural person is shaped.
 
 static func build_npc(parent: Node3D, rng: RandomNumberGenerator,
 		variant_index: int = 0) -> Dictionary:
@@ -26,9 +30,20 @@ static func build_npc(parent: Node3D, rng: RandomNumberGenerator,
 		var glb := MF.try_load_glb(root, path, rng.randf_range(1.58, 1.78))
 		if glb != null:
 			glb.rotation.y = MovementRules.MODEL_CHILD_YAW
-			return {"root": root, "arms": [], "legs": [], "glb": true,
-				"anim": ActorFactory._find_animation_player(glb), "variant": variant_index,
+			var parts := {"root": root, "arms": [], "legs": [], "glb": true,
+				"anim": ActorFactory._find_animation_player(glb),
+				"variant": variant_index,
 				"model": glb, "model_child_yaw": MovementRules.MODEL_CHILD_YAW}
+			ActorFactory.setup_actor_visual(parts, {
+				"secondary": [
+					["Bag", 0.9, 1.0], ["Backpack", 0.55, 0.65],
+					["HairTail", 1.0, 1.1], ["CapBrim", 0.5, 0.6],
+					["Hand.L", 0.35, 0.4], ["Hand.R", 0.35, 0.4],
+				],
+				"plant_scale": 1.0, "ankle_height": 0.08,
+			})
+			parts["foot_plant_far_skip"] = true
+			return parts
 	var palette: Array = [
 		Color(0.85, 0.4, 0.35), Color(0.35, 0.55, 0.9), Color(0.95, 0.8, 0.3),
 		Color(0.45, 0.8, 0.5), Color(0.8, 0.55, 0.9), Color(0.95, 0.95, 0.95),

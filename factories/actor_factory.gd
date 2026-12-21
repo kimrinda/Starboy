@@ -2,6 +2,17 @@ class_name ActorFactory
 extends RefCounted
 
 const MF := preload("res://factories/mesh_factory.gd")
+const RigRuntime := preload("res://factories/actor_rig_runtime.gd")
+
+const UPPER_CLIPS: Array = [
+	"Aim", "Shoot", "Reload", "Equip", "Phone", "Chat", "Wave", "Point",
+]
+const UPPER_BONES: Array = [
+	"Spine", "Chest", "Head", "Hair", "Scarf", "ScarfTip", "Backpack",
+	"Ear.L", "Ear.R", "UpperArm.L", "Forearm.L", "Hand.L",
+	"UpperArm.R", "Forearm.R", "Hand.R", "Bag", "CapBrim", "HairTail",
+	"Jaw", "Neck",
+]
 
 static func build_player(parent: Node3D) -> Dictionary:
 	var root := Node3D.new()
@@ -18,7 +29,24 @@ static func build_player(parent: Node3D) -> Dictionary:
 	holder.position = Vector3(0.34, 1.02, -0.25)
 	root.add_child(holder)
 	parts["weapon_holder"] = holder
+	parts["facing_sign"] = -1.0
 	if glb != null:
+		var exclude := RID()
+		if parent is CollisionObject3D:
+			exclude = (parent as CollisionObject3D).get_rid()
+		setup_actor_visual(parts, {
+			"secondary": [
+				["Scarf", 1.0, 1.0], ["ScarfTip", 1.25, 1.2],
+				["Backpack", 0.45, 0.55], ["Hair", 0.7, 0.8],
+				["Ear.L", 0.55, 0.7], ["Ear.R", 0.55, 0.7],
+				["Hand.L", 0.35, 0.4], ["Hand.R", 0.35, 0.4],
+			],
+			"weapon_holder": holder,
+			"weapon_bone": "Hand.R",
+			"exclude_rid": exclude,
+			"plant_scale": 1.0,
+			"ankle_height": 0.08,
+		})
 		return parts
 
 	# Procedural kid hero: spiky hair, cool glasses, teal jacket.
@@ -84,7 +112,22 @@ static func build_monster(parent: Node3D) -> Dictionary:
 	parts["knee_left"] = _weak_point(root, Vector3(-3.3, 6.9, 2.0), 1.7)
 	parts["knee_right"] = _weak_point(root, Vector3(3.3, 6.9, 2.0), 1.7)
 	parts["core"] = _weak_point(root, Vector3(0, 18.1, 4.7), 2.1)
+	parts["facing_sign"] = 1.0
 	if glb != null:
+		setup_actor_visual(parts, {
+			"secondary": [
+				["Ear.L", 0.9, 1.0], ["Ear.R", 0.9, 1.0],
+				["Jaw", 0.35, 0.3], ["Tail", 0.7, 1.1],
+				["TailMid", 0.9, 1.3], ["TailTip", 1.1, 1.5],
+				["Toe.L", 0.4, 0.4], ["Toe.R", 0.4, 0.4],
+			],
+			"weak_point_bones": {
+				"knee_left": "Shin.L", "knee_right": "Shin.R",
+				"core": "Chest",
+			},
+			"plant_scale": 2.4,
+			"ankle_height": 1.65,
+		})
 		return parts
 
 	var hide := Color(0.32, 0.36, 0.34)
@@ -218,36 +261,245 @@ static func _find_animation_player(node: Node) -> AnimationPlayer:
 
 const LOOPING_CLIPS: Array = [
 	"Idle", "Run", "Walk", "Kneel", "Aim", "StrafeLeft", "StrafeRight",
-	"Backpedal", "Panic", "Stagger",
+	"Backpedal", "Panic", "Stagger", "Phone", "Chat", "Wave", "Point",
+	"Climb",
 ]
+
+
+## Builds the AnimationTree upper and lower blend, BoneAttachment3D
+## anchors and the secondary motion runtime for a GLB actor. Parts gain
+## skeleton, anim_tree, weapon_attachment and rig_runtime entries.
+## Actors without a GLB keep the procedural fallback untouched.
+static func setup_actor_visual(parts: Dictionary, options: Dictionary) -> Dictionary:
+	var model: Node3D = parts.get("model", null)
+	var anim: AnimationPlayer = parts.get("anim", null)
+	if model == null or anim == null:
+		return parts
+	var skeleton := _find_skeleton(model)
+	parts["skeleton"] = skeleton
+	if skeleton == null:
+		return parts
+	parts["lower_clip"] = ""
+	parts["upper_clip"] = ""
+	parts["blend_target"] = 0.0
+	parts["upper_until_msec"] = 0
+	parts["weapon_hand_weight"] = 0.62
+	parts["grounded"] = true
+	var tree := _build_animation_tree(model, anim, skeleton)
+	parts["anim_tree"] = tree
+	var runtime_options := options.duplicate()
+	runtime_options["skeleton"] = skeleton
+	runtime_options["model"] = model
+	var weapon_bone := String(options.get("weapon_bone", ""))
+	if weapon_bone != "" and options.get("weapon_holder", null) != null:
+		var attachment := _bone_attachment(skeleton, weapon_bone,
+			"WeaponHandAttachment")
+		parts["weapon_attachment"] = attachment
+		runtime_options["weapon_attachment"] = attachment
+	var weak_points: Array = []
+	var weak_bones: Dictionary = options.get("weak_point_bones", {})
+	for key in weak_bones:
+		var node: Node3D = parts.get(key, null)
+		if node == null:
+			continue
+		var attachment := _bone_attachment(skeleton,
+			String(weak_bones[key]), "WeakPointAttachment_" + String(key))
+		if attachment != null:
+			weak_points.append({"node": node, "attachment": attachment,
+				"offset": Vector3.ZERO})
+	if not weak_points.is_empty():
+		runtime_options["weak_points"] = weak_points
+		parts["weak_point_attachments"] = weak_points
+	var runtime := RigRuntime.new()
+	runtime.name = "ActorRigRuntime"
+	var root: Node3D = parts.get("root", model)
+	root.add_child(runtime)
+	runtime.setup(parts, runtime_options)
+	parts["rig_runtime"] = runtime
+	if tree != null:
+		play_clip(parts, "Idle", 1.0)
+	return parts
+
+
+static func _bone_attachment(skeleton: Skeleton3D, bone_name: String,
+		attachment_name: String) -> BoneAttachment3D:
+	var resolved := bone_name
+	if skeleton.find_bone(resolved) < 0:
+		# Older GLBs without hand bones still anchor to the forearm.
+		for fallback in ["Hand.R", "Forearm.R", "Chest"]:
+			if skeleton.find_bone(fallback) >= 0:
+				resolved = fallback
+				break
+	if skeleton.find_bone(resolved) < 0:
+		return null
+	var attachment := BoneAttachment3D.new()
+	attachment.name = attachment_name
+	attachment.bone_name = resolved
+	skeleton.add_child(attachment)
+	return attachment
+
+
+static func _build_animation_tree(model: Node3D, anim: AnimationPlayer,
+		skeleton: Skeleton3D) -> AnimationTree:
+	if anim.get_animation_list().is_empty():
+		return null
+	# Track path prefix, for example StarboyRig/Skeleton3D, taken from a
+	# real animation track so filter paths match the imported rig.
+	var prefix := ""
+	for clip_name in anim.get_animation_list():
+		var animation := anim.get_animation(clip_name)
+		if animation != null and animation.get_track_count() > 0:
+			var path := String(animation.track_get_path(0))
+			if ":" in path:
+				prefix = path.split(":")[0]
+				break
+	if prefix == "":
+		return null
+	var blend := AnimationNodeBlendTree.new()
+	var lower := AnimationNodeAnimation.new()
+	lower.animation = "Idle" if anim.has_animation("Idle") else 		String(anim.get_animation_list()[0])
+	var upper := AnimationNodeAnimation.new()
+	upper.animation = lower.animation
+	var lower_scale := AnimationNodeTimeScale.new()
+	var upper_scale := AnimationNodeTimeScale.new()
+	var mix := AnimationNodeBlend2.new()
+	mix.filter_enabled = true
+	for bone_name in UPPER_BONES:
+		if skeleton.find_bone(bone_name) >= 0:
+			mix.set_filter_path(NodePath(prefix + ":" + bone_name), true)
+	blend.add_node("Lower", lower, Vector2(-260, -60))
+	blend.add_node("Upper", upper, Vector2(-260, 120))
+	blend.add_node("LowerScale", lower_scale, Vector2(-60, -60))
+	blend.add_node("UpperScale", upper_scale, Vector2(-60, 120))
+	blend.add_node("Mix", mix, Vector2(140, 30))
+	blend.connect_node("LowerScale", 0, "Lower")
+	blend.connect_node("UpperScale", 0, "Upper")
+	blend.connect_node("Mix", 0, "LowerScale")
+	blend.connect_node("Mix", 1, "UpperScale")
+	blend.connect_node("output", 0, "Mix")
+	var tree := AnimationTree.new()
+	tree.name = "ActorAnimTree"
+	model.add_child(tree)
+	tree.root_node = NodePath("..")
+	tree.anim_player = model.get_path_to(anim)
+	tree.tree_root = blend
+	tree.process_priority = -20
+	tree.active = true
+	tree.set("parameters/Mix/blend_amount", 0.0)
+	tree.set("parameters/LowerScale/scale", 1.0)
+	tree.set("parameters/UpperScale/scale", 1.0)
+	return tree
+
+
+static func _find_skeleton(node: Node) -> Skeleton3D:
+	if node == null:
+		return null
+	if node is Skeleton3D:
+		return node
+	for child in node.get_children():
+		var found := _find_skeleton(child)
+		if found != null:
+			return found
+	return null
+
+
+static func clip_length(parts: Dictionary, clip: String) -> float:
+	var anim: AnimationPlayer = parts.get("anim", null)
+	if anim == null or not anim.has_animation(clip):
+		return 0.0
+	return anim.get_animation(clip).length
+
 
 ## Plays a clip when the model has it. Missing clips fall back through a
 ## sensible chain, for example StrafeLeft to Walk to Run to Idle, so a
-## model that only ships some clips still animates gracefully.
-
+## model that only ships some clips still animates gracefully. Upper
+## body clips such as Shoot, Reload and Equip overlay the current
+## locomotion clip through the AnimationTree filter instead of
+## replacing the legs.
 static func play_clip(parts: Dictionary, clip: String, speed: float = 1.0) -> bool:
+	if clip in UPPER_CLIPS:
+		return play_upper(parts, clip, speed)
 	var anim: AnimationPlayer = parts.get("anim", null)
 	if anim == null:
 		return false
-	var chosen := ""
-	for candidate in _clip_fallbacks(clip):
-		if anim.has_animation(candidate):
-			chosen = candidate
-			break
+	var chosen := _choose_clip(anim, clip)
 	if chosen == "":
 		return false
+	_prepare_loop(anim, chosen)
+	parts["lower_clip"] = chosen
+	var tree: AnimationTree = parts.get("anim_tree", null)
+	if tree == null:
+		if anim.current_animation != chosen:
+			anim.play(chosen, 0.18, speed)
+		else:
+			anim.speed_scale = speed
+		return true
+	var blend: AnimationNodeBlendTree = tree.tree_root
+	var lower_node := blend.get_node("Lower") as AnimationNodeAnimation
+	if lower_node.animation != chosen:
+		lower_node.animation = chosen
+	tree.set("parameters/LowerScale/scale", speed)
+	if String(parts.get("upper_clip", "")) == "":
+		parts["blend_target"] = 0.0
+	return true
+
+
+## Overlay an upper body clip on the current locomotion. Reload, Equip,
+## Aim and Shoot keep the legs running, strafing or backpedalling.
+## The overlay expires after the clip length unless refreshed, which
+## suits Aim and Shoot being requested every frame while firing.
+static func play_upper(parts: Dictionary, clip: String,
+		speed: float = 1.0, hold_seconds: float = -1.0) -> bool:
+	var anim: AnimationPlayer = parts.get("anim", null)
+	if anim == null:
+		return false
+	var chosen := _choose_clip(anim, clip)
+	if chosen == "":
+		return false
+	_prepare_loop(anim, chosen)
+	var tree: AnimationTree = parts.get("anim_tree", null)
+	if tree == null:
+		if anim.current_animation != chosen:
+			anim.play(chosen, 0.14, speed)
+		else:
+			anim.speed_scale = speed
+		return true
+	if String(parts.get("lower_clip", "")) == "":
+		play_clip(parts, "Idle", 1.0)
+	var blend: AnimationNodeBlendTree = tree.tree_root
+	var upper_node := blend.get_node("Upper") as AnimationNodeAnimation
+	if upper_node.animation != chosen:
+		upper_node.animation = chosen
+	tree.set("parameters/UpperScale/scale", speed)
+	parts["upper_clip"] = chosen
+	parts["blend_target"] = 1.0
+	parts["weapon_hand_weight"] = 1.0
+	var hold := hold_seconds
+	if hold < 0.0:
+		hold = clip_length(parts, chosen) / maxf(speed, 0.05)
+		if chosen in ["Aim", "Shoot"]:
+			hold = minf(hold, 0.42)
+	parts["upper_until_msec"] = Time.get_ticks_msec() 		+ int(hold * 1000.0) + 60
+	return true
+
+
+static func _choose_clip(anim: AnimationPlayer, clip: String) -> String:
+	for candidate in _clip_fallbacks(clip):
+		if anim.has_animation(candidate):
+			return candidate
+	return ""
+
+
+static func _prepare_loop(anim: AnimationPlayer, chosen: String) -> void:
 	var animation := anim.get_animation(chosen)
 	if animation != null and chosen in LOOPING_CLIPS:
 		animation.loop_mode = Animation.LOOP_LINEAR
-	if anim.current_animation != chosen:
-		anim.play(chosen, 0.18, speed)
-	else:
-		anim.speed_scale = speed
-	return true
+
 
 static func has_clip(parts: Dictionary, clip: String) -> bool:
 	var anim: AnimationPlayer = parts.get("anim", null)
 	return anim != null and anim.has_animation(clip)
+
 
 static func _clip_fallbacks(clip: String) -> Array:
 	match clip:
@@ -279,4 +531,18 @@ static func _clip_fallbacks(clip: String) -> Array:
 			return ["Jump", "Idle"]
 		"Dash":
 			return ["Dash", "Run", "Idle"]
+		"Reload", "Equip":
+			return [clip, "Aim", "Shoot", "Idle"]
+		"Landing":
+			return ["Landing", "Jump", "Idle"]
+		"TurnLeft", "TurnRight":
+			return [clip, "Walk", "Idle"]
+		"Phone", "Chat", "Wave", "Point":
+			return [clip, "Idle"]
+		"Throw":
+			return ["Throw", "Attack", "Walk", "Idle"]
+		"Climb":
+			return ["Climb", "Walk", "Idle"]
+		"Enrage":
+			return ["Enrage", "Attack", "Stagger", "Idle"]
 	return [clip, "Idle"]

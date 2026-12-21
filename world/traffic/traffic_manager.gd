@@ -1,9 +1,15 @@
 class_name TrafficManager
 extends Node3D
+## Traffic on a real street network: avenue, four cross streets, east
+## side road and west service lane. Cars turn at intersections, obey
+## the shared signal cycle, stop for people, the hero and the monster,
+## and parked cars line the curbs. Kit car, taxi and van pieces are
+## extracted per node by VehicleController.
 
 const ActorKit := preload("res://factories/actor_factory.gd")
 
 const MAX_CARS := 12
+const PARKED_CARS := 10
 var audio_manager: Node
 var effect_manager: Node
 var monster_controller: Node
@@ -22,6 +28,9 @@ func setup(dependencies: Dictionary) -> void:
 	game_state = dependencies["state"]
 
 var cars: Array = []
+var _lamp_nodes: Array = []
+var _lamp_timer := 0.0
+
 
 func _build_traffic() -> void:
 	var colors: Array = [
@@ -31,101 +40,437 @@ func _build_traffic() -> void:
 	]
 	for i in MAX_CARS:
 		var direction := 1.0 if i % 2 == 0 else -1.0
-		var lane_x := -4.4 if direction > 0.0 else 4.4
-		var car := VehicleController.build_car(self, colors[i % colors.size()])
+		var lane_x := _avenue_lane(direction)
+		var car := VehicleController.build_car(self,
+			colors[i % colors.size()], i)
 		var root: Node3D = car["root"]
-		root.position = Vector3(lane_x + game_state.rng.randf_range(-0.5, 0.5), 0.05,
+		root.position = Vector3(lane_x, 0.05,
 			-150.0 + float(i) * 26.0 + game_state.rng.randf_range(-5.0, 5.0))
 		root.rotation.y = 0.0 if direction > 0.0 else PI
-		var entry := {
-			"root": root, "wheels": car["wheels"], "body": car.get("body"),
-			"alarm": car.get("alarm"), "alarm_timer": 0.0,
-			"direction": direction, "speed": game_state.rng.randf_range(8.0, 13.0),
-			"current_speed": 0.0, "honk_cooldown": game_state.rng.randf_range(1.0, 5.0),
-			"wrecked": false, "velocity": Vector3.ZERO, "spin": 0.0,
-			"home_position": root.position, "home_rotation": root.rotation.y,
-		}
+		var entry := _make_entry(car, direction, false)
+		entry["home_position"] = root.position
+		entry["home_rotation"] = root.rotation.y
 		cars.append(entry)
-		destruction_registry.destructibles.append({
-			"id": "car_%d" % i, "kind": "car", "node": root,
-			"weight": DestructionCalculator.destruction_weight("car"), "hp": 220.0,
-			"position": root.position, "radius": 2.6, "car": entry,
+		_register_car(entry, i)
+	_build_parked_cars(colors)
+
+
+func _make_entry(car: Dictionary, direction: float, parked: bool) -> Dictionary:
+	return {
+		"root": car["root"], "wheels": car["wheels"],
+		"front_wheels": car.get("front_wheels", []),
+		"body": car.get("body"), "alarm": car.get("alarm"),
+		"alarm_timer": 0.0, "direction": direction,
+		"speed": game_state.rng.randf_range(8.0, 12.5),
+		"current_speed": 0.0,
+		"honk_cooldown": game_state.rng.randf_range(1.0, 5.0),
+		"wrecked": false, "velocity": Vector3.ZERO, "spin": 0.0,
+		"parked": parked, "route": [], "axis": "avenue",
+		"heading": Vector3(0.0, 0.0, direction),
+		"variant": car.get("variant", ""),
+		"home_position": Vector3.ZERO, "home_rotation": 0.0,
+	}
+
+
+func _register_car(entry: Dictionary, index: int) -> void:
+	var root: Node3D = entry["root"]
+	destruction_registry.destructibles.append({
+		"id": "car_%d" % index, "kind": "car", "node": root,
+		"weight": DestructionCalculator.destruction_weight("car"),
+		"hp": 220.0, "position": root.position, "radius": 2.6,
+		"car": entry, "parked": bool(entry["parked"]),
+		"zone_id": String(EnvironmentData.zone_at_z(root.position.z)["id"]),
+	})
+
+
+func _build_parked_cars(colors: Array) -> void:
+	var spots: Array = []
+	for z in [-142.0, -104.0, -64.0, -44.0, 14.0, 58.0, 102.0, 142.0]:
+		var side := 1.0 if int(z) % 2 == 0 else -1.0
+		spots.append({
+			"position": Vector3(side * 7.55, 0.05, z),
+			"yaw": PI if side > 0.0 else 0.0,
+			"direction": -side,
 		})
+	spots.append({"position": Vector3(-24.0, 0.05, -83.8),
+		"yaw": PI * 0.5, "direction": 1.0})
+	spots.append({"position": Vector3(30.0, 0.05, 96.2),
+		"yaw": -PI * 0.5, "direction": -1.0})
+	for i in mini(PARKED_CARS, spots.size()):
+		var spot: Dictionary = spots[i]
+		var car := VehicleController.build_car(self,
+			colors[(i + 3) % colors.size()], i + 1)
+		var root: Node3D = car["root"]
+		root.position = spot["position"]
+		root.rotation.y = float(spot["yaw"])
+		var entry := _make_entry(car, float(spot["direction"]), true)
+		entry["heading"] = Vector3(sin(root.rotation.y), 0.0,
+			cos(root.rotation.y))
+		entry["home_position"] = root.position
+		entry["home_rotation"] = root.rotation.y
+		cars.append(entry)
+		_register_car(entry, MAX_CARS + i)
+
+
+static func _avenue_lane(direction: float) -> float:
+	return -4.4 if direction > 0.0 else 4.4
+
+
+static func _cross_lane(cross_z: float, direction_x: float) -> float:
+	return cross_z + 4.4 if direction_x > 0.0 else cross_z - 4.4
+
+
+static func _side_lane(side: float, direction: float) -> float:
+	if side > 0.0:
+		return 35.2 if direction > 0.0 else 40.8
+	return -38.0 if direction > 0.0 else -35.0
+
 
 func _update_cars(delta: float) -> void:
+	_update_traffic_lamps(delta)
 	for car in cars:
-		var root: Node3D = car["root"]
-		if (car["velocity"] as Vector3) != Vector3.ZERO:
-			var velocity: Vector3 = car["velocity"]
-			velocity.y -= 22.0 * delta
-			root.position += velocity * delta
-			root.rotation.y += float(car["spin"]) * delta
-			root.rotation.z += float(car["spin"]) * 0.6 * delta
-			if root.position.y <= 0.05:
-				root.position.y = 0.05
-				if absf(velocity.y) > 3.0:
-					velocity.y = -velocity.y * 0.32
-					effect_manager.burst_kind("sparks", root.position + Vector3(0, 0.6, 0))
-					audio_manager.play_sound("crumble", -10.0, 1.3)
-				else:
-					velocity = Vector3.ZERO
-					root.rotation.z = clampf(root.rotation.z, -0.5, 0.5)
-			car["velocity"] = velocity
+		_update_car(car, delta)
+
+
+func _update_traffic_lamps(delta: float) -> void:
+	_lamp_timer -= delta
+	if _lamp_timer > 0.0:
+		return
+	_lamp_timer = 0.25
+	if _lamp_nodes.is_empty() and is_inside_tree():
+		_lamp_nodes = get_tree().get_nodes_in_group("traffic_light_lamp")
+	for lamp in _lamp_nodes:
+		if not is_instance_valid(lamp):
 			continue
-		car["alarm_timer"] = maxf(float(car.get("alarm_timer", 0.0)) - delta, 0.0)
-		var alarm_node: Node3D = car.get("alarm")
-		if alarm_node != null:
-			alarm_node.visible = float(car["alarm_timer"]) > 0.0 \
-				and sin(game_state.elapsed * 14.0 + float(cars.find(car))) > 0.0
-		if bool(car["wrecked"]):
-			continue
-		var direction := float(car["direction"])
-		var target_speed := float(car["speed"])
-		var gap_monster = (monster_controller.monster_root.position.z - root.position.z) * direction
-		if monster_controller.monster_state != "dead" and absf(monster_controller.monster_root.position.x - root.position.x) < 9.0 \
-				and gap_monster > 0.0 and gap_monster < 36.0:
-			target_speed = 0.0
-			car["honk_cooldown"] = float(car["honk_cooldown"]) - delta
+		var state := EnvironmentData.traffic_light_state(
+			float(lamp.get_meta("cross_z")), game_state.elapsed)
+		var axis := String(lamp.get_meta("axis"))
+		lamp.visible = String(state[axis]) == String(lamp.get_meta("color"))
+
+
+func _update_car(car: Dictionary, delta: float) -> void:
+	var root: Node3D = car["root"]
+	if (car["velocity"] as Vector3) != Vector3.ZERO:
+		_update_thrown_car(car, delta)
+		return
+	car["alarm_timer"] = maxf(float(car.get("alarm_timer", 0.0)) - delta, 0.0)
+	var alarm_node: Node3D = car.get("alarm")
+	if alarm_node != null:
+		alarm_node.visible = float(car["alarm_timer"]) > 0.0 \
+			and sin(game_state.elapsed * 14.0 + float(cars.find(car))) > 0.0
+	if bool(car["wrecked"]) or bool(car.get("parked", false)):
+		return
+	var route: Array = car["route"]
+	# Reset and save load teleport cars; drop stale routes then.
+	if not route.is_empty() and root.position.distance_to(route[0]) > 95.0:
+		route.clear()
+	if route.is_empty():
+		_plan_route(car)
+		route = car["route"]
+		if route.is_empty():
+			return
+	var heading: Vector3 = car["heading"]
+	var target: Vector3 = route[0]
+	var to_target := target - root.position
+	to_target.y = 0.0
+	if to_target.length() < 3.6:
+		route.pop_front()
+		if route.is_empty():
+			_plan_route(car)
+			route = car["route"]
+		if route.is_empty():
+			return
+		target = route[0]
+		to_target = target - root.position
+		to_target.y = 0.0
+	var desired := to_target.normalized() if to_target.length() > 0.01 \
+		else heading
+	var turn_angle := heading.signed_angle_to(desired, Vector3.UP)
+	var target_speed := float(car["speed"])
+	if absf(turn_angle) > 0.32:
+		target_speed = minf(target_speed, 4.6)
+	elif absf(turn_angle) > 0.14:
+		target_speed = minf(target_speed, 7.0)
+	target_speed = minf(target_speed, _signal_speed(car, heading))
+	target_speed = minf(target_speed, _obstacle_speed(car, heading))
+	var current := lerpf(float(car["current_speed"]), target_speed,
+		1.0 - exp(-2.4 * delta))
+	if target_speed <= 0.01 and current < 0.25:
+		current = 0.0
+	car["current_speed"] = current
+	# Pure pursuit steering gives readable arcs through intersections.
+	var turn_rate := clampf(1.9 - current * 0.07, 0.75, 1.9)
+	var yaw_step := clampf(turn_angle, -turn_rate * delta, turn_rate * delta)
+	heading = heading.rotated(Vector3.UP, yaw_step).normalized()
+	car["heading"] = heading
+	car["direction"] = signf(heading.z) if absf(heading.z) > 0.2 \
+		else float(car["direction"])
+	root.position += heading * current * delta
+	root.position.y = 0.05
+	root.rotation.y = atan2(heading.x, heading.z)
+	root.rotation.z = lerpf(root.rotation.z,
+		clampf(-yaw_step * current * 0.012, -0.06, 0.06),
+		1.0 - exp(-6.0 * delta))
+	for wheel in car["wheels"]:
+		(wheel as Node3D).rotation.x += current * delta / 0.38
+	for wheel in car.get("front_wheels", []):
+		(wheel as Node3D).rotation.y = clampf(turn_angle * 0.55,
+			-0.5, 0.5)
+	# Avenue ends loop through the gates instead of teleporting.
+	if root.position.z > 166.0 and absf(root.position.x) < 12.0:
+		root.position.z = -166.0
+		car["route"] = []
+	elif root.position.z < -166.0 and absf(root.position.x) < 12.0:
+		root.position.z = 166.0
+		car["route"] = []
+
+
+func _update_thrown_car(car: Dictionary, delta: float) -> void:
+	var root: Node3D = car["root"]
+	var velocity: Vector3 = car["velocity"]
+	velocity.y -= 22.0 * delta
+	root.position += velocity * delta
+	root.rotation.y += float(car["spin"]) * delta
+	root.rotation.z += float(car["spin"]) * 0.6 * delta
+	if root.position.y <= 0.05:
+		root.position.y = 0.05
+		if absf(velocity.y) > 3.0:
+			velocity.y = -velocity.y * 0.32
+			effect_manager.burst_kind("sparks", root.position + Vector3(0, 0.6, 0))
+			audio_manager.play_sound("crumble", -10.0, 1.3)
+		else:
+			velocity = Vector3.ZERO
+			root.rotation.z = clampf(root.rotation.z, -0.5, 0.5)
+			car["route"] = []
+	car["velocity"] = velocity
+
+
+func _signal_speed(car: Dictionary, heading: Vector3) -> float:
+	var root: Node3D = car["root"]
+	var axis := String(car.get("axis", "avenue"))
+	for cross in EnvironmentData.CROSS_STREETS:
+		var cross_z := float(cross["z"])
+		var state := EnvironmentData.traffic_light_state(cross_z,
+			game_state.elapsed)
+		if axis == "avenue" and absf(heading.z) > 0.55:
+			var direction := signf(heading.z)
+			var stop_z := cross_z - direction * 11.5
+			var distance := (stop_z - root.position.z) * direction
+			if distance > 0.0 and distance < 16.0 \
+					and absf(root.position.x) < 9.5:
+				var light := String(state["avenue"])
+				if light == "red":
+					return 0.0 if distance < 5.0 else 3.2
+				if light == "amber" and distance > 4.5:
+					return 0.0
+		elif axis == "cross" and absf(heading.x) > 0.55 \
+				and absf(root.position.z - cross_z) < 8.5:
+			var direction_x := signf(heading.x)
+			var stop_x := -direction_x * 11.5
+			var distance := (stop_x - root.position.x) * direction_x
+			if distance > 0.0 and distance < 16.0:
+				var light := String(state["cross"])
+				if light == "red":
+					return 0.0 if distance < 5.0 else 3.2
+				if light == "amber" and distance > 4.5:
+					return 0.0
+	return INF
+
+
+func _obstacle_speed(car: Dictionary, heading: Vector3) -> float:
+	var root: Node3D = car["root"]
+	var limit := INF
+	# Monster ahead.
+	if monster_controller.monster_state != "dead":
+		var to_monster: Vector3 = monster_controller.monster_root.position \
+			- root.position
+		to_monster.y = 0.0
+		var ahead := to_monster.dot(heading)
+		var lateral := absf(to_monster.dot(
+			Vector3(-heading.z, 0.0, heading.x)))
+		if ahead > 0.0 and ahead < 34.0 and lateral < 8.5:
+			limit = 0.0
+			car["honk_cooldown"] = float(car["honk_cooldown"]) - 0.016
 			if float(car["honk_cooldown"]) <= 0.0:
 				car["honk_cooldown"] = game_state.rng.randf_range(1.6, 4.5)
-				audio_manager.play_sound("honk", -14.0, game_state.rng.randf_range(0.9, 1.15))
-		for other in cars:
-			if other == car:
-				continue
-			var other_root: Node3D = other["root"]
-			if absf(other_root.position.x - root.position.x) < 1.6:
-				var gap := (other_root.position.z - root.position.z) * direction
-				if gap > 0.0 and gap < 8.5:
-					target_speed = minf(target_speed, float(other["current_speed"]))
-		var gap_player = (player_state.player.global_position.z - root.position.z) * direction
-		if absf(player_state.player.global_position.x - root.position.x) < 1.8 \
-				and gap_player > 0.0 and gap_player < 7.0:
-			target_speed = 0.0
-		# People crossing the road stop traffic too.
-		for npc in npc_controller.npcs:
-			if String(npc["state"]) in ["fallen", "escaped", "rescued"]:
-				continue
-			var npc_pos: Vector3 = (npc["root"] as Node3D).position
-			if absf(npc_pos.x - root.position.x) < 1.8:
-				var npc_gap := (npc_pos.z - root.position.z) * direction
-				if npc_gap > 0.0 and npc_gap < 6.5:
-					target_speed = 0.0
-					break
-		var current := lerpf(float(car["current_speed"]), target_speed,
-			1.0 - exp(-2.6 * delta))
-		car["current_speed"] = current
-		root.position.z += direction * current * delta
-		for wheel in car["wheels"]:
-			(wheel as Node3D).rotation.x += direction * current * delta / 0.37
-		if root.position.z > 168.0:
-			root.position.z = -168.0
-		elif root.position.z < -168.0:
-			root.position.z = 168.0
+				audio_manager.play_sound("honk", -14.0,
+					game_state.rng.randf_range(0.9, 1.15))
+	# Other cars, parked cars included.
+	for other in cars:
+		if other == car:
+			continue
+		var other_pos: Vector3 = (other["root"] as Node3D).position
+		var gap := _ahead_gap(root.position, other_pos, heading)
+		if gap > 0.0 and gap < 8.5:
+			limit = minf(limit, float(other["current_speed"]))
+	# Hero and civilians crossing.
+	if player_state.player != null:
+		var gap := _ahead_gap(root.position,
+			player_state.player.global_position, heading)
+		if gap > 0.0 and gap < 7.0:
+			limit = 0.0
+	for npc in npc_controller.npcs:
+		if String(npc["state"]) in ["fallen", "escaped", "rescued"]:
+			continue
+		var npc_pos: Vector3 = (npc["root"] as Node3D).position
+		var gap := _ahead_gap(root.position, npc_pos, heading, 1.9)
+		if gap > 0.0 and gap < 6.5:
+			limit = 0.0
+			break
+	return limit
 
 
-# --- NPCs ----------------------------------------------------------------------------
-# Pedestrians follow personal routes: stroll the sidewalk, stop to check a
-# phone, chat in pairs, or cross at a crosswalk. Steering avoids lamps,
-# trees, cars and each other, with an unstuck sidestep. When the monster
-# gets close each person reacts after their own delay and scatters in
-# their own direction toward the avenue ends or side alleys.
+static func _ahead_gap(from: Vector3, to: Vector3, heading: Vector3,
+		lateral_limit: float = 1.7) -> float:
+	var delta := to - from
+	delta.y = 0.0
+	var lateral := absf(delta.dot(Vector3(-heading.z, 0.0, heading.x)))
+	if lateral > lateral_limit:
+		return -1.0
+	return delta.dot(heading)
+
+
+func _plan_route(car: Dictionary) -> void:
+	var root: Node3D = car["root"]
+	var heading: Vector3 = car["heading"]
+	if heading.length() < 0.1:
+		heading = Vector3(sin(root.rotation.y), 0.0, cos(root.rotation.y))
+		car["heading"] = heading
+	var pos := root.position
+	var on_cross := false
+	var nearest_cross_z := 0.0
+	var nearest_cross_dist := INF
+	for cross in EnvironmentData.CROSS_STREETS:
+		var dist := absf(pos.z - float(cross["z"]))
+		if dist < nearest_cross_dist:
+			nearest_cross_dist = dist
+			nearest_cross_z = float(cross["z"])
+	if nearest_cross_dist < 8.5 and absf(pos.x) > 11.0:
+		on_cross = true
+	if on_cross and absf(heading.x) > 0.4:
+		_plan_cross_route(car, nearest_cross_z)
+	elif absf(pos.x) > 27.0 and absf(heading.z) > 0.4:
+		_plan_side_route(car)
+	else:
+		_plan_avenue_route(car)
+
+
+func _next_cross_ahead(z: float, direction: float) -> float:
+	var best := 0.0
+	var best_dist := INF
+	for cross in EnvironmentData.CROSS_STREETS:
+		var cross_z := float(cross["z"])
+		var dist := (cross_z - z) * direction
+		if dist > 16.0 and dist < best_dist:
+			best_dist = dist
+			best = cross_z
+	return best
+
+
+func _plan_avenue_route(car: Dictionary) -> void:
+	var root: Node3D = car["root"]
+	var heading: Vector3 = car["heading"]
+	var direction := signf(heading.z)
+	if direction == 0.0:
+		direction = float(car["direction"])
+	var lane_x := _avenue_lane(direction)
+	var cross_z := _next_cross_ahead(root.position.z, direction)
+	car["axis"] = "avenue"
+	if cross_z == 0.0:
+		# Run to the gate, the update loop wraps to the far end.
+		car["route"] = [Vector3(lane_x, 0.05, direction * 168.0)]
+		return
+	var roll: float = game_state.rng.randf()
+	# Market Street east is blocked by the wreck event.
+	var blocked_east := absf(cross_z + 30.0) < 0.1
+	if roll < 0.42:
+		# Straight through, plan again beyond the intersection.
+		car["route"] = [
+			Vector3(lane_x, 0.05, cross_z - direction * 12.0),
+			Vector3(lane_x, 0.05, cross_z + direction * 22.0),
+		]
+		return
+	var side := 1.0 if game_state.rng.randf() < 0.55 else -1.0
+	if blocked_east and side > 0.0:
+		side = -1.0
+	var direction_x := side
+	car["axis"] = "cross"
+	car["route"] = [
+		Vector3(lane_x, 0.05, cross_z - direction * 13.0),
+		Vector3(lane_x + side * 3.5, 0.05,
+			_cross_lane(cross_z, direction_x)),
+		Vector3(side * 30.0, 0.05, _cross_lane(cross_z, direction_x)),
+	]
+
+
+func _plan_cross_route(car: Dictionary, cross_z: float) -> void:
+	var root: Node3D = car["root"]
+	var heading: Vector3 = car["heading"]
+	var direction_x := signf(heading.x)
+	var lane_z := _cross_lane(cross_z, direction_x)
+	car["axis"] = "cross"
+	var side := signf(root.position.x)
+	if side == 0.0:
+		side = direction_x
+	if side != direction_x:
+		# Heading back into the avenue: turn onto an avenue lane.
+		var direction := 1.0 if game_state.rng.randf() < 0.5 else -1.0
+		var lane_x := _avenue_lane(direction)
+		car["route"] = [
+			Vector3(-direction_x * 16.0, 0.05, lane_z),
+			Vector3(lane_x, 0.05, cross_z + direction * 10.0),
+			Vector3(lane_x, 0.05, cross_z + direction * 26.0),
+		]
+		car["axis"] = "avenue"
+		return
+	# Near the side road, turn onto it and loop to another cross street.
+	if absf(root.position.x) > 24.0 and game_state.rng.randf() < 0.72:
+		var direction := 1.0 if game_state.rng.randf() < 0.5 else -1.0
+		var side_x := _side_lane(side, direction)
+		var target_cross := _next_cross_ahead(cross_z, direction)
+		if target_cross == 0.0:
+			direction = -direction
+			side_x = _side_lane(side, direction)
+			target_cross = _next_cross_ahead(cross_z, direction)
+		car["axis"] = "side"
+		car["route"] = [
+			Vector3(side_x, 0.05, lane_z),
+			Vector3(side_x, 0.05, target_cross
+				- direction * 4.4),
+		]
+		return
+	# Otherwise continue to the cross street end and loop back.
+	var end_x := direction_x * 62.0
+	car["route"] = [
+		Vector3(end_x, 0.05, lane_z),
+		Vector3(end_x + direction_x * 4.0, 0.05, cross_z),
+		Vector3(end_x, 0.05, _cross_lane(cross_z, -direction_x)),
+		Vector3(side * 30.0, 0.05, _cross_lane(cross_z, -direction_x)),
+	]
+
+
+func _plan_side_route(car: Dictionary) -> void:
+	var root: Node3D = car["root"]
+	var heading: Vector3 = car["heading"]
+	var direction := signf(heading.z)
+	if direction == 0.0:
+		direction = 1.0
+	var side := signf(root.position.x)
+	var lane_x := _side_lane(side, direction)
+	var cross_z := _next_cross_ahead(root.position.z, direction)
+	car["axis"] = "side"
+	if cross_z == 0.0:
+		car["route"] = [Vector3(lane_x, 0.05, direction * 164.0)]
+		return
+	# Turn back toward the avenue on this cross street.
+	var direction_x := -side
+	car["route"] = [
+		Vector3(lane_x, 0.05, cross_z - direction * 10.0),
+		Vector3(lane_x + direction_x * 4.0, 0.05,
+			_cross_lane(cross_z, direction_x)),
+		Vector3(direction_x * -30.0, 0.05,
+			_cross_lane(cross_z, direction_x)),
+	]
+	# The last waypoint sits on the avenue side of the intersection;
+	# the planner then treats the car as cross traffic heading in.
+	car["axis"] = "cross"

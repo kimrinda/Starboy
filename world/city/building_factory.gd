@@ -1,196 +1,343 @@
 class_name BuildingFactory
 extends RefCounted
+## Main avenue buildings are extracted city_kit.glb nodes, one piece per
+## building holder, so facade, windows, storefront and roof clutter all
+## tilt and sink together when destruction moves the holder. District
+## palettes, named protect buildings, shelter doors and rooftop fire
+## escape routes come from EnvironmentData.
 
 const MF := preload("res://factories/mesh_factory.gd")
 
+const FRONT_X := 15.4
+const KIT_PALETTES: Dictionary = {
+	"glass_downtown": ["Building_A_Tower", "Building_D_GlassTower",
+		"Building_D_GlassTower", "Building_A_Tower"],
+	"transit": ["Building_B_Midrise", "Building_E_BrickWalkup",
+		"Building_D_GlassTower", "Building_B_Midrise"],
+	"market": ["Building_C_Shop", "Building_F_Cafe", "Building_B_Midrise",
+		"Building_F_Cafe"],
+	"civic_plaza": ["Building_B_Midrise", "Building_E_BrickWalkup",
+		"Building_A_Tower", "Building_B_Midrise"],
+	"hospital_school": ["Building_B_Midrise", "Building_E_BrickWalkup",
+		"Building_B_Midrise", "Building_E_BrickWalkup"],
+	"south_shelter": ["Building_E_BrickWalkup", "Building_B_Midrise",
+		"Building_C_Shop", "Building_F_Cafe"],
+}
+const GENERIC_NAMES: Dictionary = {
+	"glass_downtown": ["Nova Offices", "Glass Spire", "Meridian Suites",
+		"Skyline Bank"],
+	"transit": ["Station Hotel", "Metro Rooms", "Depot Offices",
+		"Traveler Inn"],
+	"market": ["Noodle House", "Toy Market", "Bakery", "Arcade Annex"],
+	"civic_plaza": ["City Library Annex", "Plaza Rooms", "Civic Offices",
+		"Moon Gallery"],
+	"hospital_school": ["Care Clinic", "School Annex", "Nurse Housing",
+		"Study Center"],
+	"south_shelter": ["Garden Flats", "Shelter Annex", "Corner Shop",
+		"Family Housing"],
+}
+
+
 static func build_buildings(city: Node3D, rng: RandomNumberGenerator,
-		glass_transforms: Array, lit_transforms: Array,
-		mullion_transforms: Array, registry: Array,
-		building_boxes: Array) -> void:
-	var block_z: Array = [-140.0, -105.0, -70.0, -35.0, 0.0, 35.0, 70.0, 105.0, 140.0]
-	var sign_index := 0
+		registry: Array, building_boxes: Array, doors: Array) -> Array:
+	var buildings: Array = []
 	var building_index := 0
-	var concrete := MF.textured_material("facade_concrete",
-		Color(0.42, 0.45, 0.49), Color(0.5, 0.53, 0.57), 0.9, 0.12, 0.3)
-	var steel := MF.material(Color(0.3, 0.34, 0.4), 0.45, 0.65)
 	for side in [-1.0, 1.0]:
-		for block in block_z.size():
-			var zc: float = block_z[block]
-			for half in [-1.0, 1.0]:
-				var height := rng.randf_range(17.0, 42.0)
-				var depth := rng.randf_range(12.0, 16.0)
-				var width := 15.0
-				var cx: float = side * (15.6 + depth * 0.5)
-				var cz: float = zc + half * 8.6
-				var body_color: Color = EnvironmentData.BUILDING_PALETTE[
-					rng.randi() % EnvironmentData.BUILDING_PALETTE.size()]
-				var glass_tower := building_index % 3 == 0
-				var holder := Node3D.new()
-				holder.name = "Building%d" % building_index
-				holder.position = Vector3(cx, 0.0, cz)
-				city.add_child(holder)
-				var front: float = -side * (depth * 0.5)
-				# Tower body: glass curtain towers get a reflective skin,
-				# the rest cool concrete or steel panel tones.
-				var tower: MeshInstance3D
-				if glass_tower:
-					tower = MF.box_mat(holder, Vector3(depth, height, width),
-						Vector3(0.0, height * 0.5, 0.0),
-						MF.glass_material(EnvironmentData.GLASS_TINTS[
-							building_index % EnvironmentData.GLASS_TINTS.size()]))
-				elif building_index % 3 == 1:
-					tower = MF.box_mat(holder, Vector3(depth, height, width),
-						Vector3(0.0, height * 0.5, 0.0), concrete)
-				else:
-					tower = MF.box(holder, Vector3(depth, height, width),
-						Vector3(0.0, height * 0.5, 0.0), body_color, 0.55)
-				tower.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-				var collider := MF.static_box(city, Vector3(depth, height, width),
-					Vector3(cx, height * 0.5, cz))
-				building_boxes.append({
-					"id": "building_%d" % building_index,
-					"center": Vector3(cx, height * 0.5, cz),
-					"size": Vector3(depth, height, width),
-				})
-				# Floor slab bands and corner columns give the facade depth.
-				var floors := int(height / 3.1)
-				for floor_i in floors:
-					if floor_i % 2 == 0:
-						MF.box_mat(holder, Vector3(0.35, 0.28, width + 0.2),
-							Vector3(front - side * 0.12,
-								3.4 + float(floor_i) * 3.1, 0.0), steel)
-				for corner_z in [-width * 0.5, width * 0.5]:
-					MF.box_mat(holder, Vector3(0.5, height, 0.5),
-						Vector3(front - side * 0.1, height * 0.5, corner_z), steel)
-				# Roof parapet, plant room, vents and antenna.
-				MF.box(holder, Vector3(depth + 0.5, 0.7, width + 0.5),
-					Vector3(0.0, height + 0.3, 0.0),
-					Color(0.34, 0.37, 0.42), 0.9)
-				MF.box(holder, Vector3(2.4, 1.4, 3.0),
-					Vector3(rng.randf_range(-2.0, 2.0), height + 1.3,
-						rng.randf_range(-4.0, 4.0)), Color(0.5, 0.53, 0.57), 0.85)
-				for vent in 2:
-					MF.cylinder(holder, 0.35, 0.42, 0.9,
-						Vector3(rng.randf_range(-3.0, 3.0), height + 1.0,
-							rng.randf_range(-5.0, 5.0)),
-						Color(0.55, 0.58, 0.62), 10)
-				if rng.randf() < 0.4:
-					MF.cylinder(holder, 0.06, 0.1, 6.0,
-						Vector3(0.0, height + 3.6, 0.0), Color(0.3, 0.3, 0.34), 6)
-					MF.sphere(holder, 0.22, Vector3(0.0, height + 6.6, 0.0),
-						Color(1.0, 0.25, 0.2), 1.6)
-				# Window grid with mullions on the avenue facing wall.
-				var face_x: float = side * 15.45
-				var rows := int((height - 5.0) / 3.1)
-				for row in rows:
-					for col in 4:
-						if rng.randf() < 0.14:
-							continue
-						var wy := 5.2 + float(row) * 3.1
-						var wz: float = cz - 5.4 + float(col) * 3.6
-						var basis := Basis(Vector3.UP, PI * 0.5)
-						var xf := Transform3D(basis, Vector3(face_x, wy, wz))
-						if rng.randf() < 0.22:
-							lit_transforms.append(xf)
-						else:
-							glass_transforms.append(xf)
-						mullion_transforms.append(Transform3D(basis,
-							Vector3(face_x - side * 0.04, wy, wz - 0.85)))
-				# Storefront: glass panes, double doors with handles,
-				# canopy, sign band and label.
-				MF.box_mat(holder, Vector3(0.3, 3.4, width - 3.0),
-					Vector3(front - side * 0.1, 1.8, 0.0),
-					MF.glass_material(Color(0.26, 0.46, 0.66)))
-				for door_side in [-1.0, 1.0]:
-					MF.box_mat(holder, Vector3(0.16, 2.6, 1.05),
-						Vector3(front - side * 0.3, 1.35, door_side * 0.56),
-						MF.glass_material(Color(0.25, 0.42, 0.58)))
-					MF.box(holder, Vector3(0.08, 0.9, 0.08),
-						Vector3(front - side * 0.42, 1.3, door_side * 0.14),
-						Color(0.75, 0.78, 0.82), 0.35)
-				MF.box(holder, Vector3(0.24, 0.5, width - 2.6),
-					Vector3(front - side * 0.16, 3.75, 0.0),
-					Color(0.22, 0.25, 0.3), 0.6)
-				var sign_color: Color = CityBuilder.SIGN_COLORS[sign_index % CityBuilder.SIGN_COLORS.size()]
-				var awning := MF.box(holder, Vector3(2.2, 0.18, width - 4.0),
-					Vector3(front - side * 1.0, 4.15, 0.0),
-					sign_color.darkened(0.25), 0.8)
-				awning.rotation.z = side * 0.22
-				MF.box(holder, Vector3(0.35, 1.3, width - 5.0),
-					Vector3(front - side * 0.15, 5.15, 0.0), sign_color, 0.5, 0.9)
-				var label := Label3D.new()
-				label.text = CityBuilder.SIGN_TEXTS[sign_index % CityBuilder.SIGN_TEXTS.size()]
-				label.font_size = 128
-				label.pixel_size = 0.008
-				label.modulate = Color.WHITE
-				label.outline_size = 10
-				label.double_sided = false
-				label.position = Vector3(front - side * 0.45, 5.15, 0.0)
-				label.rotation.y = -side * PI * 0.5
-				holder.add_child(label)
-				sign_index += 1
-				# Damage overlays: cracks, scorch, shattered glass shards
-				# and rubble, revealed as damage grows.
-				var cracks := Node3D.new()
-				cracks.name = "Cracks"
-				cracks.visible = false
-				holder.add_child(cracks)
-				for c in 9:
-					var crack := MF.box(cracks,
-						Vector3(0.14, rng.randf_range(2.5, 7.0), 0.3),
-						Vector3(front - side * 0.22,
-							rng.randf_range(3.0, height * 0.85),
-							rng.randf_range(-width * 0.4, width * 0.4)),
-						Color(0.08, 0.07, 0.07), 1.0)
-					crack.rotation.x = rng.randf_range(-0.5, 0.5)
-				for c in 12:
-					var shard := MF.box_mat(cracks,
-						Vector3(0.06, rng.randf_range(0.5, 1.4),
-							rng.randf_range(0.4, 1.1)),
-						Vector3(front - side * rng.randf_range(0.25, 0.7),
-							rng.randf_range(1.0, height * 0.6),
-							rng.randf_range(-width * 0.42, width * 0.42)),
-						MF.glass_material(Color(0.65, 0.82, 0.95)))
-					shard.rotation = Vector3(rng.randf_range(-0.8, 0.8),
-						rng.randf_range(-0.5, 0.5), rng.randf_range(-0.8, 0.8))
-				for c in 4:
-					MF.box(cracks, Vector3(0.12, rng.randf_range(2.0, 4.5),
-						rng.randf_range(1.5, 3.0)),
-						Vector3(front - side * 0.2, rng.randf_range(2.5, 9.0),
-							rng.randf_range(-width * 0.35, width * 0.35)),
-						Color(0.12, 0.1, 0.09), 1.0)
-				var rubble := Node3D.new()
-				rubble.name = "Rubble"
-				rubble.visible = false
-				holder.add_child(rubble)
-				for c in 10:
-					var chunk := MF.box(rubble,
-						Vector3(rng.randf_range(1.0, 2.6), rng.randf_range(0.5, 1.6),
-							rng.randf_range(1.0, 2.4)),
-						Vector3(front - side * rng.randf_range(0.5, 3.2),
-							rng.randf_range(0.3, 1.0),
-							rng.randf_range(-width * 0.45, width * 0.45)),
-						Color(0.38, 0.4, 0.44), 1.0)
-					chunk.rotation.y = rng.randf_range(0.0, TAU)
-					chunk.rotation.z = rng.randf_range(-0.35, 0.35)
-				registry.append({
-					"id": "building_%d" % building_index, "kind": "building",
-					"node": holder, "collider": collider, "weight": 30.0,
-					"hp": 900.0 + height * 18.0,
-					"position": Vector3(side * 15.6, 0.0, cz),
-					"center": Vector3(cx, height * 0.45, cz),
-					"radius": 9.0, "height": height, "side": side,
-					"facade": "glass" if glass_tower else "concrete_steel",
-				})
-				building_index += 1
+		for slot_i in EnvironmentData.BUILDING_SLOTS_Z.size():
+			var cz := float(EnvironmentData.BUILDING_SLOTS_Z[slot_i])
+			var zone := EnvironmentData.zone_at_z(cz)
+			var zone_id := String(zone["id"])
+			var named: Dictionary = EnvironmentData.NAMED_BUILDINGS.get(
+				"%d:%d" % [int(side), int(cz)], {})
+			var palette: Array = KIT_PALETTES[zone_id]
+			var kit_name := String(named.get("kit",
+				palette[(slot_i + (1 if side > 0.0 else 0)) % palette.size()]))
+			var scale_factor := float(named.get("scale",
+				rng.randf_range(0.88, 1.16)))
+			var display_name := String(named.get("name",
+				GENERIC_NAMES[zone_id][slot_i % GENERIC_NAMES[zone_id].size()]))
+			var protect := bool(named.get("protect", false))
+			var shelter := bool(named.get("shelter", false))
+			var entry := _build_one(city, rng, building_index, side, cz,
+				kit_name, scale_factor, display_name, protect, shelter,
+				zone, registry, building_boxes, doors)
+			buildings.append(entry)
+			building_index += 1
+	# Rooftop fire escape routes with walkable ramps and decks.
+	for route in EnvironmentData.ROOFTOP_ROUTES:
+		buildings.append(_build_fire_escape(city, route))
+	return buildings
+
+
+static func _build_one(city: Node3D, rng: RandomNumberGenerator,
+		index: int, side: float, cz: float, kit_name: String,
+		scale_factor: float, display_name: String, protect: bool,
+		shelter: bool, zone: Dictionary, registry: Array,
+		building_boxes: Array, doors: Array) -> Dictionary:
+	var aabb := MF.city_kit_aabb(kit_name)
+	var width := aabb.size.x * scale_factor
+	var depth := aabb.size.z * scale_factor
+	var height := aabb.size.y * scale_factor
+	var front_offset := (aabb.position.z + aabb.size.z) * scale_factor
+	var cx := side * (FRONT_X + front_offset)
+	var holder := Node3D.new()
+	holder.name = "Building%d_%s" % [index,
+		display_name.replace(" ", "").replace(".", "")]
+	holder.position = Vector3(cx, 0.0, cz)
+	city.add_child(holder)
+	var yaw := -side * PI * 0.5
+	var piece := MF.city_kit_piece(holder, kit_name, Vector3.ZERO, yaw,
+		scale_factor, 340.0, true)
+	if piece == null:
+		# Procedural fallback keeps the slot solid if the kit is missing.
+		MF.box(holder, Vector3(depth, height, width),
+			Vector3(0.0, height * 0.5, 0.0), Color(0.36, 0.42, 0.52), 0.6)
+	# Collider rides under the holder so tilt and sink move it too.
+	var collider := MF.static_box(holder, Vector3(depth, height, width),
+		Vector3(0.0, height * 0.5, 0.0))
+	building_boxes.append({
+		"id": "building_%d" % index,
+		"center": Vector3(cx, height * 0.5, cz),
+		"size": Vector3(depth, height, width),
+		"display_name": display_name,
+		"zone_id": String(zone["id"]),
+		"protect": protect,
+	})
+	# Name sign facing the avenue. Protect and shelter buildings get a
+	# larger board so objectives read from the street.
+	var front_local_x := -side * (front_offset + 0.28)
+	var sign_y := clampf(height * 0.42, 5.2, 13.0)
+	var accent: Color = zone["accent"]
+	if protect or shelter:
+		MF.box(holder, Vector3(0.22, 1.5, minf(width - 1.0, 10.5)),
+			Vector3(front_local_x, sign_y, 0.0),
+			Color(0.08, 0.12, 0.2) if shelter else Color(0.16, 0.1, 0.08),
+			0.5, 0.35)
+		MF.sign_label(holder, display_name.to_upper(),
+			Vector3(front_local_x - side * 0.16, sign_y, 0.0),
+			-side * PI * 0.5, Color.WHITE, 0.011, 128)
+		if shelter:
+			MF.box(holder, Vector3(0.24, 0.62, 4.6),
+				Vector3(front_local_x, sign_y - 1.25, 0.0),
+				Color(0.1, 0.45, 0.95), 0.4, 0.9)
+			MF.sign_label(holder, "SHELTER",
+				Vector3(front_local_x - side * 0.18, sign_y - 1.25, 0.0),
+				-side * PI * 0.5, Color.WHITE, 0.009, 96)
+	else:
+		MF.sign_label(holder, display_name.to_upper(),
+			Vector3(front_local_x - side * 0.05, 4.9, 0.0),
+			-side * PI * 0.5, accent.lightened(0.35), 0.008, 96)
+	# Hospital cross and school flag read at a distance.
+	if display_name == "St. Nova Hospital":
+		MF.box(holder, Vector3(0.2, 2.2, 0.62),
+			Vector3(front_local_x - side * 0.1, sign_y + 2.4, 0.0),
+			Color(0.95, 0.16, 0.16), 0.35, 1.4)
+		MF.box(holder, Vector3(0.2, 0.62, 2.2),
+			Vector3(front_local_x - side * 0.1, sign_y + 2.4, 0.0),
+			Color(0.95, 0.16, 0.16), 0.35, 1.4)
+	if display_name == "Starboy School":
+		MF.cylinder(holder, 0.045, 0.06, 6.5,
+			Vector3(front_local_x - side * 1.2, 3.25, -4.2),
+			Color(0.62, 0.65, 0.7), 8)
+		MF.box(holder, Vector3(0.06, 1.0, 1.8),
+			Vector3(front_local_x - side * 1.2, 6.0, -3.3),
+			Color(1.0, 0.72, 0.15), 0.8)
+	# Door canopy, steps and threshold at the storefront centre. The
+	# door point is where civilians visibly enter and leave.
+	var door_world := Vector3(side * (FRONT_X - 0.5), 0.1, cz)
+	MF.box(holder, Vector3(1.7, 0.16, 3.4),
+		Vector3(front_local_x - side * 0.55, 3.25, 0.0), accent.darkened(0.25), 0.7)
+	MF.box(holder, Vector3(1.5, 0.18, 3.2),
+		Vector3(front_local_x - side * 0.45, 0.09, 0.0),
+		Color(0.5, 0.52, 0.55), 0.9)
+	doors.append({
+		"display_name": display_name, "zone_id": String(zone["id"]),
+		"side": side, "door": door_world,
+		"inside": Vector3(side * (FRONT_X + 1.8), 0.1, cz),
+		"approach": Vector3(side * 12.4, 0.1, cz),
+		"shelter": shelter, "protect": protect,
+	})
+	_add_damage_overlays(holder, rng, side, front_offset, width, height)
+	var entry := {
+		"id": "building_%d" % index, "kind": "building",
+		"node": holder, "collider": collider,
+		"weight": 42.0 if protect else 30.0,
+		"hp": (1250.0 if protect else 900.0) + height * 18.0,
+		"position": Vector3(side * FRONT_X, 0.0, cz),
+		"center": Vector3(cx, height * 0.45, cz),
+		"radius": maxf(width, depth) * 0.52, "height": height,
+		"side": side, "facade": kit_name,
+		"display_name": display_name, "zone_id": String(zone["id"]),
+		"protect": protect, "shelter": shelter,
+		"door_position": door_world,
+		"roof_y": height, "footprint": Vector2(depth, width),
+	}
+	registry.append(entry)
+	return entry
+
+
+static func _add_damage_overlays(holder: Node3D, rng: RandomNumberGenerator,
+		side: float, front_offset: float, width: float,
+		height: float) -> void:
+	# Cracks, shattered glass, scorch and rubble revealed as damage
+	# grows. Four MultiMesh batches per building instead of dozens of
+	# hidden box nodes, all children of the holder under the facade.
+	var front := -side * (front_offset + 0.12)
+	var cracks := Node3D.new()
+	cracks.name = "Cracks"
+	cracks.visible = false
+	holder.add_child(cracks)
+	var crack_xf: Array = []
+	for c in 7:
+		var size := Vector3(0.14, rng.randf_range(2.5, 7.0), 0.3)
+		crack_xf.append(Transform3D(
+			Basis.from_euler(Vector3(rng.randf_range(-0.5, 0.5), 0, 0)).scaled(size),
+			Vector3(front, rng.randf_range(3.0, height * 0.85),
+				rng.randf_range(-width * 0.4, width * 0.4))))
+	MF.multimesh(cracks, MF.box_mesh(Vector3.ONE, Color(0.08, 0.07, 0.07)),
+		crack_xf, false, 240.0)
+	var shard_xf: Array = []
+	for c in 7:
+		var size := Vector3(0.06, rng.randf_range(0.5, 1.4),
+			rng.randf_range(0.4, 1.1))
+		shard_xf.append(Transform3D(
+			Basis.from_euler(Vector3(rng.randf_range(-0.8, 0.8),
+				rng.randf_range(-0.5, 0.5),
+				rng.randf_range(-0.8, 0.8))).scaled(size),
+			Vector3(front - side * rng.randf_range(0.1, 0.5),
+				rng.randf_range(1.0, height * 0.6),
+				rng.randf_range(-width * 0.42, width * 0.42))))
+	MF.multimesh(cracks, MF.box_mesh_mat(Vector3.ONE,
+		MF.glass_material(Color(0.65, 0.82, 0.95))), shard_xf, false, 240.0)
+	var scorch_xf: Array = []
+	for c in 3:
+		var size := Vector3(0.12, rng.randf_range(2.0, 4.5),
+			rng.randf_range(1.5, 3.0))
+		scorch_xf.append(Transform3D(Basis.IDENTITY.scaled(size),
+			Vector3(front, rng.randf_range(2.5, 9.0),
+				rng.randf_range(-width * 0.35, width * 0.35))))
+	MF.multimesh(cracks, MF.box_mesh(Vector3.ONE, Color(0.12, 0.1, 0.09)),
+		scorch_xf, false, 240.0)
+	var rubble := Node3D.new()
+	rubble.name = "Rubble"
+	rubble.visible = false
+	holder.add_child(rubble)
+	var rubble_xf: Array = []
+	for c in 8:
+		var size := Vector3(rng.randf_range(1.0, 2.6),
+			rng.randf_range(0.5, 1.6), rng.randf_range(1.0, 2.4))
+		rubble_xf.append(Transform3D(
+			Basis.from_euler(Vector3(0, rng.randf_range(0.0, TAU),
+				rng.randf_range(-0.35, 0.35))).scaled(size),
+			Vector3(front - side * rng.randf_range(0.5, 3.0),
+				rng.randf_range(0.3, 1.0),
+				rng.randf_range(-width * 0.45, width * 0.45))))
+	MF.multimesh(rubble, MF.box_mesh(Vector3.ONE, Color(0.38, 0.4, 0.44)),
+		rubble_xf, true, 240.0)
+
+
+static func _build_fire_escape(city: Node3D, route: Dictionary) -> Dictionary:
+	# Two switchback ramp flights along the facade to a roof deck.
+	# Steps are one MultiMesh, ramps are rotated static colliders, so
+	# the hero climbs without teleporting or ladder code.
+	var side := float(route["side"])
+	var cz := float(route["z"])
+	var deck_y := float(route["deck_y"])
+	var holder := Node3D.new()
+	holder.name = "FireEscape_" + String(route["id"])
+	city.add_child(holder)
+	var steel := MF.material(Color(0.22, 0.25, 0.3), 0.5, 0.55)
+	var step_transforms: Array = []
+	var flights := [
+		{"x": side * 14.35, "z0": cz - 6.5, "z1": cz + 2.5,
+			"y0": 0.15, "y1": deck_y * 0.5},
+		{"x": side * 12.95, "z0": cz + 2.5, "z1": cz - 6.5,
+			"y0": deck_y * 0.5, "y1": deck_y},
+	]
+	for flight in flights:
+		var z0 := float(flight["z0"])
+		var z1 := float(flight["z1"])
+		var y0 := float(flight["y0"])
+		var y1 := float(flight["y1"])
+		var run := z1 - z0
+		var rise := y1 - y0
+		var length := sqrt(run * run + rise * rise)
+		var angle := atan2(rise, absf(run)) * signf(run)
+		var ramp := MF.box_mat(holder, Vector3(1.35, 0.14, length),
+			Vector3(float(flight["x"]), (y0 + y1) * 0.5 - 0.12,
+				(z0 + z1) * 0.5), steel)
+		ramp.rotation.x = angle
+		MF.static_box_rot(holder, Vector3(1.35, 0.18, length),
+			Vector3(float(flight["x"]), (y0 + y1) * 0.5 - 0.1,
+				(z0 + z1) * 0.5), Vector3(angle, 0.0, 0.0))
+		var steps := 13
+		for i in steps:
+			var t := (float(i) + 0.5) / float(steps)
+			step_transforms.append(Transform3D(Basis.IDENTITY,
+				Vector3(float(flight["x"]), lerpf(y0, y1, t),
+					lerpf(z0, z1, t))))
+		# Outer railing posts and handrail.
+		for i in 5:
+			var t := float(i) / 4.0
+			MF.cylinder(holder, 0.035, 0.035, 1.0,
+				Vector3(float(flight["x"]) - side * 0.62,
+					lerpf(y0, y1, t) + 0.5, lerpf(z0, z1, t)),
+				Color(0.35, 0.38, 0.42), 6)
+		var rail := MF.box_mat(holder, Vector3(0.07, 0.07, length),
+			Vector3(float(flight["x"]) - side * 0.62,
+				(y0 + y1) * 0.5 + 1.0, (z0 + z1) * 0.5), steel)
+		rail.rotation.x = angle
+	MF.multimesh(holder, MF.box_mesh(Vector3(1.3, 0.09, 0.62),
+		Color(0.3, 0.33, 0.38)), step_transforms, true, 170.0)
+	# Mid landing and roof deck with railing, crate and vista edge.
+	MF.box_mat(holder, Vector3(2.9, 0.18, 2.2),
+		Vector3(side * 13.65, deck_y * 0.5 - 0.05, cz + 3.4), steel)
+	MF.static_box(holder, Vector3(2.9, 0.2, 2.2),
+		Vector3(side * 13.65, deck_y * 0.5 - 0.08, cz + 3.4))
+	var deck := MF.box_mat(holder, Vector3(3.6, 0.22, 8.6),
+		Vector3(side * 13.7, deck_y - 0.08, cz - 2.0),
+		MF.textured_material("roof_deck", Color(0.34, 0.36, 0.4),
+			Color(0.42, 0.44, 0.48), 0.95, 0.2, 0.35))
+	deck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	MF.static_box(holder, Vector3(3.6, 0.24, 8.6),
+		Vector3(side * 13.7, deck_y - 0.12, cz - 2.0))
+	for rail_z in [cz - 6.2, cz + 2.2]:
+		MF.box_mat(holder, Vector3(3.6, 0.08, 0.08),
+			Vector3(side * 13.7, deck_y + 1.0, rail_z), steel)
+	MF.box_mat(holder, Vector3(0.08, 0.08, 8.6),
+		Vector3(side * 11.95, deck_y + 1.0, cz - 2.0), steel)
+	for i in 6:
+		MF.cylinder(holder, 0.035, 0.035, 1.0,
+			Vector3(side * 11.95, deck_y + 0.5,
+				cz - 6.2 + float(i) * 1.68), Color(0.35, 0.38, 0.42), 6)
+	# Ladder visual beside the first flight for the last stretch read.
+	for i in 8:
+		MF.box(holder, Vector3(0.55, 0.05, 0.05),
+			Vector3(side * 15.05, 0.6 + float(i) * 0.42, cz + 5.2),
+			Color(0.55, 0.58, 0.62), 0.5)
+	for rail_x in [-0.3, 0.3]:
+		MF.cylinder(holder, 0.035, 0.035, 3.6,
+			Vector3(side * 15.05 + rail_x, 1.9, cz + 5.2),
+			Color(0.55, 0.58, 0.62), 6)
+	return {
+		"id": "rooftop_" + String(route["id"]), "kind": "rooftop_route",
+		"node": holder, "weight": 2.0, "hp": 100000.0,
+		"position": Vector3(side * 13.7, deck_y, cz - 2.0),
+		"radius": 4.5, "zone_id": String(route["zone_id"]),
+		"display_name": String(route["id"]).replace("_", " "),
+		"deck_y": deck_y, "side": side,
+	}
+
 
 static func build_skyline(city: Node3D, rng: RandomNumberGenerator) -> void:
-	# Far glass and steel silhouette towers behind the avenue blocks.
+	# Far silhouette towers stay single boxes for draw call budget.
+	# Nearer side road backdrop uses a few extracted kit pieces so cross
+	# street views end in real facades, not the preview grid.
 	for side in [-1.0, 1.0]:
-		for i in 16:
-			var height := rng.randf_range(30.0, 75.0)
-			var x: float = side * rng.randf_range(58.0, 95.0)
-			var z := -190.0 + float(i) * 25.0 + rng.randf_range(-6.0, 6.0)
+		for i in 15:
+			var height := rng.randf_range(30.0, 78.0)
+			var x: float = side * rng.randf_range(66.0, 104.0)
+			var z := -195.0 + float(i) * 27.0 + rng.randf_range(-6.0, 6.0)
 			var shade := rng.randf_range(0.34, 0.52)
 			var tower := MF.box_mat(city,
 				Vector3(rng.randf_range(16.0, 26.0), height,
@@ -199,3 +346,16 @@ static func build_skyline(city: Node3D, rng: RandomNumberGenerator) -> void:
 				MF.glass_material(Color(shade * 0.85, shade * 1.02,
 					shade * 1.28)))
 			tower.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			MF.apply_visibility(tower, 470.0)
+		var backdrop := ["Building_B_Midrise", "Building_E_BrickWalkup",
+			"Building_C_Shop", "Building_F_Cafe"]
+		for i in 6:
+			var z := -125.0 + float(i) * 50.0 + rng.randf_range(-5.0, 5.0)
+			var piece := MF.city_kit_piece(city, backdrop[i % backdrop.size()],
+				Vector3(side * 52.0, 0.0, z), -side * PI * 0.5,
+				rng.randf_range(0.95, 1.25), 300.0, false)
+			if piece != null:
+				piece.name = "SideRoadBackdrop"
+	# Water tower landmark over the south shelter district.
+	MF.city_kit_piece(city, "WaterTower", Vector3(-30.0, 0.0, 150.0),
+		PI * 0.25, 1.15, 320.0, true)

@@ -1,5 +1,15 @@
 class_name CityBuilder
 extends Node3D
+## District city composition. Six zones along the avenue, four named
+## cross streets, a side road traffic loop, alleys, rooftop routes,
+## named protect buildings, shelters, pickups and event props.
+##
+## Integration: build_city returns zones, objectives, protect_targets,
+## rescue_exits, shelters, doors, pickups, event_props, routes and
+## intersections for gameplay, HUD and monster phase code. Static
+## helpers expose the same pure data to traffic and NPC code without
+## needing the built dictionary. Destructible entries also carry
+## zone_id, display_name, protect, shelter and door_position.
 
 const MF := preload("res://factories/mesh_factory.gd")
 
@@ -12,8 +22,6 @@ const PLAZA_POSITION := Vector3(0.0, 0.0, 48.0)
 const MONSTER_SPAWN := Vector3(0.0, 0.0, -152.0)
 
 const PLAYER_SPAWN := Vector3(0.0, 0.2, 64.0)
-
-const MAX_WINDOW_INSTANCES := 1600
 
 const CROSSWALKS: Array = [-90.0, -30.0, 30.0, 90.0]
 
@@ -28,6 +36,61 @@ const SIGN_COLORS: Array = [
 	Color(0.55, 1.0, 0.6), Color(1.0, 0.5, 0.85), Color(0.6, 0.65, 1.0),
 ]
 
+var _animated_pickups: Array = []
+var _fire_nodes: Array = []
+var _anim_time := 0.0
+
+
+static func zones() -> Array:
+	return EnvironmentData.ZONES.duplicate(true)
+
+
+static func zone_at_z(z: float) -> Dictionary:
+	return EnvironmentData.zone_at_z(z)
+
+
+static func intersections() -> Array:
+	var result: Array = []
+	for cross in EnvironmentData.CROSS_STREETS:
+		result.append({
+			"z": float(cross["z"]), "name": String(cross["name"]),
+			"zone_id": String(cross["zone_id"]),
+			"center": Vector3(0.0, 0.0, float(cross["z"])),
+		})
+	return result
+
+
+static func rescue_exits() -> Array:
+	return EnvironmentData.RESCUE_EXITS.duplicate(true)
+
+
+static func pickup_locations() -> Array:
+	return EnvironmentData.PICKUP_LOCATIONS.duplicate(true)
+
+
+static func objective_route() -> Array:
+	# Phase ordered monster and player route through every district.
+	var route: Array = []
+	for zone in EnvironmentData.ZONES:
+		route.append({
+			"phase": int(zone["phase"]), "zone_id": String(zone["id"]),
+			"display_name": String(zone["display_name"]),
+			"objective": String(zone["objective"]),
+			"protect_name": String(zone["protect_name"]),
+			"shelter_name": String(zone["shelter_name"]),
+			"event": String(zone["event"]),
+			"monster_waypoint": zone["monster_waypoint"],
+			"player_route": String(zone["player_route"]),
+			"vista": zone["vista"],
+			"cross_street": String(zone["cross_street"]),
+		})
+	return route
+
+
+static func traffic_light_state(cross_z: float, elapsed: float) -> Dictionary:
+	return EnvironmentData.traffic_light_state(cross_z, elapsed)
+
+
 func build_city() -> Dictionary:
 	var city: Node3D = self
 	var rng := RandomNumberGenerator.new()
@@ -36,35 +99,28 @@ func build_city() -> Dictionary:
 	var registry: Array = []
 	var obstacles: Array = []
 	var building_boxes: Array = []
+	var doors: Array = []
 	RoadGenerator.build_ground(city, registry)
-	var glass_transforms: Array = []
-	var lit_transforms: Array = []
-	var mullion_transforms: Array = []
-	BuildingFactory.build_buildings(city, rng, glass_transforms, lit_transforms,
-		mullion_transforms, registry, building_boxes)
+	var buildings := BuildingFactory.build_buildings(city, rng, registry,
+		building_boxes, doors)
 	BuildingFactory.build_skyline(city, rng)
-	EnvironmentGenerator.build_street_props(city, rng, registry, obstacles)
+	var props := EnvironmentGenerator.build_street_props(city, rng,
+		registry, obstacles)
 	RoadGenerator.build_plaza(city)
 
-	# Facade glass as two MultiMesh batches: reflective day glass and a
-	# smaller set of warm lit windows. Mullions are one dark batch.
-	if glass_transforms.size() > MAX_WINDOW_INSTANCES:
-		glass_transforms.resize(MAX_WINDOW_INSTANCES)
-	MF.multimesh(city, MF.box_mesh_mat(Vector3(1.5, 2.0, 0.14),
-		MF.glass_material(EnvironmentData.GLASS_TINTS[0])), glass_transforms)
-	MF.multimesh(city, MF.box_mesh_mat(Vector3(1.5, 2.0, 0.14),
-		MF.glass_material(EnvironmentData.GLASS_TINTS[2], true)), lit_transforms)
-	MF.multimesh(city, MF.box_mesh(Vector3(0.16, 2.6, 0.2),
-		Color(0.16, 0.18, 0.22)), mullion_transforms)
+	_animated_pickups = props.get("pickups", [])
+	_fire_nodes = props.get("fire_nodes", [])
 
-	# Optional authored city kit: extra backdrop towers when the GLB exists.
-	for side in [-1.0, 1.0]:
-		for i in 2:
-			var holder := Node3D.new()
-			holder.position = Vector3(side * 46.0, 0.0, -70.0 + float(i) * 130.0)
-			holder.rotation.y = -side * PI * 0.5
-			city.add_child(holder)
-			MF.try_load_glb(holder, "res://assets/models/city_kit.glb", 30.0)
+	var protect_targets: Array = []
+	var shelters: Array = []
+	var rooftop_routes: Array = []
+	for entry in buildings:
+		if String(entry.get("kind", "")) == "rooftop_route":
+			rooftop_routes.append(entry)
+		elif bool(entry.get("protect", false)):
+			protect_targets.append(entry)
+		if bool(entry.get("shelter", false)):
+			shelters.append(entry)
 
 	return {
 		"plaza_position": PLAZA_POSITION,
@@ -73,4 +129,47 @@ func build_city() -> Dictionary:
 		"obstacles": obstacles,
 		"building_boxes": building_boxes,
 		"crosswalks": CROSSWALKS.duplicate(),
+		"zones": zones(),
+		"objectives": objective_route(),
+		"objective_route": objective_route(),
+		"protect_targets": protect_targets,
+		"shelters": shelters,
+		"rescue_exits": rescue_exits(),
+		"doors": doors,
+		"pickups": props.get("pickups", []),
+		"event_props": props.get("event_props", {}),
+		"traffic_lights": props.get("traffic_lights", []),
+		"intersections": intersections(),
+		"rooftop_routes": rooftop_routes,
+		"alleys": EnvironmentData.ALLEYS.duplicate(true),
+		"buildings": buildings,
 	}
+
+
+func _process(delta: float) -> void:
+	# Lightweight presentation only: pickup bob and spin, fire flicker.
+	# Gameplay state lives in the owning systems.
+	if _animated_pickups.is_empty() and _fire_nodes.is_empty():
+		return
+	_anim_time += delta
+	for i in _animated_pickups.size():
+		var pickup: Dictionary = _animated_pickups[i]
+		var node: Node3D = pickup.get("node", null)
+		if node == null or not is_instance_valid(node) or not node.visible:
+			continue
+		node.position.y = float(pickup["base_y"]) \
+			+ sin(_anim_time * 2.2 + float(i) * 1.31) * 0.12
+		node.rotation.y += delta * (1.4 if String(pickup["kind"]) == "reward"
+			else 0.35)
+	for i in _fire_nodes.size():
+		var node: Node = _fire_nodes[i]
+		if node == null or not is_instance_valid(node):
+			continue
+		if node is OmniLight3D:
+			(node as OmniLight3D).light_energy = 2.0 \
+				+ sin(_anim_time * 11.0) * 0.45 \
+				+ sin(_anim_time * 23.7) * 0.25
+		elif node is MeshInstance3D:
+			var flicker := 1.0 + sin(_anim_time * 9.0 + float(i) * 1.7) * 0.13
+			(node as MeshInstance3D).scale = Vector3(flicker,
+				2.0 - flicker, flicker)

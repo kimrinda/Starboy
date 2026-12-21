@@ -1,7 +1,15 @@
 # Starboy architecture
 
-Version 0.3.1 is a behavior preserving refactor of 0.3.0. Gameplay,
-visuals, save format, settings, and the update notifier are unchanged.
+Version 0.4.0 keeps the 0.3.1 modular structure and adds the long
+run on top of it. The act director lives in core/game_state.gd as a
+pure state machine fed snapshots by MonsterAI, reward data lives in
+core/game_state_rules.gd, HUD timeline and grade helpers live in
+systems/progression/run_director.gd, and city zones, pickups and
+rescue exits are data in world/city/environment_data.gd. GameManager
+only integrates pickups, music state and results. No module became a
+new god object and no line count target was used.
+
+Version 0.3.1 was a behavior preserving refactor of 0.3.0.
 The goal was cohesion and ownership, not a line count. File sizes below
 are observations from the 0.3.1 tree, not targets. A longer file with
 one coherent responsibility is fine. A short file with mixed
@@ -159,8 +167,9 @@ receive nothing and are reached through their class names.
 
 ## Compatibility
 
-- Save files from 0.3.0 load in 0.3.1. The architecture suite checks
-  a 0.3.0 sample save round trip.
+- Save files from 0.3.0 and 0.3.1 load in 0.4.0 through schema
+  migration. The retention suite checks act and checkpoint round
+  trips, checksum corruption and legacy migration.
 - Settings keep the same file and keys.
 - The update notifier keeps the same GitHub Releases check, download,
   checksum, and install flow, and stays silent offline.
@@ -169,7 +178,8 @@ receive nothing and are reached through their class names.
 
 ## Tests
 
-Four headless suites share `tests/test_harness.gd`. Each suite states
+Six headless suites share `tests/test_harness.gd` or boot the real
+scene for smoke. Each pure suite states
 its expected check count, so a dropped test function fails loudly.
 
 - `tests/test_gameplay.gd`: NPC steering, aim and facing, pause,

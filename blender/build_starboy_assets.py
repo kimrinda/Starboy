@@ -1,12 +1,13 @@
-"""Original Blender assets for the Starboy Godot game, v0.3.0.
+"""Original Blender assets for the Starboy Godot game, v0.4.0.
 
 Everything here is modelled from primitives in this script and every
 texture is generated procedurally in this script. No external models,
-textures, or copied character designs are used. The 0.3.0 pass fixes the
-hero facing, remodels the monster as an original T rex plan kaiju with
-scale skin PBR textures, gives the city glass curtain wall buildings,
-layered alpha card trees in four species, and black asphalt roads.
-The hero facing fix lives in gameplay child yaw, not in the GLB.
+textures, or copied character designs are used. The 0.4.0 pass keeps the
+0.3.0 facing contract and city kit, and replaces rigid one bone skinning
+with smooth two to four influence weights at major joints, secondary
+bones for scarf, backpack, hair, ears, hands, bag, jaw and tail, and new
+hero, monster and civilian clips for reload, equip, landing, turning,
+throwing, climbing, enrage and rescue gestures.
 
 Orientation contract, measured from the exported GLB files. Blender -Y
 forward becomes +Z in Godot after glTF conversion. Gameplay code owns
@@ -25,12 +26,17 @@ facing bug returns.
 
 Run:
   blender -b --factory-startup -noaudio --python build_starboy_assets.py
+  blender -b --factory-startup -noaudio --python build_starboy_assets.py -- starboy monster npcs
+
+A selective run regenerates only the named GLB groups and writes no blend
+files or docs metrics, so a partial asset pass cannot clobber other work.
 """
 
 import json
 import math
 import os
 import struct
+import sys
 
 import bpy
 from mathutils import Euler, Quaternion, Vector
@@ -43,9 +49,11 @@ BLEND_DIR = os.path.join(ROOT, "blender")
 for path in (MODELS, WEAPONS, DOCS):
     os.makedirs(path, exist_ok=True)
 
-METRICS = {"generator": "blender/build_starboy_assets.py", "version": "0.3.0",
+METRICS = {"generator": "blender/build_starboy_assets.py", "version": "0.4.0",
            "units": "meters", "fps": 24, "assets": {}, "textures": {}}
 D = math.radians
+SELECTED = [a for a in sys.argv[sys.argv.index("--") + 1:]] if "--" in sys.argv else []
+SKIP_BLEND = bool(SELECTED)
 
 
 def clear_scene():
@@ -830,6 +838,138 @@ def add_clips(arm, clips, root_bone="Hips"):
     return info
 
 
+def smooth_skin(body, arm, blend_scale=0.42, min_radius=0.035,
+                max_radius=0.18):
+    """Blend rigid part weights across major joints.
+
+    Every part starts assigned to one primary bone. Vertices near a joint
+    shared with a parent or child bone gain that bone as a second, third
+    or fourth influence with a smooth falloff, so elbows, knees, hips,
+    shoulders, spine, neck, wrists, ankles, jaw and tail roots deform
+    instead of folding at a hard seam. Accessories far from a joint keep
+    their single rigid weight. Weights are pruned, capped at four
+    influences and normalized for glTF JOINTS_0 and WEIGHTS_0.
+    """
+    bones = {b.name: b for b in arm.data.bones}
+    children = {name: [] for name in bones}
+    for bone in arm.data.bones:
+        if bone.parent:
+            children[bone.parent.name].append(bone.name)
+    lengths = {name: max((b.tail_local - b.head_local).length, 0.01)
+               for name, b in bones.items()}
+    group_names = [vg.name for vg in body.vertex_groups]
+    assignments = {}
+    multi = 0
+    total_influences = 0
+    max_influences = 0
+    for vert in body.data.vertices:
+        primary = None
+        best = -1.0
+        for element in vert.groups:
+            name = group_names[element.group]
+            if name in bones and element.weight > best:
+                primary = name
+                best = element.weight
+        if primary is None:
+            continue
+        weights = {primary: 1.0}
+        neighbours = []
+        parent = bones[primary].parent
+        if parent:
+            neighbours.append((parent.name, bones[primary].head_local, 1.0))
+            # Siblings and the grandparent share the same joint area, so
+            # shoulder, hip and spine vertices can reach three or four
+            # influences instead of stopping at two.
+            for sibling in children[parent.name]:
+                if sibling != primary:
+                    neighbours.append((sibling,
+                                       bones[primary].head_local, 0.55))
+            if parent.parent:
+                neighbours.append((parent.parent.name,
+                                   bones[parent.name].head_local, 0.6))
+        for child in children[primary]:
+            neighbours.append((child, bones[child].head_local, 1.0))
+            for grandchild in children[child]:
+                neighbours.append((grandchild,
+                                   bones[child].head_local, 0.5))
+        for other, joint, strength in neighbours:
+            radius = min(max(blend_scale * min(lengths[primary],
+                                               lengths[other]),
+                             min_radius), max_radius)
+            dist = (vert.co - joint).length
+            if dist < radius:
+                falloff = 1.0 - dist / radius
+                weights[other] = max(weights.get(other, 0.0),
+                                     strength * 0.52 * falloff ** 1.35)
+        # Keep the primary plus the three strongest neighbours.
+        ranked = sorted(weights.items(),
+                        key=lambda item: (item[0] != primary, -item[1]))
+        kept = dict(ranked[:4])
+        kept = {k: v for k, v in kept.items() if v >= 0.02 or k == primary}
+        total = sum(kept.values())
+        kept = {k: v / total for k, v in kept.items()}
+        if len(kept) > 1:
+            multi += 1
+        total_influences += len(kept)
+        max_influences = max(max_influences, len(kept))
+        for name, weight in kept.items():
+            assignments.setdefault(name, []).append((vert.index, weight))
+    all_indices = list(range(len(body.data.vertices)))
+    for vg in body.vertex_groups:
+        vg.remove(all_indices)
+    for name, entries in assignments.items():
+        vg = body.vertex_groups.get(name)
+        if vg is None:
+            vg = body.vertex_groups.new(name=name)
+        by_weight = {}
+        for index, weight in entries:
+            by_weight.setdefault(round(weight, 4), []).append(index)
+        for weight, indices in by_weight.items():
+            vg.add(indices, weight, "REPLACE")
+    stats = {
+        "vertices": len(body.data.vertices),
+        "multi_influence_vertices": multi,
+        "multi_influence_fraction": round(
+            multi / max(len(body.data.vertices), 1), 4),
+        "average_influences": round(
+            total_influences / max(len(body.data.vertices), 1), 3),
+        "max_influences": max_influences,
+    }
+    body["skinning_stats"] = json.dumps(stats)
+    print("SMOOTH_SKIN", body.name, stats)
+    return stats
+
+
+def with_secondary(clips, specs, valid_bones):
+    """Add lagged secondary bone keys to every clip.
+
+    specs maps bone name to (source bone, pitch factor, yaw factor, sway
+    degrees, sway frequency, base pitch, base yaw). The secondary bone
+    follows the source bone rotation from the previous key, so scarves,
+    backpacks, hair, ears, bags and hands trail the body instead of
+    moving as one rigid block. Bones already keyed by a clip, such as
+    the monster jaw and tail, are left alone.
+    """
+    active = {k: v for k, v in specs.items() if k in valid_bones}
+    for keys in clips.values():
+        previous = {}
+        for frame, pose, offset in keys:
+            for bone, spec in active.items():
+                if bone in pose:
+                    continue
+                source, pitch_f, yaw_f, sway, freq, base_p, base_y = spec
+                prev = previous.get(bone, (0.0, 0.0, 0.0))
+                pose[bone] = (
+                    base_p + prev[0] * pitch_f
+                    + math.sin(frame * freq) * sway,
+                    prev[1] * pitch_f * 0.5,
+                    base_y + prev[2] * yaw_f
+                    + math.cos(frame * freq * 0.83) * sway * 0.7)
+            for bone, spec in active.items():
+                previous[bone] = pose.get(spec[0], (0.0, 0.0, 0.0))
+    return clips
+
+
 def gait_keys(duration_frames, thigh_amp=34, shin_bend=46, arm_amp=30,
               arm_bend=34, lean=6, bob=0.03, roll=3.0, sway=0.0,
               reverse=False, arms_up=0, head_yaw=0, steps=8):
@@ -939,7 +1079,10 @@ def export_glb(key, objects, filepath, armature=None, clips=None,
         entry["bones"] = [b.name for b in armature.data.bones]
         entry["clips"] = clips or {}
         armature.data.pose_position = "POSE"
-    if blend_name:
+        for obj in objects:
+            if obj.type == "MESH" and "skinning_stats" in obj:
+                entry["skinning"] = json.loads(obj["skinning_stats"])
+    if blend_name and not SKIP_BLEND:
         bpy.ops.wm.save_as_mainfile(
             filepath=os.path.join(BLEND_DIR, blend_name))
     bpy.ops.object.select_all(action="DESELECT")
@@ -1016,12 +1159,22 @@ def build_starboy():
         ("Chest", (0, 0, 0.99), (0, 0, 1.11), "Spine"),
         ("Head", (0, 0, 1.08), (0, 0, 1.36), "Chest"),
     ]
+    bones += [
+        ("Hair", (0, 0.03, 1.34), (0, 0.02, 1.62), "Head"),
+        ("Scarf", (0.10, 0.16, 1.08), (0.14, 0.24, 0.86), "Chest"),
+        ("ScarfTip", (0.14, 0.24, 0.86), (0.17, 0.28, 0.68), "Scarf"),
+        ("Backpack", (0, 0.22, 1.05), (0, 0.34, 0.78), "Chest"),
+    ]
     for side, s in (("L", 1), ("R", -1)):
         bones += [
             ("UpperArm." + side, (0.20*s, 0, 1.04), (0.34*s, 0.01, 0.82),
              "Chest"),
             ("Forearm." + side, (0.34*s, 0.01, 0.82), (0.40*s, 0.02, 0.62),
              "UpperArm." + side),
+            ("Hand." + side, (0.40*s, 0.02, 0.62), (0.43*s, 0.02, 0.46),
+             "Forearm." + side),
+            ("Ear." + side, (0.19*s, 0.01, 1.20), (0.28*s, 0.01, 1.25),
+             "Head"),
             ("Thigh." + side, (0.11*s, 0, 0.70), (0.13*s, 0, 0.40), "Hips"),
             ("Shin." + side, (0.13*s, 0, 0.40), (0.13*s, 0, 0.10),
              "Thigh." + side),
@@ -1074,7 +1227,7 @@ def build_starboy():
         P.append(segment("ForearmSkin", elbow, wrist, 0.056, 0.048, skin,
                          group="Forearm." + side))
         P.append(sphere("Hand", (0.415*s, 0.02, 0.565), (0.058, 0.052, 0.075),
-                        skin, group="Forearm." + side))
+                        skin, group="Hand." + side))
         # Legs, shorts legs, socks, chunky shoes.
         hip = (0.11*s, 0, 0.70)
         knee = (0.13*s, 0, 0.40)
@@ -1103,7 +1256,8 @@ def build_starboy():
                     skin, group="Head", seg=18, rings=12))
     for s in (1, -1):
         P.append(sphere("Ear", (0.205*s, 0.01, 1.20), (0.04, 0.05, 0.06),
-                        skin, group="Head", seg=10, rings=8))
+                        skin, group="Ear." + ("L" if s > 0 else "R"),
+                        seg=10, rings=8))
         P.append(sphere("Eye", (0.082*s, -0.182, 1.225), (0.026, 0.016, 0.038),
                         dark, group="Head", seg=10, rings=8))
         P.append(sphere("EyeShine", (0.074*s, -0.196, 1.24),
@@ -1145,12 +1299,12 @@ def build_starboy():
         ((0.19, -0.02, 1.28), (0.31, -0.09, 1.38), 0.070),
     ]
     for i, (base, tip, radius) in enumerate(spikes):
-        P.append(spike("HairSpike", base, tip, radius, hair, group="Head",
+        P.append(spike("HairSpike", base, tip, radius, hair, group="Hair",
                        verts=7))
         if i < 5:
             mid = tuple(base[k] + (tip[k] - base[k]) * 0.68 for k in range(3))
             P.append(spike("HairTip", mid, tip, radius * 0.38, hair_tip,
-                           group="Head", verts=7))
+                           group="Hair", verts=7))
 
     # 0.2.0 outfit layer: open jacket panels, scarf, gadget backpack,
     # pads, gloves, and chunkier shoe detail for a clearer silhouette.
@@ -1170,12 +1324,12 @@ def build_starboy():
                         seg=10, rings=8))
         P.append(box("GloveBack", (0.415*s, 0.005, 0.585),
                      (0.105, 0.10, 0.09), glove,
-                     group="Forearm." + ("L" if s > 0 else "R"), bevel=0.025))
+                     group="Hand." + ("L" if s > 0 else "R"), bevel=0.025))
         for f in range(3):
             P.append(segment("Finger", (0.415*s + (f-1)*0.034, -0.01, 0.535),
                              (0.415*s + (f-1)*0.036, -0.035, 0.465),
                              0.016, 0.013, skin,
-                             group="Forearm." + ("L" if s > 0 else "R"),
+                             group="Hand." + ("L" if s > 0 else "R"),
                              verts=6))
         P.append(sphere("KneePad", (0.13*s, -0.075, 0.40),
                         (0.085, 0.05, 0.095), teal,
@@ -1209,30 +1363,30 @@ def build_starboy():
     P.append(torus("ScarfRing", (0, 0.01, 1.115), 0.145, 0.048, scarf,
                    group="Chest", rot=(D(84), 0, 0)))
     P.append(box("ScarfTail", (0.13, 0.20, 0.94), (0.13, 0.045, 0.42),
-                 scarf, rot=(D(18), 0, D(-9)), group="Chest", bevel=0.02))
+                 scarf, rot=(D(18), 0, D(-9)), group="Scarf", bevel=0.02))
     P.append(box("ScarfTailStripe", (0.155, 0.245, 0.78), (0.135, 0.05, 0.07),
-                 coral, rot=(D(18), 0, D(-9)), group="Chest"))
+                 coral, rot=(D(18), 0, D(-9)), group="ScarfTip"))
     # Gadget backpack: body, flap, glowing core, pockets, antenna, bedroll.
     P.append(box("Backpack", (0, 0.265, 0.94), (0.40, 0.20, 0.50), pack_red,
-                 group="Chest", bevel=0.07))
+                 group="Backpack", bevel=0.07))
     P.append(box("BackpackFlap", (0, 0.285, 1.13), (0.42, 0.22, 0.16),
-                 coral, group="Chest", bevel=0.05))
+                 coral, group="Backpack", bevel=0.05))
     P.append(star_prism("BackpackStar", (0, 0.375, 0.96), 0.115, 0.03,
-                        scarf, group="Chest"))
+                        scarf, group="Backpack"))
     P.append(sphere("BackpackCore", (0, 0.39, 0.96), (0.045, 0.03, 0.045),
-                    gadget, group="Chest", seg=10, rings=8))
+                    gadget, group="Backpack", seg=10, rings=8))
     for s in (1, -1):
         P.append(box("BackpackPocket", (0.225*s, 0.26, 0.86),
-                     (0.09, 0.16, 0.24), pack_dark, group="Chest",
+                     (0.09, 0.16, 0.24), pack_dark, group="Backpack",
                      bevel=0.03))
         P.append(cyl_y("BackpackCell", (0.225*s, 0.35, 0.86), 0.032, 0.05,
-                       gadget, group="Chest", verts=10))
+                       gadget, group="Backpack", verts=10))
     P.append(segment("Bedroll", (-0.17, 0.27, 1.26), (0.17, 0.27, 1.26),
-                     0.075, 0.075, teal, group="Chest", verts=12))
+                     0.075, 0.075, teal, group="Backpack", verts=12))
     P.append(segment("Antenna", (0.16, 0.30, 1.16), (0.30, 0.36, 1.58),
-                     0.012, 0.008, pack_dark, group="Chest", verts=6))
+                     0.012, 0.008, pack_dark, group="Backpack", verts=6))
     P.append(sphere("AntennaTip", (0.30, 0.36, 1.60), (0.032, 0.032, 0.032),
-                    gadget, group="Chest", seg=10, rings=8))
+                    gadget, group="Backpack", seg=10, rings=8))
     # Extra hair spikes front and back so the silhouette reads from behind.
     for base, tip, radius in (
             ((-0.13, -0.10, 1.36), (-0.26, -0.22, 1.56), 0.075),
@@ -1241,7 +1395,7 @@ def build_starboy():
             ((-0.15, 0.13, 1.30), (-0.30, 0.28, 1.46), 0.075),
             ((0.15, 0.13, 1.30), (0.31, 0.27, 1.44), 0.075)):
         P.append(spike("HairSpikeExtra", base, tip, radius, hair,
-                       group="Head", verts=7))
+                       group="Hair", verts=7))
     # Earpiece gadget on the right ear.
     P.append(sphere("Earpiece", (-0.225, 0.01, 1.21), (0.035, 0.045, 0.05),
                     pack_dark, group="Head", seg=10, rings=8))
@@ -1250,6 +1404,8 @@ def build_starboy():
                     seg=8, rings=6))
 
     body = join_parts(P, "Starboy")
+    smooth_skin(body, arm, blend_scale=0.54, min_radius=0.04,
+                max_radius=0.21)
     mod = body.modifiers.new("Armature", "ARMATURE")
     mod.object = arm
     body.parent = arm
@@ -1376,12 +1532,136 @@ def build_starboy():
              (7, aim_pose, (0, 0, -0.035)),
              (9, recoil, (0, 0.055, -0.02)),
              (13, aim_pose, (0, 0, -0.035))]
-    clips = add_clips(arm, {"Idle": idle, "Walk": walk_keys, "Run": run_keys,
+    reload_keys = [
+        (1, aim_pose, (0, 0, -0.035)),
+        (6, pose(Hips=(2, 0, -10), Chest=(10, 0, -4), Head=(18, 0, 10),
+                 **{"UpperArm.R": (-52, 0, 16), "Forearm.R": (-64, 0, 0),
+                    "UpperArm.L": (-38, 0, -34), "Forearm.L": (-92, 0, 0),
+                    "Thigh.L": (-16, 0, 5), "Shin.L": (16, 0, 0),
+                    "Thigh.R": (20, 0, -6), "Shin.R": (12, 0, 0)}),
+         (0, 0.02, -0.06)),
+        (12, pose(Hips=(0, 0, -12), Chest=(6, 0, -8), Head=(14, 0, 14),
+                  **{"UpperArm.R": (-70, 0, 14), "Forearm.R": (-30, 0, 0),
+                     "UpperArm.L": (-58, 0, -26), "Forearm.L": (-70, 0, 0),
+                     "Thigh.L": (-16, 0, 5), "Shin.L": (14, 0, 0),
+                     "Thigh.R": (20, 0, -6), "Shin.R": (10, 0, 0)}),
+         (0, 0, -0.05)),
+        (18, pose(Hips=(-3, 0, -14), Chest=(-2, 0, -12), Head=(6, 0, 16),
+                  **{"UpperArm.R": (-84, 0, 12), "Forearm.R": (-12, 0, 0),
+                     "UpperArm.L": (-80, 0, -18), "Forearm.L": (-34, 0, 0),
+                     "Thigh.L": (-16, 0, 5), "Shin.L": (14, 0, 0),
+                     "Thigh.R": (20, 0, -6), "Shin.R": (10, 0, 0)}),
+         (0, -0.02, -0.04)),
+        (25, aim_pose, (0, 0, -0.035))]
+    equip_keys = [
+        (1, pose(Chest=(4, 0, 18), Head=(0, 0, -18),
+                 **{"UpperArm.R": (58, 0, 42), "Forearm.R": (-118, 0, 0),
+                    "UpperArm.L": (-18, 0, -24), "Forearm.L": (-36, 0, 0)}),
+         (0, 0, -0.02)),
+        (7, pose(Hips=(6, 0, 10), Chest=(12, 0, 24), Head=(-8, 0, -24),
+                 **{"UpperArm.R": (-118, 0, 58), "Forearm.R": (-128, 0, 0),
+                    "UpperArm.L": (-44, 0, -30), "Forearm.L": (-54, 0, 0),
+                    "Thigh.L": (-22, 0, 4), "Shin.L": (28, 0, 0),
+                    "Thigh.R": (14, 0, -4), "Shin.R": (16, 0, 0)}),
+         (0, 0.04, -0.08)),
+        (13, pose(Hips=(0, 0, -8), Chest=(6, 0, -6), Head=(4, 0, 10),
+                  **{"UpperArm.R": (-96, 0, 20), "Forearm.R": (-42, 0, 0),
+                     "UpperArm.L": (-72, 0, -22), "Forearm.L": (-40, 0, 0)}),
+         (0, 0, -0.05)),
+        (19, aim_pose, (0, 0, -0.035))]
+    landing_keys = [
+        (1, pose(Hips=(-4, 0, 0), Chest=(-6, 0, 0), Head=(6, 0, 0),
+                 **{"Thigh.L": (-38, 0, 4), "Shin.L": (58, 0, 0),
+                    "Thigh.R": (-30, 0, -4), "Shin.R": (66, 0, 0),
+                    "Foot.L": (28, 0, 0), "Foot.R": (28, 0, 0),
+                    "UpperArm.L": (-72, -24, 0), "UpperArm.R": (-72, 24, 0)}),
+         (0, 0, 0.16)),
+        (6, pose(Hips=(24, 0, 0), Spine=(12, 0, 0), Chest=(20, 0, 0),
+                 Head=(-16, 0, 0),
+                 **{"Thigh.L": (-78, 0, 7), "Shin.L": (104, 0, 0),
+                    "Thigh.R": (-70, 0, -7), "Shin.R": (112, 0, 0),
+                    "Foot.L": (-18, 0, 0), "Foot.R": (-18, 0, 0),
+                    "UpperArm.L": (44, -30, 0), "Forearm.L": (-24, 0, 0),
+                    "UpperArm.R": (44, 30, 0), "Forearm.R": (-24, 0, 0)}),
+         (0, -0.06, -0.30)),
+        (12, pose(Hips=(14, 0, 0), Chest=(12, 0, 0), Head=(-8, 0, 0),
+                  **{"Thigh.L": (-48, 0, 5), "Shin.L": (64, 0, 0),
+                     "Thigh.R": (-42, 0, -5), "Shin.R": (70, 0, 0),
+                     "UpperArm.L": (-24, -18, 0), "UpperArm.R": (-24, 18, 0)}),
+         (0, -0.03, -0.16)),
+        (19, pose(Chest=(2, 0, 0)), (0, 0, 0))]
+
+    def turn_keys(direction):
+        keys = []
+        for frame, yaw, step in ((1, 0, 0), (6, 14, 1), (11, 30, -1),
+                                 (16, 44, 1), (21, 54, 0)):
+            keys.append((frame, pose(
+                Hips=(6, direction * 5, direction * yaw),
+                Spine=(3, 0, direction * yaw * 0.35),
+                Chest=(5, 0, direction * yaw * 0.55),
+                Head=(-4, 0, direction * 16),
+                **{"Thigh.L": (-34 * step, 0, direction * 8),
+                   "Shin.L": (42 if step > 0 else 14, 0, 0),
+                   "Thigh.R": (30 * step, 0, direction * 8),
+                   "Shin.R": (14 if step > 0 else 46, 0, 0),
+                   "UpperArm.L": (-42, -18, direction * 10),
+                   "Forearm.L": (-48, 0, 0),
+                   "UpperArm.R": (-30, 18, direction * 10),
+                   "Forearm.R": (-58, 0, 0)}),
+                (direction * 0.03 * step, 0, -0.05 + 0.03 * abs(step))))
+        return keys
+
+    death_keys = [
+        (1, pose(Chest=(2, 0, 0)), (0, 0, 0)),
+        (7, pose(Hips=(-16, 8, 14), Spine=(-12, 0, 8), Chest=(-22, 0, 18),
+                 Head=(-34, 0, -16),
+                 **{"UpperArm.L": (-128, -52, 0), "Forearm.L": (-30, 0, 0),
+                    "UpperArm.R": (-96, 58, 0), "Forearm.R": (-44, 0, 0),
+                    "Thigh.L": (-30, 0, 8), "Shin.L": (38, 0, 0),
+                    "Thigh.R": (28, 0, -8), "Shin.R": (24, 0, 0)}),
+         (-0.06, 0.20, 0.04)),
+        (15, pose(Hips=(-42, 18, 30), Spine=(-18, 0, 14),
+                  Chest=(-28, 0, 26), Head=(-42, 0, -22),
+                  **{"UpperArm.L": (-150, -70, 0), "Forearm.L": (-18, 0, 0),
+                     "UpperArm.R": (-62, 76, 0), "Forearm.R": (-30, 0, 0),
+                     "Thigh.L": (-18, 0, 16), "Shin.L": (52, 0, 0),
+                     "Thigh.R": (36, 0, -18), "Shin.R": (44, 0, 0)}),
+         (-0.12, 0.34, -0.34)),
+        (25, pose(Hips=(-72, 24, 38), Spine=(-14, 0, 16),
+                  Chest=(-20, 0, 30), Head=(-48, 0, -26),
+                  **{"UpperArm.L": (-162, -82, 0), "Forearm.L": (-10, 0, 0),
+                     "UpperArm.R": (-38, 88, 0), "Forearm.R": (-16, 0, 0),
+                     "Thigh.L": (-10, 0, 22), "Shin.L": (34, 0, 0),
+                     "Thigh.R": (24, 0, -26), "Shin.R": (58, 0, 0)}),
+         (-0.16, 0.42, -0.56)),
+        (37, pose(Hips=(-76, 24, 40), Spine=(-12, 0, 16),
+                  Chest=(-18, 0, 30), Head=(-50, 0, -28),
+                  **{"UpperArm.L": (-164, -84, 0), "Forearm.L": (-8, 0, 0),
+                     "UpperArm.R": (-34, 90, 0), "Forearm.R": (-12, 0, 0),
+                     "Thigh.L": (-8, 0, 24), "Shin.L": (30, 0, 0),
+                     "Thigh.R": (22, 0, -28), "Shin.R": (54, 0, 0)}),
+         (-0.16, 0.44, -0.58))]
+    hero_clips = {"Idle": idle, "Walk": walk_keys, "Run": run_keys,
                             "StrafeLeft": strafe_keys(1),
                             "StrafeRight": strafe_keys(-1),
                             "Backpedal": backpedal, "Jump": jump,
                             "Dash": dash, "Aim": aim, "Shoot": shoot,
-                            "Hurt": hurt_keys})
+                            "Hurt": hurt_keys, "Reload": reload_keys,
+                            "Equip": equip_keys, "Landing": landing_keys,
+                            "TurnLeft": turn_keys(1),
+                            "TurnRight": turn_keys(-1),
+                            "Death": death_keys}
+    with_secondary(hero_clips, {
+        "Scarf": ("Chest", -1.35, -1.7, 5.0, 0.32, 8.0, 0.0),
+        "ScarfTip": ("Scarf", -1.15, -1.25, 6.0, 0.38, 6.0, 0.0),
+        "Backpack": ("Chest", -0.55, -0.8, 1.4, 0.30, 0.0, 0.0),
+        "Hair": ("Head", -0.65, -0.85, 3.0, 0.42, 0.0, 0.0),
+        "Ear.L": ("Head", -0.5, -1.0, 2.0, 0.5, 0.0, 0.0),
+        "Ear.R": ("Head", -0.5, -1.0, 2.0, 0.5, 0.0, 0.0),
+        "Hand.L": ("Forearm.L", -0.32, -0.4, 1.6, 0.45, 0.0, 0.0),
+        "Hand.R": ("Forearm.R", -0.32, -0.4, 1.6, 0.45, 0.0, 0.0),
+    }, [b.name for b in arm.data.bones])
+    clips = add_clips(arm, hero_clips)
     arm.animation_data.action = bpy.data.actions["Idle"]
     bpy.context.scene.frame_set(1)
     export_glb("starboy", [arm, body], os.path.join(MODELS, "starboy.glb"),
@@ -1452,6 +1732,10 @@ def build_monster():
              "Thigh." + side),
             ("Foot." + side, (1.45*s, 0.05, 0.70), (1.45*s, -1.30, 0.32),
              "Shin." + side),
+            ("Toe." + side, (1.45*s, -1.05, 0.32), (1.45*s, -1.85, 0.16),
+             "Foot." + side),
+            ("Ear." + side, (0.75*s, -1.05, 9.25), (1.45*s, -0.45, 9.75),
+             "Head"),
         ]
     arm = build_armature("GiantMonsterRig", bones)
     P = []
@@ -1564,6 +1848,16 @@ def build_monster():
         P.append(spike("CheekThorn", (0.82*s, -1.15, 9.35),
                        (1.38*s, -0.75, 9.55), 0.15, bone_mat, group="Head",
                        verts=6))
+        # Ear frill: flattened membrane with thorn rim, on its own bone
+        # so it flares in Enrage and trails in Walk and Throw.
+        ear_side = "Ear.L" if s > 0 else "Ear.R"
+        hide_sphere("EarFrill", (1.02*s, -0.72, 9.42), (0.42, 0.16, 0.58),
+                    hide_dark, ear_side, seg=12, rings=9, rough=0.02)
+        for j in range(3):
+            P.append(spike("EarFrillThorn",
+                           (1.08*s, -0.62 + j * 0.16, 9.05 + j * 0.34),
+                           (1.62*s, -0.30 + j * 0.20, 9.35 + j * 0.42),
+                           0.09, thorn_mat, group=ear_side, verts=6))
         P.append(spike("BrowThorn", (0.55*s, -1.85, 10.08),
                        (0.78*s, -1.45, 10.72), 0.14, thorn_mat,
                        group="Head", verts=6))
@@ -1659,9 +1953,9 @@ def build_monster():
         for f in range(3):
             fx = 1.45*s + (f - 1) * 0.42
             hide_sphere("Toe", (fx, -1.28, 0.30), (0.24, 0.34, 0.24),
-                        hide_dark, "Foot." + side, seg=10, rings=8)
+                        hide_dark, "Toe." + side, seg=10, rings=8)
             P.append(spike("ToeClaw", (fx, -1.52, 0.30), (fx, -2.12, 0.10),
-                           0.16, bone_mat, group="Foot." + side, verts=6))
+                           0.16, bone_mat, group="Toe." + side, verts=6))
         P.append(spike("DewClaw", (1.05*s, 0.42, 0.55), (0.82*s, 0.78, 0.30),
                        0.11, bone_mat, group="Foot." + side, verts=6))
         # Pale scars on thigh and forearm.
@@ -1698,10 +1992,12 @@ def build_monster():
                   Matrix.Translation(-pivot))
     for part in P:
         groups = [vg.name for vg in part.vertex_groups]
-        if groups and groups[0] in ("Head", "Jaw"):
+        if groups and groups[0] in ("Head", "Jaw", "Ear.L", "Ear.R"):
             part.matrix_world = head_scale @ part.matrix_world
     bpy.context.view_layer.update()
     body = join_parts(P, "GiantMonster")
+    smooth_skin(body, arm, blend_scale=0.52, min_radius=0.18,
+                max_radius=1.15)
     mod = body.modifiers.new("Armature", "ARMATURE")
     mod.object = arm
     body.parent = arm
@@ -1883,9 +2179,123 @@ def build_monster():
          (0, 0.34, -0.04)),
         (25, {"Chest": (7, 0, 0), "Head": (-7, 0, 0), "Jaw": (7, 0, 0)},
          (0, 0.36, 0))])
-    clips = add_clips(arm, {"Walk": walk, "Stagger": stagger,
-                            "Kneel": kneel, "Hurt": hurt,
-                            "Attack": attack, "Death": death})
+    throw = with_tail([
+        (1, {"Chest": (7, 0, 0), "Head": (-8, 0, 0), "Jaw": (10, 0, 0)},
+         (0, 0, 0)),
+        (10, {"Hips": (18, 0, -8), "Spine": (14, 0, -6),
+              "Chest": (22, 0, -12), "Head": (20, 0, 10), "Jaw": (30, 0, 0),
+              "Tail": (8, 0, 14),
+              "Thigh.L": (-42, 0, 6), "Shin.L": (56, 0, 0),
+              "Thigh.R": (20, 0, -7), "Shin.R": (34, 0, 0),
+              "UpperArm.R": (-18, 10, 0), "Forearm.R": (-24, 0, 0),
+              "UpperArm.L": (36, -30, 0), "Forearm.L": (-36, 0, 0)},
+         (0.3, -0.55, -0.85)),
+        (19, {"Hips": (-8, 0, 8), "Spine": (-8, 0, 6),
+              "Chest": (-14, 0, 14), "Head": (-28, 0, -12),
+              "Jaw": (46, 0, 0), "Tail": (-8, 0, -16),
+              "Thigh.L": (-26, 0, 6), "Shin.L": (38, 0, 0),
+              "Thigh.R": (30, 0, -8), "Shin.R": (24, 0, 0),
+              "UpperArm.R": (-168, 26, 0), "Forearm.R": (-52, 0, 0),
+              "UpperArm.L": (48, -36, 0), "Forearm.L": (-28, 0, 0)},
+         (-0.3, 0.15, 0.35)),
+        (26, {"Hips": (22, 0, -10), "Spine": (18, 0, -8),
+              "Chest": (28, 0, -18), "Head": (26, 0, 14), "Jaw": (18, 0, 0),
+              "Tail": (12, 0, 20),
+              "Thigh.L": (-52, 0, 7), "Shin.L": (64, 0, 0),
+              "Thigh.R": (16, 0, -8), "Shin.R": (40, 0, 0),
+              "UpperArm.R": (-58, 8, 0), "Forearm.R": (-6, 0, 0),
+              "UpperArm.L": (-70, -40, 0), "Forearm.L": (-54, 0, 0)},
+         (0.4, -1.05, -1.0)),
+        (34, {"Hips": (14, 0, -5), "Chest": (18, 0, -8),
+              "Head": (12, 0, 6), "Jaw": (26, 0, 0), "Tail": (6, 0, 10),
+              "UpperArm.R": (-34, 14, 0), "Forearm.R": (-30, 0, 0),
+              "UpperArm.L": (-38, -26, 0), "Forearm.L": (-40, 0, 0)},
+         (0.2, -0.75, -0.55)),
+        (43, {"Chest": (7, 0, 0), "Head": (-8, 0, 0), "Jaw": (9, 0, 0)},
+         (0, -0.3, -0.05))])
+    climb = with_tail([
+        (1, {"Chest": (4, 0, 0), "Head": (-18, 0, 0), "Jaw": (14, 0, 0),
+             "UpperArm.L": (-128, -30, 0), "Forearm.L": (-36, 0, 0),
+             "UpperArm.R": (-96, 34, 0), "Forearm.R": (-58, 0, 0),
+             "Thigh.L": (-58, 0, 6), "Shin.L": (72, 0, 0),
+             "Thigh.R": (24, 0, -7), "Shin.R": (30, 0, 0),
+             "Tail": (-14, 0, -8)}, (0, -0.5, -0.7)),
+        (13, {"Hips": (-6, 0, 7), "Chest": (-8, 0, 9), "Head": (-26, 0, -8),
+              "Jaw": (24, 0, 0),
+              "UpperArm.L": (-88, -26, 0), "Forearm.L": (-76, 0, 0),
+              "UpperArm.R": (-142, 30, 0), "Forearm.R": (-30, 0, 0),
+              "Thigh.L": (-30, 0, 6), "Shin.L": (44, 0, 0),
+              "Thigh.R": (-66, 0, -7), "Shin.R": (88, 0, 0),
+              "Tail": (-18, 0, 12)}, (-0.3, -0.65, -0.35)),
+        (25, {"Hips": (8, 0, -7), "Chest": (6, 0, -9), "Head": (-20, 0, 8),
+              "Jaw": (18, 0, 0),
+              "UpperArm.L": (-146, -32, 0), "Forearm.L": (-28, 0, 0),
+              "UpperArm.R": (-84, 28, 0), "Forearm.R": (-80, 0, 0),
+              "Thigh.L": (-70, 0, 7), "Shin.L": (94, 0, 0),
+              "Thigh.R": (-24, 0, -7), "Shin.R": (40, 0, 0),
+              "Tail": (-16, 0, -14)}, (0.3, -0.8, -0.1)),
+        (37, {"Hips": (-5, 0, 6), "Chest": (-6, 0, 8), "Head": (-28, 0, -7),
+              "Jaw": (28, 0, 0),
+              "UpperArm.L": (-92, -28, 0), "Forearm.L": (-72, 0, 0),
+              "UpperArm.R": (-140, 32, 0), "Forearm.R": (-34, 0, 0),
+              "Thigh.L": (-34, 0, 6), "Shin.L": (48, 0, 0),
+              "Thigh.R": (-62, 0, -7), "Shin.R": (84, 0, 0),
+              "Tail": (-18, 0, 10)}, (-0.25, -0.95, 0.15)),
+        (49, {"Chest": (2, 0, 0), "Head": (-24, 0, 0), "Jaw": (20, 0, 0),
+              "UpperArm.L": (-132, -30, 0), "Forearm.L": (-40, 0, 0),
+              "UpperArm.R": (-104, 34, 0), "Forearm.R": (-62, 0, 0),
+              "Thigh.L": (-54, 0, 6), "Shin.L": (68, 0, 0),
+              "Thigh.R": (-8, 0, -7), "Shin.R": (52, 0, 0),
+              "Tail": (-15, 0, -6)}, (0, -1.05, 0.35))])
+    enrage = with_tail([
+        (1, {"Chest": (7, 0, 0), "Head": (-8, 0, 0), "Jaw": (10, 0, 0)},
+         (0, 0, 0)),
+        (9, {"Hips": (-12, 0, 0), "Spine": (-12, 0, 0),
+             "Chest": (-18, 0, 0), "Head": (-38, 0, 0), "Jaw": (58, 0, 0),
+             "Tail": (-12, 0, 0),
+             "Ear.L": (-34, -42, 0), "Ear.R": (-34, 42, 0),
+             "Thigh.L": (-24, 0, 9), "Shin.L": (34, 0, 0),
+             "Thigh.R": (-24, 0, -9), "Shin.R": (34, 0, 0),
+             "UpperArm.L": (-96, -78, 0), "Forearm.L": (-46, 0, 0),
+             "UpperArm.R": (-96, 78, 0), "Forearm.R": (-46, 0, 0)},
+         (0, 0.45, 0.55)),
+        (16, {"Hips": (-8, 0, 9), "Chest": (-14, 0, 12),
+              "Head": (-30, 0, -24), "Jaw": (50, 0, 0), "Tail": (-8, 0, -18),
+              "Ear.L": (-40, -48, 0), "Ear.R": (-28, 48, 0),
+              "UpperArm.L": (-122, -84, 0), "Forearm.L": (-30, 0, 0),
+              "UpperArm.R": (-72, 84, 0), "Forearm.R": (-62, 0, 0),
+              "Thigh.L": (-38, 0, 8), "Shin.L": (48, 0, 0),
+              "Thigh.R": (18, 0, -8), "Shin.R": (26, 0, 0)},
+         (-0.35, 0.35, 0.42)),
+        (23, {"Hips": (-8, 0, -9), "Chest": (-14, 0, -12),
+              "Head": (-30, 0, 24), "Jaw": (54, 0, 0), "Tail": (-8, 0, 18),
+              "Ear.L": (-28, -48, 0), "Ear.R": (-40, 48, 0),
+              "UpperArm.L": (-72, -84, 0), "Forearm.L": (-62, 0, 0),
+              "UpperArm.R": (-122, 84, 0), "Forearm.R": (-30, 0, 0),
+              "Thigh.L": (18, 0, 8), "Shin.L": (26, 0, 0),
+              "Thigh.R": (-38, 0, -8), "Shin.R": (48, 0, 0)},
+         (0.35, 0.35, 0.42)),
+        (31, {"Hips": (16, 0, 0), "Spine": (12, 0, 0), "Chest": (20, 0, 0),
+              "Head": (18, 0, 0), "Jaw": (34, 0, 0), "Tail": (10, 0, 0),
+              "Ear.L": (-18, -30, 0), "Ear.R": (-18, 30, 0),
+              "UpperArm.L": (-52, -52, 0), "Forearm.L": (-18, 0, 0),
+              "UpperArm.R": (-52, 52, 0), "Forearm.R": (-18, 0, 0),
+              "Thigh.L": (-44, 0, 7), "Shin.L": (58, 0, 0),
+              "Thigh.R": (-44, 0, -7), "Shin.R": (58, 0, 0)},
+         (0, -0.55, -0.65)),
+        (40, {"Chest": (7, 0, 0), "Head": (-10, 0, 0), "Jaw": (14, 0, 0),
+              "Ear.L": (-8, -14, 0), "Ear.R": (-8, 14, 0)},
+         (0, -0.25, -0.1))])
+    monster_clips = {"Walk": walk, "Stagger": stagger, "Kneel": kneel,
+                     "Hurt": hurt, "Attack": attack, "Death": death,
+                     "Throw": throw, "Climb": climb, "Enrage": enrage}
+    with_secondary(monster_clips, {
+        "Ear.L": ("Head", -0.8, -1.1, 3.0, 0.22, -6.0, 0.0),
+        "Ear.R": ("Head", -0.8, -1.1, 3.0, 0.22, -6.0, 0.0),
+        "Toe.L": ("Foot.L", -0.4, -0.3, 1.5, 0.3, 0.0, 0.0),
+        "Toe.R": ("Foot.R", -0.4, -0.3, 1.5, 0.3, 0.0, 0.0),
+    }, [b.name for b in arm.data.bones])
+    clips = add_clips(arm, monster_clips)
     arm.animation_data.action = bpy.data.actions["Walk"]
     bpy.context.scene.frame_set(1)
     export_glb("giant_monster", [arm, body],
@@ -1942,6 +2352,70 @@ def npc_clips():
                   "UpperArm.L": (-90, -60, 0), "Forearm.L": (-10, 0, 0),
                   "UpperArm.R": (-94, 62, 0), "Forearm.R": (-12, 0, 0)},
              (0.06, -0.52, -0.66))]
+    phone = [(1, {"Chest": (10, 0, 0), "Head": (26, 0, -4),
+                  "UpperArm.R": (-42, 8, 0), "Forearm.R": (-96, 0, 0),
+                  "UpperArm.L": (-8, -6, 0), "Forearm.L": (-18, 0, 0)},
+              (0, 0, -0.01)),
+             (15, {"Chest": (12, 0, 2), "Head": (30, 0, 5),
+                   "UpperArm.R": (-46, 8, 0), "Forearm.R": (-102, 0, 0),
+                   "UpperArm.L": (-20, -10, 0), "Forearm.L": (-64, 0, 0)},
+              (0.01, 0, -0.02)),
+             (29, {"Chest": (10, 0, 0), "Head": (26, 0, -4),
+                   "UpperArm.R": (-42, 8, 0), "Forearm.R": (-96, 0, 0),
+                   "UpperArm.L": (-8, -6, 0), "Forearm.L": (-18, 0, 0)},
+              (0, 0, -0.01))]
+    chat = [(1, {"Chest": (3, 0, -6), "Head": (0, 0, 10),
+                 "UpperArm.L": (-34, -22, 0), "Forearm.L": (-58, 0, 0),
+                 "UpperArm.R": (-12, 14, 0), "Forearm.R": (-30, 0, 0)},
+             (0, 0, 0)),
+            (9, {"Chest": (5, 0, 6), "Head": (-4, 0, -12),
+                 "UpperArm.L": (-14, -16, 0), "Forearm.L": (-34, 0, 0),
+                 "UpperArm.R": (-44, 26, 0), "Forearm.R": (-72, 0, 0)},
+             (0.015, 0, -0.015)),
+            (17, {"Chest": (2, 0, -4), "Head": (8, 0, 14),
+                  "UpperArm.L": (-52, -30, 0), "Forearm.L": (-44, 0, 0),
+                  "UpperArm.R": (-20, 18, 0), "Forearm.R": (-52, 0, 0)},
+             (-0.01, 0, -0.01)),
+            (25, {"Chest": (3, 0, -6), "Head": (0, 0, 10),
+                  "UpperArm.L": (-34, -22, 0), "Forearm.L": (-58, 0, 0),
+                  "UpperArm.R": (-12, 14, 0), "Forearm.R": (-30, 0, 0)},
+             (0, 0, 0))]
+    wave = [(1, {"Chest": (2, 0, 0), "Head": (-6, 0, 0),
+                 "UpperArm.L": (-156, -38, 0), "Forearm.L": (-18, 0, 0),
+                 "UpperArm.R": (-156, 38, 0), "Forearm.R": (-18, 0, 0)},
+             (0, 0, 0.02)),
+            (7, {"Chest": (0, 0, -8), "Head": (-8, 0, 10),
+                 "UpperArm.L": (-166, -58, 0), "Forearm.L": (-42, 0, 0),
+                 "UpperArm.R": (-146, 20, 0), "Forearm.R": (-8, 0, 0),
+                 "Thigh.L": (-18, 0, 4), "Shin.L": (26, 0, 0)},
+             (0.03, 0, 0.07)),
+            (13, {"Chest": (0, 0, 8), "Head": (-8, 0, -10),
+                  "UpperArm.L": (-146, -20, 0), "Forearm.L": (-8, 0, 0),
+                  "UpperArm.R": (-166, 58, 0), "Forearm.R": (-42, 0, 0),
+                  "Thigh.R": (-18, 0, -4), "Shin.R": (26, 0, 0)},
+             (-0.03, 0, 0.07)),
+            (19, {"Chest": (2, 0, 0), "Head": (-6, 0, 0),
+                  "UpperArm.L": (-156, -38, 0), "Forearm.L": (-18, 0, 0),
+                  "UpperArm.R": (-156, 38, 0), "Forearm.R": (-18, 0, 0)},
+             (0, 0, 0.02)),
+            (25, {"Chest": (2, 0, 0), "Head": (-6, 0, 0),
+                  "UpperArm.L": (-156, -38, 0), "Forearm.L": (-18, 0, 0),
+                  "UpperArm.R": (-156, 38, 0), "Forearm.R": (-18, 0, 0)},
+             (0, 0, 0.02))]
+    point = [(1, {"Chest": (6, 0, -18), "Head": (-4, 0, 24),
+                  "UpperArm.R": (-92, 6, 0), "Forearm.R": (-4, 0, 0),
+                  "UpperArm.L": (28, -30, 0), "Forearm.L": (-24, 0, 0),
+                  "Thigh.L": (-24, 0, 5), "Shin.L": (30, 0, 0),
+                  "Thigh.R": (22, 0, -5), "Shin.R": (18, 0, 0)},
+              (0, 0, -0.04)),
+             (9, {"Chest": (8, 0, -22), "Head": (-6, 0, 28),
+                  "UpperArm.R": (-98, 6, 0), "Forearm.R": (-2, 0, 0),
+                  "UpperArm.L": (36, -36, 0), "Forearm.L": (-30, 0, 0)},
+              (0.02, 0, -0.05)),
+             (17, {"Chest": (6, 0, -18), "Head": (-4, 0, 24),
+                   "UpperArm.R": (-92, 6, 0), "Forearm.R": (-4, 0, 0),
+                   "UpperArm.L": (28, -30, 0), "Forearm.L": (-24, 0, 0)},
+              (0, 0, -0.04))]
     return {
         "Idle": idle,
         "Walk": gait_keys(26, thigh_amp=30, shin_bend=40, arm_amp=26,
@@ -1952,12 +2426,16 @@ def npc_clips():
                            arm_bend=30, lean=15, bob=0.065, roll=6.0,
                            arms_up=118, head_yaw=34),
         "Fall": fall,
+        "Phone": phone,
+        "Chat": chat,
+        "Wave": wave,
+        "Point": point,
     }
 
 
 def build_npc(key, label, height, width, skin_c, top_c, bottom_c, hair_c,
               style):
-    """One rigged civilian. style: cap, bun, or headphones."""
+    """One rigged civilian. style: cap, bun, headphones, hood, or vest."""
     clear_scene()
     skin = mat(label + "Skin", skin_c, 0.62)
     top = mat(label + "Top", top_c, 0.82)
@@ -1985,6 +2463,9 @@ def build_npc(key, label, height, width, skin_c, top_c, bottom_c, hair_c,
         bones += [
             ("UpperArm." + side, (sx * s, 0, shoulder_z), elbow, "Chest"),
             ("Forearm." + side, elbow, wrist, "UpperArm." + side),
+            ("Hand." + side, wrist,
+             (wrist[0], wrist[1], wrist[2] - 0.09 * h),
+             "Forearm." + side),
             ("Thigh." + side, (lx * s, 0, hip_z - 0.02 * h),
              (lx * s, 0, knee_z), "Hips"),
             ("Shin." + side, (lx * s, 0, knee_z), (lx * s, 0, ankle_z),
@@ -1992,6 +2473,18 @@ def build_npc(key, label, height, width, skin_c, top_c, bottom_c, hair_c,
             ("Foot." + side, (lx * s, 0, ankle_z),
              (lx * s, -0.10 * h, 0.03 * h), "Shin." + side),
         ]
+    if style in ("cap", "vest"):
+        bones.append(("Bag", (0.10 * h, 0.03, hip_z + 0.12 * h),
+                      (0.17 * h, 0.04, hip_z - 0.08 * h), "Hips"))
+        bones.append(("CapBrim", (0, -head_r * 0.55,
+                                  head_z + head_r * 0.55),
+                      (0, -head_r * 1.45, head_z + head_r * 0.42), "Head"))
+    if style in ("headphones", "hood"):
+        bones.append(("Backpack", (0, 0.10 * h, chest_z + 0.10 * h),
+                      (0, 0.16 * h, chest_z - 0.10 * h), "Chest"))
+    if style in ("bun", "hood"):
+        bones.append(("HairTail", (0, head_r * 0.55, head_z + head_r * 0.75),
+                      (0, head_r * 0.95, head_z - head_r * 0.85), "Head"))
     arm = build_armature(label + "Rig", bones)
     P = []
     torso_w = 0.27 * h * width
@@ -2007,11 +2500,15 @@ def build_npc(key, label, height, width, skin_c, top_c, bottom_c, hair_c,
                          accent, group="Hips", verts=14))
         P.append(torus("Scarf", (0, 0, shoulder_z + 0.015 * h), 0.075 * h,
                        0.026 * h, white, group="Chest", rot=(D(86), 0, 0)))
+        P.append(box("ScarfTail", (0.06 * h, 0.09 * h, chest_z),
+                     (0.07 * h, 0.025 * h, 0.24 * h), white,
+                     rot=(D(14), 0, D(-8)), group="HairTail",
+                     bevel=0.012 * h))
     if style == "cap":
         P.append(box("JacketZip", (0, -0.082 * h, chest_z + 0.03 * h),
                      (0.018 * h, 0.014 * h, 0.24 * h), white, group="Chest"))
         P.append(box("MessengerBag", (0.16 * h, 0.03, hip_z + 0.02 * h),
-                     (0.07 * h, 0.20 * h, 0.24 * h), accent, group="Hips",
+                     (0.07 * h, 0.20 * h, 0.24 * h), accent, group="Bag",
                      bevel=0.02 * h))
         P.append(segment("BagStrap", (-0.10 * h, -0.085 * h,
                                       shoulder_z - 0.02 * h),
@@ -2019,11 +2516,43 @@ def build_npc(key, label, height, width, skin_c, top_c, bottom_c, hair_c,
                          0.020 * h, 0.020 * h, dark, group="Chest", verts=6))
     if style == "headphones":
         P.append(box("Backpack", (0, 0.135 * h, chest_z + 0.02 * h),
-                     (0.24 * h, 0.11 * h, 0.30 * h), accent, group="Chest",
-                     bevel=0.035 * h))
+                     (0.24 * h, 0.11 * h, 0.30 * h), accent,
+                     group="Backpack", bevel=0.035 * h))
         P.append(box("HoodiePocket", (0, -0.085 * h, hip_z + 0.10 * h),
                      (0.16 * h, 0.03 * h, 0.09 * h), bottom, group="Spine",
                      bevel=0.015 * h))
+    if style == "hood":
+        P.append(box("Backpack", (0, 0.135 * h, chest_z + 0.02 * h),
+                     (0.25 * h, 0.12 * h, 0.32 * h), accent,
+                     group="Backpack", bevel=0.035 * h))
+        P.append(box("HoodiePocket", (0, -0.085 * h, hip_z + 0.10 * h),
+                     (0.17 * h, 0.03 * h, 0.10 * h), bottom, group="Spine",
+                     bevel=0.015 * h))
+        P.append(segment("HoodDrawstring", (-0.035 * h, -0.085 * h,
+                                            shoulder_z - 0.02 * h),
+                         (-0.045 * h, -0.095 * h, chest_z + 0.02 * h),
+                         0.012 * h, 0.012 * h, white, group="Chest", verts=6))
+        P.append(segment("HoodDrawstring", (0.035 * h, -0.085 * h,
+                                            shoulder_z - 0.02 * h),
+                         (0.045 * h, -0.095 * h, chest_z + 0.02 * h),
+                         0.012 * h, 0.012 * h, white, group="Chest", verts=6))
+    if style == "vest":
+        for s in (1, -1):
+            P.append(box("VestPanel", (0.068 * h * s, -0.082 * h,
+                                       chest_z + 0.02 * h),
+                         (0.115 * h, 0.025 * h, 0.30 * h), accent,
+                         group="Chest", bevel=0.012 * h))
+            P.append(box("VestStripe", (0.068 * h * s, -0.098 * h,
+                                        chest_z - 0.02 * h),
+                         (0.115 * h, 0.012 * h, 0.035 * h), white,
+                         group="Chest"))
+        P.append(box("Satchel", (0.16 * h, 0.03, hip_z + 0.02 * h),
+                     (0.07 * h, 0.20 * h, 0.24 * h), bottom, group="Bag",
+                     bevel=0.02 * h))
+        P.append(segment("SatchelStrap", (-0.10 * h, -0.085 * h,
+                                          shoulder_z - 0.02 * h),
+                         (0.15 * h, -0.06 * h, hip_z + 0.10 * h),
+                         0.020 * h, 0.020 * h, dark, group="Chest", verts=6))
     for side, s in (("L", 1), ("R", -1)):
         shoulder = (sx * s, 0, shoulder_z)
         elbow = (sx + 0.055 * h * s, 0.01, shoulder_z - 0.17 * h)
@@ -2037,7 +2566,7 @@ def build_npc(key, label, height, width, skin_c, top_c, bottom_c, hair_c,
                          forearm_mat, group="Forearm." + side, verts=9))
         P.append(sphere("Hand", (wrist[0], wrist[1], wrist[2] - 0.035 * h),
                         (0.038 * h, 0.034 * h, 0.05 * h), skin,
-                        group="Forearm." + side, seg=9, rings=7))
+                        group="Hand." + side, seg=9, rings=7))
         hip = (lx * s, 0, hip_z - 0.02 * h)
         knee = (lx * s, 0, 0.27 * h)
         ankle = (lx * s, 0, 0.055 * h)
@@ -2086,24 +2615,52 @@ def build_npc(key, label, height, width, skin_c, top_c, bottom_c, hair_c,
                         accent, group="Head", seg=14, rings=11))
         P.append(box("CapBrim", (0, -head_r * 1.25, head_z + head_r * 0.55),
                      (head_r * 1.5, head_r * 0.85, 0.016 * h), accent,
-                     group="Head", bevel=0.01 * h))
+                     group="CapBrim", bevel=0.01 * h))
     elif style == "bun":
         P.append(sphere("Hair", (0, head_r * 0.30, head_z + head_r * 0.34),
                         (head_r * 1.0, head_r * 0.96, head_r * 0.94),
                         hair_m, group="Head", seg=14, rings=11))
         P.append(sphere("HairBun", (0, head_r * 0.78, head_z + head_r * 0.95),
-                        (head_r * 0.48,) * 3, hair_m, group="Head",
+                        (head_r * 0.48,) * 3, hair_m, group="HairTail",
                         seg=11, rings=9))
         for s in (1, -1):
             P.append(segment("HairFall", (head_r * 0.88 * s, head_r * 0.25,
                                           head_z + head_r * 0.5),
                              (head_r * 0.95 * s, head_r * 0.35,
                               head_z - head_r * 1.15), 0.030 * h, 0.024 * h,
-                             hair_m, group="Head", verts=8))
+                             hair_m, group="HairTail", verts=8))
             P.append(sphere("Earring", (head_r * 0.95 * s, -0.01,
                                         head_z - head_r * 0.38),
                             (0.014 * h,) * 3, accent, group="Head",
                             seg=8, rings=6))
+    elif style == "hood":
+        P.append(sphere("Hair", (0, head_r * 0.18, head_z + head_r * 0.40),
+                        (head_r * 0.98, head_r * 0.94, head_r * 0.78),
+                        hair_m, group="Head", seg=14, rings=11))
+        P.append(torus("HoodRim", (0, head_r * 0.30, head_z + head_r * 0.10),
+                       head_r * 1.02, 0.030 * h, top, group="Head",
+                       rot=(D(78), 0, 0)))
+        P.append(sphere("HoodBack", (0, head_r * 0.72, head_z + head_r * 0.28),
+                        (head_r * 0.92, head_r * 0.62, head_r * 1.0),
+                        top, group="HairTail", seg=12, rings=9))
+        P.append(box("HoodTail", (0, head_r * 0.95, head_z - head_r * 0.75),
+                     (head_r * 1.15, 0.035 * h, head_r * 1.25), top,
+                     rot=(D(12), 0, 0), group="HairTail",
+                     bevel=0.014 * h))
+    elif style == "vest":
+        P.append(sphere("Hair", (0, head_r * 0.20, head_z + head_r * 0.42),
+                        (head_r * 0.96, head_r * 0.92, head_r * 0.70),
+                        hair_m, group="Head", seg=14, rings=11))
+        P.append(sphere("HardHat", (0, 0, head_z + head_r * 0.62),
+                        (head_r * 1.08, head_r * 1.05, head_r * 0.62),
+                        accent, group="Head", seg=14, rings=10))
+        P.append(box("HardHatBrim", (0, -head_r * 0.95,
+                                     head_z + head_r * 0.48),
+                     (head_r * 1.9, head_r * 1.15, 0.018 * h), accent,
+                     group="CapBrim", bevel=0.01 * h))
+        P.append(box("HardHatRidge", (0, 0, head_z + head_r * 1.18),
+                     (0.035 * h, head_r * 1.5, 0.030 * h), accent,
+                     group="Head"))
     else:
         # Curly hair puffs plus chunky headphones.
         for dx, dy, dz, r in ((0, 0.1, 0.95, 0.62), (-0.62, 0.05, 0.72, 0.5),
@@ -2122,10 +2679,21 @@ def build_npc(key, label, height, width, skin_c, top_c, bottom_c, hair_c,
                              (head_r * 1.22 * s, 0, head_z), head_r * 0.52,
                              head_r * 0.52, accent, group="Head", verts=12))
     body = join_parts(P, label)
+    smooth_skin(body, arm, blend_scale=0.54, min_radius=0.04,
+                max_radius=0.19)
     mod = body.modifiers.new("Armature", "ARMATURE")
     mod.object = arm
     body.parent = arm
-    clips = add_clips(arm, npc_clips())
+    npc_clip_map = npc_clips()
+    with_secondary(npc_clip_map, {
+        "Bag": ("Hips", -1.1, -1.4, 4.0, 0.36, 4.0, 0.0),
+        "Backpack": ("Chest", -0.55, -0.8, 1.4, 0.30, 0.0, 0.0),
+        "HairTail": ("Head", -0.9, -1.2, 4.5, 0.40, 4.0, 0.0),
+        "CapBrim": ("Head", -0.35, -0.5, 1.2, 0.5, 0.0, 0.0),
+        "Hand.L": ("Forearm.L", -0.32, -0.4, 1.6, 0.45, 0.0, 0.0),
+        "Hand.R": ("Forearm.R", -0.32, -0.4, 1.6, 0.45, 0.0, 0.0),
+    }, [b.name for b in arm.data.bones])
+    clips = add_clips(arm, npc_clip_map)
     arm.animation_data.action = bpy.data.actions["Idle"]
     bpy.context.scene.frame_set(1)
     export_glb(key, [arm, body], os.path.join(MODELS, key + ".glb"),
@@ -2143,6 +2711,12 @@ def build_npcs():
     build_npc("npc_c", "NPC_C_Rigged", 1.42, 1.08, (0.82, 0.56, 0.38),
               (0.16, 0.72, 0.42), (0.85, 0.30, 0.22), (0.10, 0.07, 0.05),
               "headphones")
+    build_npc("npc_d", "NPC_D_Rigged", 1.70, 0.92, (0.58, 0.38, 0.26),
+              (0.42, 0.24, 0.72), (0.18, 0.20, 0.30), (0.12, 0.08, 0.16),
+              "hood")
+    build_npc("npc_e", "NPC_E_Rigged", 1.74, 1.14, (0.86, 0.62, 0.44),
+              (0.20, 0.34, 0.52), (0.30, 0.30, 0.34), (0.42, 0.28, 0.16),
+              "vest")
 
 
 # ------------------------------------------------------------------ Weapons
@@ -3556,6 +4130,16 @@ def build_city():
 
 
 def main():
+    builders = {"starboy": build_starboy, "monster": build_monster,
+                "npcs": build_npcs, "weapons": build_weapons,
+                "city": build_city}
+    if SELECTED:
+        for name in SELECTED:
+            if name not in builders:
+                raise SystemExit("unknown asset group: " + name)
+            builders[name]()
+        print("SELECTIVE_METRICS", json.dumps(METRICS["assets"]))
+        return
     build_starboy()
     build_monster()
     build_npcs()
@@ -3566,9 +4150,10 @@ def main():
     METRICS["total_bytes"] = sum(
         entry["bytes"] for entry in METRICS["assets"].values())
     METRICS["npc_usage"] = (
-        "Load npc_a.glb, npc_b.glb, or npc_c.glb per civilian; each has its "
-        "own rig and Idle Walk Run Panic Fall clips. NPC_A and NPC_B inside "
-        "city_kit.glb stay as static backdrop figures for compatibility.")
+        "Load npc_a.glb through npc_e.glb per civilian; each has its own "
+        "rig, secondary bones and Idle Walk Run Panic Fall Phone Chat Wave "
+        "Point clips. NPC_A and NPC_B inside city_kit.glb stay as static "
+        "backdrop figures for compatibility.")
     METRICS["city_usage"] = (
         "Extract city_kit.glb nodes by name, reset the preview grid node "
         "translation to zero, then place the piece; every origin is its "
@@ -3589,10 +4174,12 @@ def main():
         "LeavesWindAlpha, LeavesLightWindAlpha, BlossomWindAlpha, "
         "PineNeedlesWindAlpha, PalmFrondsWindAlpha.")
     METRICS["limitations"] = [
-        "Rigid vertex-group skinning: each body part follows one bone, so "
-        "joints stay chunky-stylized rather than smoothly deforming.",
-        "No facial blendshapes, finger bones, or cloth simulation; the "
-        "scarf tail and backpack follow the chest rigidly.",
+        "Smooth skinning blends two to four influences at major joints; "
+        "parts are still joined primitives, so silhouettes stay stylized "
+        "and extreme poses can pinch at elbows and knees.",
+        "No facial blendshapes or cloth simulation; scarf, backpack, "
+        "hair, ears, bags and hands ride secondary bones with keyed lag "
+        "plus runtime spring motion in the actor factory.",
         "Monster and city textures are procedural and embedded in the GLB "
         "files; the largest texture is 1024 px, so Android VRAM stays "
         "bounded. Godot import compression still applies on export.",

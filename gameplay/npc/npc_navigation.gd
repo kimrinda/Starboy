@@ -23,7 +23,13 @@ func _npc_steer(npc: Dictionary, desired: Vector3, speed: float, delta: float) -
 	# Gather nearby obstacles: lamps and trees, cars, people, the hero and
 	# the monster feet. Only close ones matter, so this stays cheap.
 	var nearby: Array = []
+	# Final door, bus and shelter approach: static props such as the
+	# bus itself must not wall off the doorway people are entering.
+	var final_leg := String(npc["state"]) in ["panic", "enter", "exit"] \
+		and (npc.get("route", []) as Array).size() <= 2
 	for obstacle in destruction_registry.obstacles:
+		if final_leg:
+			break
 		var center: Vector3 = obstacle["position"]
 		if root.position.distance_squared_to(center) < 30.0:
 			nearby.append(obstacle)
@@ -63,8 +69,10 @@ func _npc_steer(npc: Dictionary, desired: Vector3, speed: float, delta: float) -
 	var velocity := steer.normalized() * speed
 	npc["velocity"] = velocity
 	root.position += velocity * delta
-	root.position.x = clampf(root.position.x, -15.4, 15.4)
-	root.position.z = clampf(root.position.z, -162.0, 162.0)
+	# District bounds: cross streets, alleys and side roads are real
+	# walking space now, not a facade clamp at the avenue wall.
+	root.position.x = clampf(root.position.x, -46.0, 46.0)
+	root.position.z = clampf(root.position.z, -166.0, 166.0)
 	root.rotation.y = lerp_angle(root.rotation.y, MovementRules.facing_yaw(velocity),
 		1.0 - exp(-9.0 * delta))
 	npc["phase"] = float(npc["phase"]) + delta * (4.0 + speed * 2.6)

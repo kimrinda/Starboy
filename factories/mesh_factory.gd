@@ -98,7 +98,8 @@ static func _instance(parent: Node3D, mesh: Mesh, pos: Vector3) -> MeshInstance3
 
 ## One draw call for many copies of the same mesh (windows, trees, lamps).
 static func multimesh(parent: Node3D, mesh: Mesh, transforms: Array,
-		cast_shadow: bool = false) -> MultiMeshInstance3D:
+		cast_shadow: bool = false,
+		visibility_end: float = 0.0) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = mesh
@@ -110,6 +111,7 @@ static func multimesh(parent: Node3D, mesh: Mesh, transforms: Array,
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow \
 		else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(node)
+	apply_visibility(node, visibility_end)
 	return node
 
 
@@ -296,3 +298,148 @@ static func leaf_cluster(parent: Node3D, pos: Vector3, radius: float,
 	node.scale = squash
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	return node
+
+
+# --- City kit extraction -----------------------------------------------------
+# city_kit.glb holds named pieces in a preview grid. The kit scene is
+# loaded once and each piece is duplicated out of it, so a building,
+# tree, car or prop becomes one node with shared mesh and material
+# resources instead of a whole preview grid instance per backdrop.
+
+static var _city_kit_template: Node3D
+
+
+static func city_kit_template() -> Node3D:
+	if _city_kit_template != null:
+		return _city_kit_template
+	var path := "res://assets/models/city_kit.glb"
+	if not ResourceLoader.exists(path):
+		return null
+	var resource: Resource = load(path)
+	if resource == null or not (resource is PackedScene):
+		return null
+	var instance: Node = (resource as PackedScene).instantiate()
+	if not (instance is Node3D):
+		instance.queue_free()
+		return null
+	_city_kit_template = instance as Node3D
+	return _city_kit_template
+
+
+static func release_city_kit_template() -> void:
+	if _city_kit_template != null and is_instance_valid(_city_kit_template):
+		_city_kit_template.free()
+	_city_kit_template = null
+
+
+static func city_kit_has_piece(piece_name: String) -> bool:
+	var template := city_kit_template()
+	return template != null and template.has_node(piece_name)
+
+
+static func city_kit_aabb(piece_name: String) -> AABB:
+	var template := city_kit_template()
+	if template == null or not template.has_node(piece_name):
+		return AABB()
+	var piece := template.get_node(piece_name)
+	if piece is MeshInstance3D:
+		return (piece as MeshInstance3D).get_aabb()
+	return AABB()
+
+
+## Duplicates one named kit piece under parent at a ground origin.
+## Pieces face +Z in Godot: east side of a Z avenue yaw -PI/2, west
+## side yaw +PI/2, traffic travelling +Z yaw 0.
+static func city_kit_piece(parent: Node3D, piece_name: String,
+		pos: Vector3 = Vector3.ZERO, yaw: float = 0.0,
+		uniform_scale: float = 1.0, visibility_end: float = 0.0,
+		cast_shadow: bool = true) -> Node3D:
+	var template := city_kit_template()
+	if template == null or not template.has_node(piece_name):
+		return null
+	var piece := template.get_node(piece_name).duplicate() as Node3D
+	piece.name = piece_name
+	piece.position = pos
+	piece.rotation = Vector3(0.0, yaw, 0.0)
+	piece.scale = Vector3.ONE * uniform_scale
+	parent.add_child(piece)
+	apply_visibility(piece, visibility_end)
+	apply_shadow(piece, cast_shadow)
+	return piece
+
+
+static func apply_visibility(root: Node, visibility_end: float,
+		visibility_begin: float = 0.0) -> void:
+	if visibility_end <= 0.0 and visibility_begin <= 0.0:
+		return
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		for child in node.get_children():
+			stack.append(child)
+		if node is GeometryInstance3D:
+			var geo := node as GeometryInstance3D
+			geo.visibility_range_begin = visibility_begin
+			geo.visibility_range_end = visibility_end
+			geo.visibility_range_fade_mode = \
+				GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+
+
+static func apply_shadow(root: Node, cast_shadow: bool) -> void:
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		for child in node.get_children():
+			stack.append(child)
+		if node is MeshInstance3D:
+			(node as MeshInstance3D).cast_shadow = \
+				GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow \
+				else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Static box collider with rotation, for stair ramps and roof decks.
+static func static_box_rot(parent: Node3D, size: Vector3, pos: Vector3,
+		rot: Vector3) -> StaticBody3D:
+	var body := static_box(parent, size, pos)
+	body.rotation = rot
+	return body
+
+
+## Fresh material that is never shared through the cache, for lamps and
+## event props whose emission state changes at runtime.
+static func unique_material(color: Color, roughness: float = 0.6,
+		emission: float = 0.0) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = roughness
+	if emission > 0.0:
+		mat.emission_enabled = true
+		mat.emission = color
+		mat.emission_energy_multiplier = emission
+	if color.a < 0.999:
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return mat
+
+
+## Readable district, shelter and objective signage. Labels face -Z by
+## default in Godot, so yaw PI faces +Z traffic and yaw -side*PI/2
+## faces the avenue from a building on that side.
+static func sign_label(parent: Node3D, text: String, pos: Vector3,
+		yaw: float, color: Color = Color.WHITE,
+		pixel_size: float = 0.01, font_size: int = 96,
+		billboard: bool = false) -> Label3D:
+	var label := Label3D.new()
+	label.text = text
+	label.font_size = font_size
+	label.pixel_size = pixel_size
+	label.modulate = color
+	label.outline_size = 12
+	label.outline_modulate = Color(0.04, 0.05, 0.08, 0.9)
+	label.double_sided = billboard
+	if billboard:
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.position = pos
+	label.rotation.y = yaw
+	label.visibility_range_end = 200.0
+	parent.add_child(label)
+	return label

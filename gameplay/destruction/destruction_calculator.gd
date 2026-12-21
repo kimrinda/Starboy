@@ -123,3 +123,44 @@ static func point_in_boxes(point: Vector3, boxes: Array, pad: float = 0.0) -> bo
 
 
 # --- Version compare for the update notifier --------------------------------
+
+# --- Districts and repair ---------------------------------------------------------
+# The avenue is five named districts. Objectives defend them by name, the
+# monster picks targets inside its act district, and repair rewards restore
+# the worst one. Entry positions carry z, which is all a district needs.
+
+static func district_damage_percent(entries: Array, district_name: String) -> float:
+	var bounds := GameStateRules.district_bounds(district_name)
+	var total := 0.0
+	var damaged := 0.0
+	for entry in entries:
+		var pos: Vector3 = entry.get("position", Vector3.ZERO)
+		if pos.z < float(bounds["z_min"]) or pos.z >= float(bounds["z_max"]):
+			continue
+		var weight := float(entry.get("weight",
+			destruction_weight(String(entry.get("kind", "")))))
+		total += weight
+		damaged += weight * clampf(float(entry.get("damage", 0.0)), 0.0, 1.0)
+	if total <= 0.0:
+		return 0.0
+	return clampf(damaged / total * 100.0, 0.0, 100.0)
+
+static func worst_district(entries: Array) -> String:
+	var worst := "Central Plaza"
+	var worst_percent := -1.0
+	for district in GameStateRules.DISTRICTS:
+		var percent := district_damage_percent(entries, String(district["name"]))
+		if percent > worst_percent:
+			worst_percent = percent
+			worst = String(district["name"])
+	return worst
+
+## Repair fraction for one entry from a crew budget. Buildings repair
+## slower than roads and trees, people and wrecked cars never repair.
+static func repair_fraction(kind: String, budget: float) -> float:
+	match kind:
+		"building":
+			return budget * 0.55
+		"road", "tree":
+			return budget
+	return 0.0

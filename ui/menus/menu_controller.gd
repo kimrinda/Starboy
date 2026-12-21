@@ -1,6 +1,8 @@
 class_name MenuController
 extends CanvasLayer
 
+const Director := preload("res://systems/progression/run_director.gd")
+
 
 var audio_manager: Node
 var hud_controller: Node
@@ -31,6 +33,8 @@ var over_stats: Label
 var loading_bar: ProgressBar
 var loading_label: Label
 var continue_button: Button
+var over_grade_label: Label
+var over_build_label: Label
 
 func _menu_button(parent: Control, text: String, action: Callable) -> Button:
 	var button := Button.new()
@@ -163,8 +167,16 @@ func _build_menus() -> void:
 	over_panel = over["root"]
 	over_title = over["title"]
 	var over_box: VBoxContainer = over["box"]
+	over_grade_label = hud_controller._label(over_box, "", 64,
+		Color(1.0, 0.85, 0.35))
+	over_grade_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	over_stats = hud_controller._label(over_box, "", 20, Color.WHITE)
 	over_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	over_build_label = hud_controller._label(over_box, "", 16,
+		Color(0.85, 0.92, 1.0))
+	over_build_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	over_build_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	over_build_label.custom_minimum_size = Vector2(640, 0)
 	_menu_button(over_box, "Play Again", func() -> void:
 		over_panel.visible = false
 		game_manager._start_run(false))
@@ -173,6 +185,47 @@ func _build_menus() -> void:
 		game_manager._show_menu())
 	_build_settings_panel(is_android)
 	update_manager._build_update_banner()
+	refresh_continue_button()
+
+
+## Continue shows exactly what the player returns to: checkpoint phase,
+## run time and score. That promise is the reason to tap it.
+func refresh_continue_button() -> void:
+	if continue_button == null or save_manager == null:
+		return
+	var summary := ""
+	if save_manager.has_method("checkpoint_summary"):
+		summary = save_manager.checkpoint_summary()
+	if summary != "":
+		continue_button.disabled = false
+		continue_button.text = "Continue\n" + summary
+	else:
+		continue_button.disabled = not save_manager._has_save()
+		continue_button.text = "Continue" if save_manager._has_save() \
+			else "Continue (no save)"
+
+
+## Replay screen: grade first, then why, then the build that got there.
+## stats keys match RunDirector.score_run plus won and build.
+func show_run_results(stats: Dictionary) -> void:
+	var won := bool(stats.get("won", false))
+	var score := Director.score_run(stats)
+	over_title.text = "CITY SAVED!" if won else "THE CITY IS RUINED"
+	over_title.add_theme_color_override("font_color",
+		Color(0.55, 1.0, 0.6) if won else Color(1.0, 0.45, 0.35))
+	over_grade_label.text = "GRADE %s   SCORE %d" % [
+		String(score["grade"]), int(score["total"])]
+	over_stats.text = "City kept: %d pts   People: %d pts\nStaggers: %d pts   Monster damage: %d pts\nTime: %d pts%s" % [
+		int(score["city_points"]), int(score["people_points"]),
+		int(score["stagger_points"]), int(score["damage_points"]),
+		int(score["time_points"]),
+		"   Victory: %d pts" % int(score["victory_points"]) if won else ""]
+	var build: Dictionary = stats.get("build", {})
+	over_build_label.text = "Build: " + Director.build_summary(build) \
+		+ "\nPlay again to chase a better grade with a different build."
+	over_panel.visible = true
+	if audio_manager != null and audio_manager.has_method("set_music_state"):
+		audio_manager.set_music_state("victory" if won else "defeat")
 
 func _build_settings_panel(is_android: bool) -> void:
 	var panel := _make_panel("SETTINGS")
@@ -182,6 +235,7 @@ func _build_settings_panel(is_android: bool) -> void:
 		["master_volume", "Master Volume", 0.0, 1.0, 0.01],
 		["music_volume", "Music Volume", 0.0, 1.0, 0.01],
 		["sfx_volume", "SFX Volume", 0.0, 1.0, 0.01],
+		["ambience_volume", "Ambience Volume", 0.0, 1.0, 0.01],
 		["sensitivity", "Camera Sensitivity", 0.25, 2.5, 0.05],
 	]
 	for row in rows:
@@ -231,6 +285,22 @@ func _build_settings_panel(is_android: bool) -> void:
 			settings_manager._save_settings())
 		box.add_child(fullscreen)
 		settings_manager.setting_controls["fullscreen"] = fullscreen
+	var overlay := CheckBox.new()
+	overlay.text = "Performance Overlay (FPS, draw calls)"
+	overlay.add_theme_font_size_override("font_size", 19)
+	overlay.focus_mode = Control.FOCUS_NONE
+	overlay.toggled.connect(func(pressed: bool) -> void:
+		settings_manager.settings["performance_overlay"] = pressed
+		hud_controller.set_performance_overlay_enabled(pressed)
+		settings_manager._save_settings())
+	box.add_child(overlay)
+	settings_manager.setting_controls["performance_overlay"] = overlay
+	hud_controller.set_performance_overlay_enabled(
+		bool(settings_manager.settings.get("performance_overlay", false)))
+	var quality_hint = hud_controller._label(box,
+		"Android starts on Low quality. Raise it if your phone stays smooth.",
+		14, Color(1, 1, 1, 0.65))
+	quality_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_menu_button(box, "Back", func() -> void: game_manager._close_settings())
 
 func _refresh_setting_controls() -> void:
