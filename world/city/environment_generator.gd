@@ -4,151 +4,217 @@ extends Node3D
 const ActorKit := preload("res://factories/actor_factory.gd")
 
 const MF := preload("res://factories/mesh_factory.gd")
+const RF := preload("res://factories/realism_factory.gd")
 
 
 var monster_controller: Node
 var player_state: Node
 var destruction_registry: Node
+var game_state: Node
 
 func setup(dependencies: Dictionary) -> void:
 	monster_controller = dependencies["monster"]
 	player_state = dependencies["player_state"]
 	destruction_registry = dependencies["registry"]
+	game_state = dependencies.get("state")
 
 var sun: DirectionalLight3D
 var world_environment: WorldEnvironment
 var player_shadow: MeshInstance3D
 var monster_shadow: MeshInstance3D
 var cloud_layer: Node3D
+var sky_material: ShaderMaterial
+var reflection_probes: Array = []
+var _act_time_current := 0.0
+var _act_time_target := 0.0
+var _quality_profile: Dictionary = {}
 
 func _build_environment() -> void:
-	# One sun with soft shadows, sky ambient and reflections, ACES at
-	# natural exposure. Saturation near 1 keeps asphalt black, glass blue
-	# and shade readable instead of washed or neon.
+	# One sun, procedural sky shader, depth fog and AgX. The sky shader
+	# owns gradient, sun disc, halo and drifting clouds, so no sphere
+	# dressing floats over the avenue. Depth fog starts past normal
+	# combat range, which separates skyline and far avenue without
+	# washing the hero or the monster.
 	var profile: Dictionary = EnvironmentData.LIGHTING_PROFILE
 	sun = DirectionalLight3D.new()
+	sun.name = "Sun"
 	sun.rotation_degrees = Vector3(-52.0, -32.0, 0.0)
 	sun.light_energy = float(profile["sun_energy"])
 	sun.light_color = profile["sun_color"]
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 120.0
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.shadow_bias = 0.14
-	sun.shadow_normal_bias = 0.32
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_split_1 = 0.08
+	sun.directional_shadow_split_2 = 0.22
+	sun.directional_shadow_split_3 = 0.48
+	sun.directional_shadow_blend_splits = true
+	sun.directional_shadow_fade_start = 0.86
+	sun.shadow_bias = 0.04
+	sun.shadow_normal_bias = 0.65
 	sun.shadow_opacity = float(profile["shadow_opacity"])
-	sun.shadow_blur = 1.8
+	sun.shadow_blur = 1.15
+	sun.shadow_contact_shadows_allow = true
+	sun.shadow_contact_shadows_blur = 1.15
 	add_child(sun)
 	var env := Environment.new()
 	var sky := Sky.new()
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.04, 0.27, 0.76)
-	sky_mat.sky_horizon_color = Color(0.42, 0.66, 0.92)
-	sky_mat.ground_bottom_color = Color(0.24, 0.26, 0.28)
-	sky_mat.ground_horizon_color = Color(0.48, 0.66, 0.88)
-	sky_mat.sun_angle_max = 4.5
-	sky_mat.sun_curve = 0.08
-	sky_mat.sky_energy_multiplier = 1.3
-	sky.sky_material = sky_mat
+	sky_material = RF.sky_material()
+	sky.sky_material = sky_material
+	sky.process_mode = Sky.PROCESS_MODE_AUTOMATIC
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_energy = float(profile["ambient_energy"])
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_light_color = profile["fog_color"]
+	env.fog_light_energy = 1.0
+	env.fog_sun_scatter = float(profile["fog_sun_scatter"])
 	env.fog_density = float(profile["fog_density"])
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.fog_depth_begin = float(profile["fog_begin"])
+	env.fog_depth_end = float(profile["fog_end"])
+	env.fog_depth_curve = 1.15
+	env.fog_aerial_perspective = float(profile["fog_aerial_perspective"])
+	env.fog_sky_affect = 0.35
+	# AgX keeps saturated weapon and sign colors from clipping into neon
+	# while skin, asphalt and glass stay natural. Exposure and contrast
+	# stay close to neutral on purpose.
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = float(profile["exposure"])
+	env.tonemap_agx_white = 8.0
+	env.tonemap_agx_contrast = 1.12
 	env.adjustment_enabled = true
 	env.adjustment_saturation = float(profile["saturation"])
 	env.adjustment_contrast = float(profile["contrast"])
 	env.glow_enabled = true
 	env.glow_intensity = float(profile["glow_intensity"])
-	env.glow_strength = 0.7
+	env.glow_strength = 0.62
+	env.glow_bloom = 0.02
 	world_environment = WorldEnvironment.new()
 	world_environment.environment = env
 	add_child(world_environment)
-	_build_sky_dressing()
-	# Soft contact shadow discs ground the hero and monster even where the
-	# shadow map is coarse or quality scaling shortens its range.
-	player_shadow = _contact_shadow(0.55)
-	monster_shadow = _contact_shadow(6.5)
-
-func _build_sky_dressing() -> void:
+	# Kept as an empty named node for scene contract checks. Clouds and
+	# the sun now live in the sky shader, not in sphere meshes.
 	cloud_layer = Node3D.new()
 	cloud_layer.name = "CloudLayer"
 	add_child(cloud_layer)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 20261222
-	var transforms: Array = []
-	for i in 34:
-		var angle := TAU * float(i) / 34.0 + rng.randf_range(-0.08, 0.08)
-		var distance := rng.randf_range(240.0, 390.0)
-		var base := Vector3(sin(angle) * distance, rng.randf_range(98.0, 150.0),
-			cos(angle) * distance)
-		for puff in 4:
-			var scale := Vector3(rng.randf_range(18.0, 34.0),
-				rng.randf_range(3.8, 6.8), rng.randf_range(8.0, 15.0))
-			var pos := base + Vector3(rng.randf_range(-13.0, 13.0),
-				rng.randf_range(-1.2, 1.8), rng.randf_range(-5.0, 5.0))
-			transforms.append(Transform3D(Basis(Vector3.UP, angle).scaled(scale), pos))
-	var cloud_mesh := SphereMesh.new()
-	cloud_mesh.radius = 1.0
-	cloud_mesh.height = 2.0
-	cloud_mesh.radial_segments = 12
-	cloud_mesh.rings = 7
-	var cloud_mat := StandardMaterial3D.new()
-	cloud_mat.albedo_color = Color(0.96, 0.98, 1.0, 0.66)
-	cloud_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	cloud_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	cloud_mat.no_depth_test = false
-	cloud_mesh.material = cloud_mat
-	var clouds := MF.multimesh(cloud_layer, cloud_mesh, transforms, false, 0.0)
-	clouds.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var sun_basis := Basis.from_euler(Vector3(deg_to_rad(-52.0), deg_to_rad(-32.0), 0.0))
-	var sun_pos := sun_basis.z * 360.0 + Vector3(0.0, 35.0, 0.0)
-	var sun_disc := MF.sphere(self, 13.0, sun_pos, Color(1.0, 0.9, 0.62), 3.2)
-	sun_disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var sun_glow := MF.sphere(self, 24.0, sun_pos, Color(1.0, 0.82, 0.45, 0.18), 1.4)
-	sun_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_build_reflection_probes()
+	# Soft radial contact shadows ground the hero and monster even where
+	# the shadow map is coarse or quality scaling shortens its range.
+	player_shadow = _contact_shadow(0.62)
+	monster_shadow = _contact_shadow(7.2)
+	_apply_act_time_of_day(0.0)
+
+
+func _build_reflection_probes() -> void:
+	# Static probes along the avenue. Update once keeps Android cost at
+	# load time only; Medium enables the middle three, High all five,
+	# Low none and falls back to sky reflection.
+	reflection_probes.clear()
+	for z in [-120.0, -60.0, 0.0, 60.0, 120.0]:
+		var probe := ReflectionProbe.new()
+		probe.name = "AvenueReflectionProbe"
+		probe.position = Vector3(0.0, 7.0, z)
+		probe.size = Vector3(42.0, 30.0, 72.0)
+		probe.origin_offset = Vector3(0.0, 2.0, 0.0)
+		probe.update_mode = ReflectionProbe.UPDATE_ONCE
+		probe.intensity = 0.82
+		probe.blend_distance = 10.0
+		probe.max_distance = 180.0
+		probe.box_projection = true
+		probe.interior = false
+		probe.enable_shadows = false
+		probe.mesh_lod_threshold = 4.0
+		probe.ambient_mode = ReflectionProbe.AMBIENT_ENVIRONMENT
+		probe.visible = false
+		add_child(probe)
+		reflection_probes.append(probe)
+
+
+func apply_quality_profile(profile: Dictionary) -> void:
+	_quality_profile = profile.duplicate()
+	var enabled := int(profile.get("reflection_probes", 0))
+	for i in reflection_probes.size():
+		var probe: ReflectionProbe = reflection_probes[i]
+		if enabled >= 5:
+			probe.visible = true
+		elif enabled >= 3:
+			probe.visible = i >= 1 and i <= 3
+		else:
+			probe.visible = false
+	if sky_material != null:
+		sky_material.set_shader_parameter("cloud_coverage",
+			float(profile.get("cloud_coverage", 0.46)))
+
+
+func set_act_time_of_day(act_index: int, immediate: bool = false) -> void:
+	_act_time_target = clampf(float(act_index), 0.0, 6.0)
+	if immediate:
+		_act_time_current = _act_time_target
+		_apply_act_time_of_day(_act_time_current)
+
+
+func _apply_act_time_of_day(value: float) -> void:
+	if sun == null or world_environment == null:
+		return
+	var lower := int(floor(clampf(value, 0.0, 6.0)))
+	var upper := mini(lower + 1, 6)
+	var t := clampf(value - float(lower), 0.0, 1.0)
+	var a: Dictionary = EnvironmentData.act_time_of_day(lower)
+	var b: Dictionary = EnvironmentData.act_time_of_day(upper)
+	sun.rotation_degrees = Vector3(
+		lerpf(float(a["sun_pitch"]), float(b["sun_pitch"]), t),
+		lerpf(float(a["sun_yaw"]), float(b["sun_yaw"]), t), 0.0)
+	sun.light_energy = lerpf(float(a["sun_energy"]),
+		float(b["sun_energy"]), t)
+	sun.light_color = (a["sun_color"] as Color).lerp(b["sun_color"], t)
+	var env := world_environment.environment
+	env.ambient_light_energy = lerpf(float(a["ambient"]),
+		float(b["ambient"]), t)
+	env.fog_light_color = (a["fog_color"] as Color).lerp(b["fog_color"], t)
+	if sky_material != null:
+		sky_material.set_shader_parameter("sky_top",
+			(a["sky_top"] as Color).lerp(b["sky_top"], t))
+		sky_material.set_shader_parameter("sky_horizon",
+			(a["sky_horizon"] as Color).lerp(b["sky_horizon"], t))
+		sky_material.set_shader_parameter("sun_color",
+			sun.light_color)
 
 
 func _contact_shadow(radius: float) -> MeshInstance3D:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = radius
-	mesh.bottom_radius = radius
-	mesh.height = 0.02
-	mesh.radial_segments = 24
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.02, 0.02, 0.03, 0.22)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mesh.material = mat
+	var mesh := QuadMesh.new()
+	mesh.size = Vector2(radius * 2.0, radius * 2.0)
+	mesh.orientation = QuadMesh.FACE_Y
+	mesh.material = RF.contact_shadow_material()
 	var node := MeshInstance3D.new()
+	node.name = "SoftContactShadow"
 	node.mesh = mesh
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
 	return node
 
+
 func _update_world_dressing(delta: float) -> void:
-	if cloud_layer != null:
-		cloud_layer.rotation.y += delta * 0.0016
-	for entry in destruction_registry.destructibles:
-		if String(entry["kind"]) != "tree" or float(entry["damage"]) > 0.5:
-			continue
-		var canopy := (entry["node"] as Node3D).get_node_or_null("Canopy") as Node3D
-		if canopy != null:
-			var phase := float(entry.get("sway_phase", 0.0))
-			canopy.rotation.z = sin(Time.get_ticks_msec() * 0.00115 + phase) * 0.028
-			canopy.rotation.x = cos(Time.get_ticks_msec() * 0.0009 + phase * 1.7) * 0.02
+	# Foliage motion lives in the wind shader through baked COLOR.r
+	# weights. Rotating whole canopies read as rigid rocking, so the
+	# old canopy sine is gone.
+	if game_state != null:
+		set_act_time_of_day(int(game_state.act_index))
+	if absf(_act_time_current - _act_time_target) > 0.001:
+		_act_time_current = move_toward(_act_time_current,
+			_act_time_target, delta * 0.035)
+		_apply_act_time_of_day(_act_time_current)
 	if player_shadow != null and player_state.player != null:
 		player_shadow.global_position = Vector3(player_state.player.global_position.x,
-			0.09, player_state.player.global_position.z)
+			0.12, player_state.player.global_position.z)
 		var air := clampf(player_state.player.global_position.y, 0.0, 4.0)
-		player_shadow.scale = Vector3.ONE * (1.0 - air * 0.09)
+		var ground_scale := 1.0 - air * 0.07
+		player_shadow.scale = Vector3(ground_scale, 1.0, ground_scale)
 	if monster_shadow != null and monster_controller.monster_root != null:
 		monster_shadow.global_position = Vector3(monster_controller.monster_root.position.x,
-			0.08, monster_controller.monster_root.position.z)
+			0.11, monster_controller.monster_root.position.z)
+
 
 func _animate_idle_world(delta: float) -> void:
 	# Menu backdrop: hero idles at the plaza, monster looms far away.
@@ -603,31 +669,137 @@ static func _build_event_props(city: Node3D, rng: RandomNumberGenerator,
 			"radius": 0.32, "kind": "sign"})
 	MF.sign_label(city, "ROAD BLOCKED", Vector3(21.0, 3.4, -21.2), PI,
 		Color(1.0, 0.55, 0.3), 0.009, 110)
-	# Market fire: flame cones, smoke, one flickering light.
+	# Market fire: billboard flame and smoke emitters, ember sparks,
+	# charred crates and a soft scorch stain. No flame cones and no
+	# smoke spheres. The light flicker uses layered smooth noise in
+	# CityBuilder instead of scale pulsing solid geometry.
 	var fire := Node3D.new()
 	fire.name = "MarketFire"
 	fire.position = Vector3(13.4, 0.0, -4.0)
 	city.add_child(fire)
-	for i in 7:
-		var flame := MF.cone(fire, rng.randf_range(0.35, 0.65),
-			rng.randf_range(1.4, 2.6),
-			Vector3(rng.randf_range(-0.7, 0.7),
-				rng.randf_range(0.8, 1.4), rng.randf_range(-1.4, 1.4)),
-			Color(1.0, 0.42, 0.1), 8)
-		flame.material_override = MF.unique_material(
-			Color(1.0, 0.42, 0.1), 0.4, 2.4)
-		result["fire_nodes"].append(flame)
-		var smoke := MF.sphere(fire, rng.randf_range(0.6, 1.0),
-			Vector3(rng.randf_range(-0.5, 0.5), 3.0 + float(i) * 0.55,
-				rng.randf_range(-1.0, 1.0)),
-			Color(0.22, 0.22, 0.24, 0.42), 0.0,
-			Vector3(1.0, 0.72, 1.0))
-		smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		result["fire_nodes"].append(smoke)
+	var scorch_mesh := QuadMesh.new()
+	scorch_mesh.size = Vector2(5.6, 6.8)
+	scorch_mesh.orientation = QuadMesh.FACE_Y
+	scorch_mesh.material = RF.soft_disc_material("market_scorch",
+		Color(0.035, 0.03, 0.028, 0.72), 1.0, 0.0, 0.22)
+	var scorch := MeshInstance3D.new()
+	scorch.name = "MarketScorch"
+	scorch.mesh = scorch_mesh
+	scorch.position = Vector3(0.0, 0.14, 0.0)
+	scorch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fire.add_child(scorch)
+	for i in 5:
+		var crate := MF.box(fire, Vector3(rng.randf_range(0.7, 1.15),
+			rng.randf_range(0.45, 0.8), rng.randf_range(0.7, 1.1)),
+			Vector3(rng.randf_range(-0.9, 0.9), 0.32,
+				rng.randf_range(-1.5, 1.5)), Color(0.10, 0.075, 0.06), 0.98)
+		crate.rotation.y = rng.randf_range(-0.7, 0.7)
+		crate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var flame := GPUParticles3D.new()
+	flame.name = "MarketFlameBillboards"
+	flame.amount = 42
+	flame.lifetime = 0.78
+	flame.local_coords = false
+	flame.position = Vector3(0.0, 0.35, 0.0)
+	flame.visibility_aabb = AABB(Vector3(-5, -1, -5), Vector3(10, 8, 10))
+	var flame_process := ParticleProcessMaterial.new()
+	flame_process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	flame_process.emission_box_extents = Vector3(0.85, 0.18, 1.55)
+	flame_process.direction = Vector3(0.12, 1.0, 0.0)
+	flame_process.spread = 13.0
+	flame_process.initial_velocity_min = 2.3
+	flame_process.initial_velocity_max = 3.9
+	flame_process.gravity = Vector3(0.25, 1.35, 0.0)
+	flame_process.damping_min = 0.4
+	flame_process.damping_max = 0.9
+	flame_process.scale_min = 0.62
+	flame_process.scale_max = 1.08
+	flame_process.scale_curve = RF.curve_texture("market_flame_scale",
+		[[0.0, 0.72], [0.35, 1.0], [1.0, 0.18]])
+	flame_process.color_ramp = RF.gradient_texture("market_flame",
+		[[0.0, Color(1.0, 0.86, 0.42, 0.78)],
+		[0.42, Color(1.0, 0.42, 0.10, 0.62)],
+		[1.0, Color(0.55, 0.10, 0.03, 0.0)]])
+	flame.process_material = flame_process
+	var flame_mesh := QuadMesh.new()
+	flame_mesh.size = Vector2(0.85, 1.55)
+	flame_mesh.material = RF.particle_material("market_flame",
+		RF.flame_texture(), Color.WHITE, 1.65, false)
+	flame.draw_pass_1 = flame_mesh
+	fire.add_child(flame)
+	result["fire_nodes"].append(flame)
+	var smoke := GPUParticles3D.new()
+	smoke.name = "MarketSmokeBillboards"
+	smoke.amount = 44
+	smoke.lifetime = 3.4
+	smoke.local_coords = false
+	smoke.position = Vector3(0.0, 2.15, 0.0)
+	smoke.visibility_aabb = AABB(Vector3(-8, -2, -8), Vector3(16, 14, 16))
+	var smoke_process := ParticleProcessMaterial.new()
+	smoke_process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	smoke_process.emission_box_extents = Vector3(0.75, 0.25, 1.35)
+	smoke_process.direction = Vector3(0.22, 1.0, 0.05)
+	smoke_process.spread = 10.0
+	smoke_process.initial_velocity_min = 1.25
+	smoke_process.initial_velocity_max = 2.15
+	smoke_process.gravity = Vector3(0.34, 0.42, 0.0)
+	smoke_process.damping_min = 0.08
+	smoke_process.damping_max = 0.22
+	smoke_process.scale_min = 0.85
+	smoke_process.scale_max = 1.45
+	smoke_process.scale_curve = RF.curve_texture("market_smoke_scale",
+		[[0.0, 0.55], [0.45, 1.15], [1.0, 1.85]])
+	smoke_process.color_ramp = RF.gradient_texture("market_smoke",
+		[[0.0, Color(0.16, 0.16, 0.17, 0.0)],
+		[0.18, Color(0.15, 0.15, 0.16, 0.58)],
+		[1.0, Color(0.34, 0.35, 0.37, 0.0)]])
+	smoke_process.anim_speed_min = 0.72
+	smoke_process.anim_speed_max = 1.05
+	smoke_process.anim_offset_min = 0.0
+	smoke_process.anim_offset_max = 0.72
+	smoke.process_material = smoke_process
+	var smoke_mesh := QuadMesh.new()
+	smoke_mesh.size = Vector2(2.5, 2.5)
+	smoke_mesh.material = RF.particle_material("market_smoke",
+		RF.flipbook_texture(), Color.WHITE, 0.0, true)
+	smoke.draw_pass_1 = smoke_mesh
+	fire.add_child(smoke)
+	result["fire_nodes"].append(smoke)
+	var embers := GPUParticles3D.new()
+	embers.name = "MarketEmbers"
+	embers.amount = 34
+	embers.lifetime = 1.15
+	embers.local_coords = false
+	embers.position = Vector3(0.0, 0.65, 0.0)
+	embers.visibility_aabb = AABB(Vector3(-5, -1, -5), Vector3(10, 8, 10))
+	var ember_process := ParticleProcessMaterial.new()
+	ember_process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	ember_process.emission_box_extents = Vector3(0.8, 0.15, 1.45)
+	ember_process.direction = Vector3(0.25, 1.0, 0.0)
+	ember_process.spread = 24.0
+	ember_process.initial_velocity_min = 2.8
+	ember_process.initial_velocity_max = 5.2
+	ember_process.gravity = Vector3(0.2, -2.4, 0.0)
+	ember_process.scale_min = 0.55
+	ember_process.scale_max = 1.0
+	ember_process.color_ramp = RF.gradient_texture("market_embers",
+		[[0.0, Color(1.0, 0.78, 0.30, 1.0)],
+		[1.0, Color(1.0, 0.28, 0.05, 0.0)]])
+	ember_process.particle_flag_align_y = true
+	embers.process_material = ember_process
+	var ember_mesh := QuadMesh.new()
+	ember_mesh.size = Vector2(0.09, 0.42)
+	ember_mesh.material = RF.particle_material("market_embers",
+		RF.streak_texture(), Color.WHITE, 2.0, false)
+	embers.draw_pass_1 = ember_mesh
+	fire.add_child(embers)
+	result["fire_nodes"].append(embers)
 	var fire_light := OmniLight3D.new()
+	fire_light.name = "MarketFireLight"
 	fire_light.light_color = Color(1.0, 0.5, 0.18)
 	fire_light.light_energy = 2.2
 	fire_light.omni_range = 16.0
+	fire_light.omni_attenuation = 1.35
 	fire_light.position = Vector3(0.0, 2.4, 0.0)
 	fire.add_child(fire_light)
 	result["fire_nodes"].append(fire_light)

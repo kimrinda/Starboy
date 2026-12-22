@@ -163,7 +163,7 @@ preset targets arm64, immersive landscape, package name
 `com.starboy.citydefense`, with internet permission only for the update
 check and install permission only for update installs.
 
-Tagged releases are built by GitHub Actions. Pushing a tag like `v0.6.0`
+Tagged releases are built by GitHub Actions. Pushing a tag like `v0.7.0`
 builds the Android APK and the single Windows exe, then publishes them
 on the Releases page with notes from the matching CHANGELOG section.
 Linux is not part of releases.
@@ -215,35 +215,26 @@ shaped procedural meshes and simpler clips, so the project always runs.
 
 ## Prototype status
 
-Version 0.6.0 is the contact and motion pass after 0.5.0 playtesting.
-Locomotion now reads actual velocity after collision, so feet settle
-when the hero stops or runs into an obstacle instead of walking in
-place. Lower and upper body clips crossfade through separate A/B slots,
-gait clips use pose to pose heel strike, foot flat, heel rise and toe
-off keys, and sole probes plant feet on road, sidewalk, plaza, ramp
-and roof deck without climbing onto car roofs. Monster thighs, shins,
-feet and tail are real capsules the hero slides around, with trample
-only on a foot plant. Monster destruction is contact gated: it walks
-to a stance, faces the target, winds up, and damage lands only when a
-forearm, shoulder, chest, head or tail segment truly reaches the
-surface. A swing that falls short whiffs with dust and zero damage.
-Buildings fracture at the claw point with glass and chunks, then lean,
-sink and collapse progressively. Cars crush under feet and hands,
-trees break when swept, roads crack at foot plants, and lamps and
-signs fall when struck. Four new heavy weapons join the radial:
-minigun, grenade launcher, railgun and cryo cannon, each with its own
-model, sound, ammo, upgrade, adaptation and body part role. Touch
-camera no longer steals drags that start on buttons, aimed precision
-weapons have zero spread, NPC upper body clips blend with their legs,
-and the camera stops before facades. The seven act 25 to 35 minute
-run, monster phases, build rewards, checkpoints, district city,
-positional audio, atomic checksum saves and release signing remain.
+Version 0.7.0 is the realism pass. Roads, sidewalks and plaza use PBR
+asphalt, concrete and stone maps with worn paint, tire wear and
+puddles. A procedural sky shader draws gradient, sun and drifting
+clouds, depth fog and AgX tonemapping keep the avenue readable, and
+light warms across the seven acts. Leaves move in a wind shader,
+contact shadows are soft, and smoke, fire, dust, blood and sparks are
+billboard flipbooks instead of solid primitives. Weak points are
+glowing fissure crystals, buildings collapse into ruined shells of
+slabs, rebar and rubble behind dust plumes instead of squashing, the
+camera pulls back to frame the monster head, and audio runs through a
+master limiter, urban reverb, distance and occlusion lowpass and
+Doppler. Contact destruction, sole planted locomotion, eleven
+weapons, the seven act run, checkpoints, district city and atomic
+checksum saves remain.
 
 Known limits: real clear time, balance, phone frame rate, touch feel,
 motion feel, collision feel and final sound still need Poco, Infinix
-and Windows playtesting. The monster is stylized
-rather than photoreal, skinning still pinches in extreme poses, and
-rooftop routes are fire escape decks rather than full roof traversal.
+and Windows playtesting. The monster is stylized rather than
+photoreal, skinning still pinches in extreme poses, and rooftop
+routes are fire escape decks rather than full roof traversal.
 
 All characters, models, and sounds are original. Starboy is not
 affiliated with any existing animated series or film.

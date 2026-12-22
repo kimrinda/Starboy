@@ -57,14 +57,39 @@ func _monster_zones() -> Array:
 	var arm_right: Vector3 = monster_controller.marker_position("arm_right")
 	zones.append({"zone": "knee", "center": knee_left, "radius": 1.9, "part": "leg_left"})
 	zones.append({"zone": "knee", "center": knee_right, "radius": 1.9, "part": "leg_right"})
+	# Shin weak points glow too, so they carry hit zones on the same
+	# leg part instead of letting direct shots pass through the glow.
+	zones.append({"zone": "knee", "radius": 1.45, "part": "leg_left",
+		"center": monster_controller.marker_position("leg_left")
+			+ facing * 1.35 + Vector3(0, -3.0, 0)})
+	zones.append({"zone": "knee", "radius": 1.45, "part": "leg_right",
+		"center": monster_controller.marker_position("leg_right")
+			+ facing * 1.35 + Vector3(0, -3.0, 0)})
 	zones.append({"zone": "core", "center": core, "radius": 2.3, "part": "core"})
 	zones.append({"zone": "head", "center": head, "radius": 3.0, "part": "head"})
 	zones.append({"zone": "head", "center": eye, "radius": 0.95, "part": "eye"})
 	zones.append({"zone": "head", "center": jaw, "radius": 1.5, "part": "jaw"})
-	zones.append({"zone": "body", "center": arm_left, "radius": 2.6, "part": "arm_left"})
-	zones.append({"zone": "body", "center": arm_right, "radius": 2.6, "part": "arm_right"})
-	zones.append({"zone": "body", "center": base + Vector3(0, 16.5, 0), "radius": 5.6, "part": "body"})
-	zones.append({"zone": "armor", "center": base + Vector3(0, 21.5, 0) - facing, "radius": 4.6, "part": "body"})
+	# Arm zones ride the real forearm segments toward the claws, and
+	# body and armor follow Spine and Chest markers, so kneeling does
+	# not leave invisible hit volume floating above the torso.
+	var arm_zones_added := 0
+	for segment in monster_controller.body_segments():
+		if not String(segment["name"]).begins_with("forearm"):
+			continue
+		var mid: Vector3 = (segment["a"] + segment["b"]) * 0.5
+		var local: Vector3 = monster_controller.monster_root.global_transform \
+			.affine_inverse() * mid
+		zones.append({"zone": "body", "center": mid, "radius": 2.5,
+			"part": "arm_left" if local.x < 0.0 else "arm_right"})
+		arm_zones_added += 1
+	if arm_zones_added == 0:
+		zones.append({"zone": "body", "center": arm_left, "radius": 2.6, "part": "arm_left"})
+		zones.append({"zone": "body", "center": arm_right, "radius": 2.6, "part": "arm_right"})
+	zones.append({"zone": "body", "radius": 5.4, "part": "body",
+		"center": monster_controller.marker_position("body") + Vector3(0, 1.6, 0)})
+	zones.append({"zone": "armor", "radius": 4.4, "part": "body",
+		"center": monster_controller.marker_position("core")
+			+ Vector3(0, 3.4, 0) - facing})
 	return zones
 
 func _raycast_monster(origin: Vector3, dir: Vector3, max_range: float, assist_radius: float = 0.0) -> Dictionary:
@@ -186,14 +211,14 @@ func _damage_monster(base_damage: float, zone: String, point: Vector3,
 	match MonsterCombatRules.wound_reaction(wound):
 		"blind_flinch", "flinch":
 			monster_controller.head_flinch_timer = 0.7
-			audio_manager.play_sound("flesh_hit", -5.0, 1.2)
+			audio_manager.play_at("flesh_hit", point, -5.0, 1.2, 1)
 		"bite_roar":
 			monster_controller.bite_timer = maxf(monster_controller.bite_timer, 0.8)
 			monster_controller.attack_timer = maxf(monster_controller.attack_timer, 0.8)
 			if monster_controller.roar_cooldown <= 0.0:
 				_monster_roar(0.65, "jaw")
 		"limp":
-			audio_manager.play_sound("flesh_hit", -5.0, 0.85)
+			audio_manager.play_at("flesh_hit", point, -5.0, 0.85, 1)
 			monster_controller.leg_damage += gated
 			monster_controller.leg_damage_idle = 0.0
 			var threshold := MonsterCombatRules.stagger_threshold(
@@ -206,17 +231,17 @@ func _damage_monster(base_damage: float, zone: String, point: Vector3,
 				_start_kneel()
 		"core_crack":
 			if core_exposed:
-				audio_manager.play_sound("core_hit", -4.0)
+				audio_manager.play_at("core_hit", point, -4.0, 1.0, 1)
 				effect_manager._hitstop(0.055)
 				effect_manager.add_shake(0.22)
 			else:
-				audio_manager.play_sound("hit", -6.0, 0.7)
+				audio_manager.play_at("hit", point, -6.0, 0.7, 1)
 				effect_manager.burst_kind("sparks", point)
 		"arm_guard":
-			audio_manager.play_sound("flesh_hit", -6.0, 0.95)
+			audio_manager.play_at("flesh_hit", point, -6.0, 0.95, 1)
 			monster_controller.attack_timer = maxf(monster_controller.attack_timer, 0.5)
 		_:
-			audio_manager.play_sound("flesh_hit", -8.0)
+			audio_manager.play_at("flesh_hit", point, -8.0, 1.0, 1)
 	_check_phase_transition()
 	if MonsterCombatRules.monster_defeated(monster_controller.monster_hp):
 		_kill_monster()
@@ -241,7 +266,7 @@ func _apply_body_part_damage(wound: String, damage: float,
 		var label := part.replace("_", " ").capitalize()
 		hud_controller.show_message("%s %s!" % [label,
 			"broken" if stage >= 2 else "hurt"], 2.6)
-		audio_manager.play_sound("roar", -5.0, 0.9)
+		audio_manager.play_at("roar", monster_controller.monster_root.global_position + Vector3(0, 23, 0), -5.0, 0.9, 3)
 		effect_manager.add_shake(0.45)
 		game_state.add_score(400 * stage)
 		if weapon_manager != null:
@@ -340,8 +365,9 @@ func _monster_roar(intensity: float, reason: String) -> void:
 		return
 	monster_controller.roar_cooldown = 3.5
 	var profile: Dictionary = MonsterCombatRules.ROAR_PROFILE
-	audio_manager.play_sound("roar", -2.0, game_state.rng.randf_range(0.92, 1.05))
-	audio_manager.play_sound("stomp", -7.0, 0.6)
+	var head_position: Vector3 = monster_controller.monster_root.global_position + Vector3(0, 24.0, 0)
+	audio_manager.play_at("roar", head_position, -2.0, game_state.rng.randf_range(0.92, 1.05), 3)
+	audio_manager.play_at("stomp", monster_controller.monster_root.global_position, -7.0, 0.6, 2)
 	var head: Vector3 = monster_controller.monster_root.global_position + Vector3(0, 24.0, 0) \
 		+ MovementRules.monster_forward(monster_controller.monster_root.rotation.y) * 3.0
 	for i in int(profile["rings"]):
@@ -366,7 +392,7 @@ func _monster_roar(intensity: float, reason: String) -> void:
 				and not bool(car["wrecked"]):
 			car["alarm_timer"] = game_state.rng.randf_range(2.5, 5.0)
 			if game_state.rng.randf() < 0.4:
-				audio_manager.play_sound("car_alarm", -16.0, game_state.rng.randf_range(0.9, 1.12))
+				audio_manager.play_at("car_alarm", car_pos + Vector3(0, 1, 0), -16.0, game_state.rng.randf_range(0.9, 1.12), 0)
 
 func _start_kneel() -> void:
 	monster_controller.monster_state = "kneel"
@@ -378,7 +404,7 @@ func _start_kneel() -> void:
 	monster_controller.limp_timer = 0.0
 	monster_controller.pending_impacts = []
 	_monster_roar(0.9, "kneel")
-	audio_manager.play_sound("stomp", -2.0)
+	audio_manager.play_at("stomp", monster_controller.monster_root.global_position, -2.0, 1.0, 2)
 	effect_manager.add_shake(0.65)
 	effect_manager._hitstop(0.09)
 	hud_controller.show_message("It kneels! The core is exposed. Hit it hard!", 3.2)
@@ -399,7 +425,7 @@ func _kill_monster() -> void:
 	monster_controller.pending_impacts = []
 	game_state.replay_unlocked = true
 	_monster_roar(1.0, "death")
-	audio_manager.play_sound("explosion", -2.0)
+	audio_manager.play_at("explosion", monster_controller.monster_root.global_position + Vector3(0, 14, 0), -2.0, 1.0, 3)
 	effect_manager.burst_kind("fire", monster_controller.monster_root.global_position + Vector3(0, 17, 0))
 	effect_manager.burst_kind("blood", monster_controller.monster_root.global_position + Vector3(0, 20, 0))
 	effect_manager._spawn_effect("shockwave", monster_controller.monster_root.global_position + Vector3(0, 8, 0),

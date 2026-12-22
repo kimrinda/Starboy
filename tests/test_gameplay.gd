@@ -12,7 +12,8 @@ func _init() -> void:
 	_test_settings()
 	_test_touch_button_rects()
 	_test_camera_collision_math()
-	finish("GAMEPLAY", 97)
+	_test_camera_framing()
+	finish("GAMEPLAY", 105)
 
 
 func _test_npc_steering() -> void:
@@ -220,3 +221,22 @@ func _test_camera_collision_math() -> void:
 		Vector3(3.0, 1.6, 4.0), Vector3(1.5, 1.6, 2.0), true)
 	check_near(diagonal.distance_to(pivot), 2.28,
 		"diagonal camera pull back measures along the ray")
+
+
+func _test_camera_framing() -> void:
+	var far: Dictionary = MovementRules.monster_framing(90.0, 0.0, false)
+	check_near(float(far["pullback"]), 0.0, "far monster keeps base camera")
+	var near: Dictionary = MovementRules.monster_framing(18.0, 0.45, false)
+	check(float(near["pullback"]) > 1.8, "close monster pulls camera back")
+	check(float(near["fov_add"]) > 4.0, "close monster widens FOV")
+	var aiming: Dictionary = MovementRules.monster_framing(18.0, 0.45, true)
+	check(float(aiming["pullback"]) <= 0.55, "aiming pullback stays bounded")
+	var shake_a := MovementRules.trauma_shake(0.8, 1.0)
+	var shake_b := MovementRules.trauma_shake(0.8, 1.016)
+	check(shake_a.length() > 0.001, "trauma shake moves the camera")
+	check(shake_a.distance_to(shake_b) < 0.02,
+		"trauma shake is smooth between frames")
+	check(MovementRules.trauma_shake(0.0, 3.0) == Vector3.ZERO,
+		"zero trauma means zero shake")
+	check(MovementRules.stride_length(6.0) > MovementRules.stride_length(2.0),
+		"stride length grows with speed")

@@ -15,6 +15,9 @@ var touch_controller: Node
 var weapon_manager: Node
 var monster_controller: Node
 var npc_controller: Node
+var _stride_accumulator := 0.0
+var _fall_speed := 0.0
+var _shake_time := 0.0
 
 func setup(dependencies: Dictionary) -> void:
 	audio_manager = dependencies["audio"]
@@ -116,6 +119,31 @@ func _update_player(delta: float) -> void:
 	player_state.ground_speed = player_state.actual_velocity.length()
 	if not was_on_floor and player_state.player.is_on_floor():
 		player_state.landing_timer = 0.22
+		if _fall_speed > 3.2:
+			audio_manager.play_footstep(
+				player_state.player.global_position,
+				"debris" if _fall_speed > 7.5 else "concrete", true)
+			effect_manager.burst_kind("dust",
+				player_state.player.global_position + Vector3(0, 0.25, 0),
+				Vector3.UP, clampf(_fall_speed / 8.0, 0.5, 1.4))
+		_fall_speed = 0.0
+	elif not player_state.player.is_on_floor():
+		_fall_speed = maxf(_fall_speed, -player_state.velocity_y)
+	# Footsteps timed by distance over stride length, matched to the
+	# authored cycle, so steps land with the feet instead of a timer.
+	if player_state.player.is_on_floor() and player_state.ground_speed > 1.15 \
+			and player_state.dash_timer <= 0.0:
+		_stride_accumulator += player_state.ground_speed * delta
+		if _stride_accumulator >= MovementRules.stride_length(
+				player_state.ground_speed):
+			_stride_accumulator = 0.0
+			var surface := "asphalt" if absf(
+				player_state.player.position.x) <= 9.15 else "concrete"
+			audio_manager.play_footstep(
+				player_state.player.global_position, surface,
+				player_state.ground_speed > 4.2)
+	else:
+		_stride_accumulator = minf(_stride_accumulator, 0.6)
 	player_state.was_on_floor = player_state.player.is_on_floor()
 	player_state.landing_timer = maxf(player_state.landing_timer - delta, 0.0)
 	player_state.player.position.x = clampf(player_state.player.position.x, -46.0, 46.0)
@@ -262,44 +290,92 @@ func _animate_player(speed: float, delta: float) -> void:
 	visual.position.y = absf(cos(player_state.run_phase)) * 0.05 * clampf(speed / PLAYER_SPEED, 0.0, 1.0)
 
 func _update_camera(delta: float) -> void:
+	_shake_time += delta
 	var weapon := WeaponData.weapon(weapon_manager.weapon_index)
+	# Monster head framing: pull back and widen near the giant or
+	# while pitching up at its head. Aiming stays bounded by rule.
+	var framing := {"pullback": 0.0, "fov_add": 0.0, "pivot_lift": 0.0}
+	if monster_controller != null and monster_controller.monster_root != null \
+			and monster_controller.monster_state != "dead":
+		var monster_distance: float = player_state.player.global_position \
+			.distance_to(monster_controller.monster_root.global_position)
+		framing = MovementRules.monster_framing(monster_distance,
+			player_state.cam_pitch, player_state.aiming)
 	var target_fov := float(weapon["zoom_fov"]) if player_state.aiming else 68.0
+	target_fov += float(framing["fov_add"])
 	if player_state.dash_timer > 0.0:
 		target_fov += 7.0
-	player_state.camera.fov = lerpf(player_state.camera.fov, target_fov, 1.0 - exp(-10.0 * delta))
-	var distance := 3.9 if player_state.aiming else 5.7
+	player_state.camera.fov = lerpf(player_state.camera.fov, target_fov,
+		1.0 - exp(-8.0 * delta))
+	var distance := (3.9 if player_state.aiming else 5.7) \
+		+ float(framing["pullback"])
 	var shoulder := 0.92 if player_state.aiming else 0.48
-	var pivot = player_state.player.global_position + Vector3(0, 1.58, 0)
-	var back := Vector3(sin(player_state.cam_yaw) * cos(player_state.cam_pitch), -sin(player_state.cam_pitch),
+	var pivot: Vector3 = player_state.player.global_position + Vector3(
+		0.0, 1.58 + float(framing["pivot_lift"]), 0.0)
+	var back := Vector3(sin(player_state.cam_yaw) * cos(player_state.cam_pitch),
+		-sin(player_state.cam_pitch),
 		cos(player_state.cam_yaw) * cos(player_state.cam_pitch))
 	var right := MovementRules.camera_right(player_state.cam_yaw)
-	var desired = pivot + back * distance + right * shoulder
-	desired.y = maxf(desired.y, 0.55)
-	player_state.camera_rig.global_position = player_state.camera_rig.global_position.lerp(desired,
-		1.0 - exp(-22.0 * delta)) if player_state.camera_rig.global_position != Vector3.ZERO else desired
-	# Camera collision: clamp the smoothed rig position along the
-	# pivot ray so the camera stops before building facades, cars and
-	# street props (all on physics layer 1) instead of entering them
-	# at tight angles. Clamping after the lerp also covers the
-	# transition path, and storing the clamped position lets the rig
-	# ease back out once the wall is gone.
-	var rig_position: Vector3 = player_state.camera_rig.global_position
-	if rig_position.distance_squared_to(pivot) > 0.0001:
-		var query := PhysicsRayQueryParameters3D.create(pivot,
-			rig_position, 1)
-		query.exclude = [player_state.player.get_rid()]
-		var hit: Dictionary = player_state.player.get_world_3d() \
-			.direct_space_state.intersect_ray(query)
-		if not hit.is_empty():
-			player_state.camera_rig.global_position = \
-				MovementRules.camera_position_before_hit(pivot,
-					rig_position, hit["position"], true)
+	var desired: Vector3 = pivot + back * distance + right * shoulder
+	desired.y = maxf(desired.y, 0.78)
+	# Asymmetric smoothing: pull in fast toward the pivot, release
+	# slower, so walls never clip and recovery never snaps.
+	var current: Vector3 = player_state.camera_rig.global_position
+	if current == Vector3.ZERO:
+		player_state.camera_rig.global_position = desired
+	else:
+		var pulling_in := desired.distance_to(pivot) < current.distance_to(pivot)
+		var rate := 26.0 if pulling_in else 9.0
+		player_state.camera_rig.global_position = current.lerp(desired,
+			1.0 - exp(-rate * delta))
+	player_state.camera_rig.global_position = _camera_collision_position(
+		pivot, player_state.camera_rig.global_position)
 	player_state.camera.global_position = player_state.camera_rig.global_position
-	var look_target = pivot + MovementRules.aim_direction(player_state.cam_yaw, player_state.cam_pitch) * 24.0 \
+	var look_target: Vector3 = pivot + MovementRules.aim_direction(
+		player_state.cam_yaw, player_state.cam_pitch) * 24.0 \
 		+ right * shoulder
-	effect_manager.shake_trauma = maxf(effect_manager.shake_trauma - delta * 1.7, 0.0)
-	if effect_manager.shake_trauma > 0.001:
-		var amount = effect_manager.shake_trauma * effect_manager.shake_trauma * 0.55
-		look_target += Vector3(game_state.rng.randf_range(-amount, amount),
-			game_state.rng.randf_range(-amount, amount), 0.0)
 	player_state.camera.look_at(look_target, Vector3.UP)
+	# Rotational trauma shake: smooth layered noise on pitch, yaw
+	# and roll, applied after look_at so aim math stays exact.
+	effect_manager.shake_trauma = maxf(
+		effect_manager.shake_trauma - delta * 1.7, 0.0)
+	if effect_manager.shake_trauma > 0.001:
+		var shake := MovementRules.trauma_shake(
+			effect_manager.shake_trauma, _shake_time)
+		player_state.camera.rotate_object_local(Vector3.RIGHT, shake.x)
+		player_state.camera.rotate_object_local(Vector3.UP, shake.y)
+		player_state.camera.rotate_object_local(Vector3.BACK, shake.z)
+
+
+## Sphere sweep camera collision. A 0.32 meter sphere cast from the
+## pivot stops the near plane clearing corners and thin props that a
+## single center ray slips past. The ray stays as a fallback for
+## geometry thinner than the sweep step.
+func _camera_collision_position(pivot: Vector3, desired: Vector3) -> Vector3:
+	var motion := desired - pivot
+	var length := motion.length()
+	if length < 0.001:
+		return desired
+	var space: PhysicsDirectSpaceState3D = player_state.player.get_world_3d().direct_space_state
+	var sphere := SphereShape3D.new()
+	sphere.radius = 0.32
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = sphere
+	query.transform = Transform3D(Basis.IDENTITY, pivot)
+	query.motion = motion
+	query.collision_mask = 1
+	query.exclude = [player_state.player.get_rid()]
+	var fractions: PackedFloat32Array = space.cast_motion(query)
+	var result := desired
+	if fractions.size() >= 1 and fractions[0] < 1.0:
+		var safe := clampf(fractions[0] - 0.10 / length,
+			0.35 / length, 1.0)
+		result = pivot + motion * safe
+	var ray_query := PhysicsRayQueryParameters3D.create(pivot, result, 1)
+	ray_query.exclude = [player_state.player.get_rid()]
+	var hit: Dictionary = space.intersect_ray(ray_query)
+	if not hit.is_empty():
+		result = MovementRules.camera_position_before_hit(pivot, result,
+			hit["position"], true)
+	result.y = maxf(result.y, 0.55)
+	return result

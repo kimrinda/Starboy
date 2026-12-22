@@ -2,6 +2,7 @@ class_name ActorFactory
 extends RefCounted
 
 const MF := preload("res://factories/mesh_factory.gd")
+const RF := preload("res://factories/realism_factory.gd")
 const RigRuntime := preload("res://factories/actor_rig_runtime.gd")
 
 const UPPER_CLIPS: Array = [
@@ -228,6 +229,9 @@ static func build_monster(parent: Node3D) -> Dictionary:
 	return parts
 
 static func _tame_monster_emission(root: Node) -> void:
+	# GLB weak point geometry gets the fissure crystal shader, so the
+	# old sphere and torus silhouettes read as cracked glowing hide
+	# instead of fried egg stickers. Eyes keep restrained emission.
 	var stack: Array = [root]
 	while not stack.is_empty():
 		var node: Node = stack.pop_back()
@@ -235,28 +239,110 @@ static func _tame_monster_emission(root: Node) -> void:
 			stack.append(child)
 		if node is MeshInstance3D:
 			var mesh_instance := node as MeshInstance3D
+			if mesh_instance.mesh == null:
+				continue
 			for surface in mesh_instance.mesh.get_surface_count():
 				var mat := mesh_instance.get_surface_override_material(surface)
 				if mat == null:
 					mat = mesh_instance.mesh.surface_get_material(surface)
-				if mat is StandardMaterial3D and mat.resource_name in [
-						"ChestCore", "WeakPoint", "MonsterEye"]:
+				if mat == null:
+					continue
+				if mat.resource_name in ["ChestCore", "WeakPoint"]:
+					mesh_instance.set_surface_override_material(surface,
+						RF.weak_point_material())
+				elif mat is StandardMaterial3D \
+						and mat.resource_name == "MonsterEye":
 					var tuned := (mat as StandardMaterial3D).duplicate() \
 						as StandardMaterial3D
-					tuned.emission_energy_multiplier = 0.65
+					tuned.emission_energy_multiplier = 0.8
+					tuned.roughness = 0.25
 					mesh_instance.set_surface_override_material(surface, tuned)
 
+
+## Organic weak point marker: recessed dark crater, emissive fissure
+## crystal shards with Fresnel pulse, thin crack lines and a broken
+## bone rim. No sphere, no torus. Gameplay radius lives in metadata
+## and the BoneAttachment3D contract is unchanged.
 static func _weak_point(parent: Node3D, pos: Vector3, radius: float) -> Node3D:
 	var node := Node3D.new()
+	node.name = "WeakPointFissure"
 	node.position = pos
 	parent.add_child(node)
-	MF.sphere(node, radius * 0.30, Vector3.ZERO,
-		Color(0.92, 0.42, 0.08), 0.45)
-	var ring := MF.torus(node, radius * 0.40, radius * 0.47, Vector3.ZERO,
-		Color(0.95, 0.66, 0.18), 0.35)
-	ring.rotation.x = PI * 0.5
+	var crater_mat := RF.weak_point_crater_material()
+	var crystal_mat := RF.weak_point_material()
+	var crater := MeshInstance3D.new()
+	crater.name = "RecessedCrater"
+	var crater_mesh := CylinderMesh.new()
+	crater_mesh.top_radius = radius * 0.46
+	crater_mesh.bottom_radius = radius * 0.56
+	crater_mesh.height = radius * 0.20
+	crater_mesh.radial_segments = 18
+	crater.mesh = crater_mesh
+	crater.material_override = crater_mat
+	crater.rotation.x = PI * 0.5
+	crater.position.z = -radius * 0.04
+	node.add_child(crater)
+	# Central crystal plus a ring of smaller shards leaning outward.
+	var shard_specs := [[0.0, 0.0, 1.0, 0.0]]
+	for i in 7:
+		var angle := TAU * float(i) / 7.0 + 0.22
+		shard_specs.append([cos(angle) * 0.30, sin(angle) * 0.30,
+			0.55 + 0.10 * float(i % 3), angle])
+	for spec in shard_specs:
+		var shard := MeshInstance3D.new()
+		shard.name = "FissureCrystal"
+		var cone := CylinderMesh.new()
+		var scale_factor := float(spec[2])
+		cone.top_radius = 0.0
+		cone.bottom_radius = radius * 0.13 * scale_factor
+		cone.height = radius * 0.78 * scale_factor
+		cone.radial_segments = 6
+		shard.mesh = cone
+		shard.material_override = crystal_mat
+		shard.position = Vector3(float(spec[0]) * radius,
+			float(spec[1]) * radius, radius * 0.10)
+		shard.rotation = Vector3(PI * 0.5 - float(spec[1]) * 0.55,
+			float(spec[0]) * 0.55, 0.0)
+		node.add_child(shard)
+	# Thin emissive crack lines radiating through the crater.
+	var crack_mat := StandardMaterial3D.new()
+	crack_mat.albedo_color = Color(1.0, 0.42, 0.08)
+	crack_mat.emission_enabled = true
+	crack_mat.emission = Color(1.0, 0.36, 0.05)
+	crack_mat.emission_energy_multiplier = 1.6
+	crack_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for i in 6:
+		var angle := TAU * float(i) / 6.0 + 0.45
+		var crack := MeshInstance3D.new()
+		crack.name = "FissureCrack"
+		var box := BoxMesh.new()
+		box.size = Vector3(radius * 0.62, radius * 0.045, radius * 0.05)
+		crack.mesh = box
+		crack.material_override = crack_mat
+		crack.position = Vector3(cos(angle) * radius * 0.34,
+			sin(angle) * radius * 0.34, radius * 0.075)
+		crack.rotation.z = angle
+		node.add_child(crack)
+	# Broken dark rim shards, like torn hide and bone around the wound.
+	for i in 9:
+		var angle := TAU * float(i) / 9.0 + 0.12
+		var rim := MeshInstance3D.new()
+		rim.name = "BrokenRim"
+		var rim_cone := CylinderMesh.new()
+		rim_cone.top_radius = 0.0
+		rim_cone.bottom_radius = radius * 0.10
+		rim_cone.height = radius * 0.42
+		rim_cone.radial_segments = 5
+		rim.mesh = rim_cone
+		rim.material_override = crater_mat
+		rim.position = Vector3(cos(angle) * radius * 0.52,
+			sin(angle) * radius * 0.52, radius * 0.02)
+		rim.rotation = Vector3(PI * 0.5 - sin(angle) * 0.7,
+			cos(angle) * 0.7, 0.0)
+		node.add_child(rim)
 	node.set_meta("radius", radius)
 	return node
+
 
 static func _find_animation_player(node: Node) -> AnimationPlayer:
 	if node == null:

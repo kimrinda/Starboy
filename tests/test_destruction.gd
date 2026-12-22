@@ -9,7 +9,8 @@ func _init() -> void:
 	_test_city_palette_and_trees()
 	_test_hitscan_blocking()
 	_test_monster_contact_rules()
-	finish("DESTRUCTION", 63)
+	_test_realism_destruction()
+	finish("DESTRUCTION", 76)
 
 
 func _test_destruction() -> void:
@@ -146,3 +147,31 @@ func _test_monster_contact_rules() -> void:
 	check_near(MonsterContactRules.segment_point_distance(
 		Vector3.ZERO, Vector3(0, 0, 10), Vector3(3, 0, 5)), 3.0,
 		"segment distance measures to the limb, not the root")
+
+
+func _test_realism_destruction() -> void:
+	var dm = load("res://gameplay/destruction/destruction_manager.gd")
+	var full: Dictionary = dm.visual_curve("building", 1.0, 24.0, 1.0, 1.0)
+	check_near(float(full["scale_y"]), 1.0, "building never squashes Y")
+	check(float(full["shell_t"]) > 0.99, "ruined shell fully revealed")
+	check(float(full["sink"]) <= 2.4, "building settle stays masked")
+	var half: Dictionary = dm.visual_curve("building", 0.5, 24.0, 1.0, 1.0)
+	check(float(half["crack_t"]) > 0.9, "cracks grow in before collapse")
+	check(float(half["rubble_t"]) > 0.3, "rubble grows in progressively")
+	var prop: Dictionary = dm.visual_curve("prop", 1.0)
+	check_near(float(prop["scale_y"]), 1.0, "prop topples without squash")
+	check(float(prop["lean"]) > 0.9, "prop falls over")
+	var car: Dictionary = dm.visual_curve("car", 1.0)
+	check(float(car["scale_y"]) >= 0.9, "car keeps body height")
+	var em = load("res://gameplay/effects/effect_manager.gd")
+	check(em.PARTICLE_KINDS.has("debris"), "debris particle pool exists")
+	check(em.VISUAL_POOL_CAPS.has("sparks"), "sparks visual pool exists")
+	check(em.ground_height_fallback(Vector3(0, 0, 48))
+		> em.ground_height_fallback(Vector3(0, 0, 0)),
+		"debris ground height varies by zone")
+	var building_source := FileAccess.get_file_as_string(
+		"res://world/city/building_factory.gd")
+	check(building_source.contains("RuinedShell"),
+		"buildings carry a ruined shell")
+	check(building_source.contains("BoxOccluder3D"),
+		"buildings carry box occluders")

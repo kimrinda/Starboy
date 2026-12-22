@@ -101,12 +101,12 @@ func contact_for_entry(entry: Dictionary, segment_names: Array) -> Dictionary:
 
 func _whiff(point: Vector3) -> void:
 	effect_manager.burst_kind("dust", point)
-	audio_manager.play_sound("sword", -14.0, 0.65)
+	audio_manager.play_at("sword", point, -14.0, 0.65, 1)
 
 
 func _contact_fx(point: Vector3, kind: String, power: float) -> void:
-	audio_manager.play_sound("stomp", -1.0, 0.75)
-	audio_manager.play_sound("crumble", -5.0)
+	audio_manager.play_at("stomp", point, -1.0, 0.75, 2)
+	audio_manager.play_at("crumble", point, -5.0, 1.0, 3)
 	effect_manager.burst_kind("dust", point + Vector3(0, 1.2, 0))
 	effect_manager.burst_kind("sparks", point)
 	effect_manager.burst_kind("debris", point)
@@ -184,7 +184,7 @@ func _knock_obstacles_near(point: Vector3, radius: float) -> void:
 		MF.box(fallen, Vector3(0.9, 0.35, 0.12), Vector3(0, 5.0, 0),
 			Color(0.85, 0.75, 0.35))
 		effect_manager.burst_kind("sparks", pos + Vector3(0, 0.8, 0))
-		audio_manager.play_sound("debris", -10.0, 1.15)
+		audio_manager.play_at("debris", pos + Vector3(0, 1, 0), -10.0, 1.15, 1)
 
 
 func _monster_smash() -> void:
@@ -236,7 +236,7 @@ func _execute_bite(_impact: Dictionary) -> void:
 	if jaw_distance <= 1.6 and facing_dot > 0.35:
 		var damage := float(monster_controller.consequences()["bite_damage"])
 		player_controller._hurt_player(damage, jaw["b"])
-		audio_manager.play_sound("flesh_hit", -4.0, 0.7)
+		audio_manager.play_at("flesh_hit", jaw["b"], -4.0, 0.7, 1)
 	else:
 		_whiff(jaw["b"])
 
@@ -289,7 +289,7 @@ func _execute_throw(impact: Dictionary) -> void:
 	var flight_time := clampf(origin.distance_to(target) / 30.0, 0.9, 2.2)
 	var velocity: Vector3 = (target - origin) / flight_time
 	velocity.y = (target.y - origin.y) / flight_time + 11.0 * flight_time
-	audio_manager.play_sound("roar", -7.0, 1.2)
+	audio_manager.play_at("roar", origin, -7.0, 1.2, 3, velocity)
 	car["wrecked"] = true
 	car["current_speed"] = 0.0
 	car["velocity"] = velocity
@@ -329,8 +329,8 @@ func _update_thrown(delta: float) -> void:
 			thrown.remove_at(i)
 
 func _thrown_impact(point: Vector3, item: Dictionary) -> void:
-	audio_manager.play_sound("explosion", -6.0, 0.8)
-	audio_manager.play_sound("crumble", -6.0)
+	audio_manager.play_at("explosion", point, -6.0, 0.8, 3, (item.get("car", {}) as Dictionary).get("velocity", Vector3.ZERO))
+	audio_manager.play_at("crumble", point, -6.0, 1.0, 3)
 	effect_manager.burst_kind("dust", point + Vector3(0, 1.0, 0))
 	effect_manager.burst_kind("sparks", point)
 	effect_manager.burst_kind("debris", point)
@@ -406,9 +406,10 @@ func _monster_step(side: String = "right", segment: Dictionary = {}) -> void:
 	var player_distance := MonsterContactRules.segment_point_distance(
 		segment["a"], segment["b"], player_pos + Vector3(0, 0.8, 0)) \
 		- float(segment["radius"])
-	audio_manager.play_sound("stomp",
+	audio_manager.play_at("stomp", foot,
 		clampf(-16.0 + 26.0 / maxf(player_pos.distance_to(
-			monster_controller.monster_root.global_position), 4.0), -16.0, -3.0))
+			monster_controller.monster_root.global_position), 4.0), -16.0, -3.0),
+		1.0, 2)
 	effect_manager.add_shake(clampf(0.5 - player_pos.distance_to(foot) * 0.008, 0.0, 0.45))
 	if player_distance <= 0.42 and player_state.player.is_on_floor():
 		player_controller._hurt_player(13.0, foot)
@@ -509,4 +510,4 @@ func monster_advance_tick() -> void:
 	monster_controller.monster_target = best
 	monster_controller.target_age = 0.0
 	monster_controller.smash_timer = minf(monster_controller.smash_timer, 0.35)
-	audio_manager.play_sound("roar", -5.0, 0.85)
+	audio_manager.play_at("roar", monster_controller.monster_root.global_position + Vector3(0, 23, 0), -5.0, 0.85, 3)

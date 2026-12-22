@@ -229,7 +229,7 @@ const IMPACT_DELAYS := {
 }
 const THROW_COOLDOWN := 10.0
 const CLIMB_COOLDOWN := 16.0
-const STRIDE_LENGTH := 7.6
+const STRIDE_LENGTH := 4.4
 
 static func impact_delay(attack: String) -> float:
 	return float(IMPACT_DELAYS.get(attack, 0.4))

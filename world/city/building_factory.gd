@@ -7,6 +7,7 @@ extends RefCounted
 ## escape routes come from EnvironmentData.
 
 const MF := preload("res://factories/mesh_factory.gd")
+const RF := preload("res://factories/realism_factory.gd")
 
 const FRONT_X := 15.4
 const KIT_PALETTES: Dictionary = {
@@ -95,6 +96,16 @@ static func _build_one(city: Node3D, rng: RandomNumberGenerator,
 	# Collider rides under the holder so tilt and sink move it too.
 	var collider := MF.static_box(holder, Vector3(depth, height, width),
 		Vector3(0.0, height * 0.5, 0.0))
+	# Box occluder slightly inset from the facade. SettingsManager
+	# enables viewport occlusion on Medium and High only, so Android
+	# Low pays no occlusion build cost.
+	var occluder_instance := OccluderInstance3D.new()
+	occluder_instance.name = "BuildingOccluder"
+	var box_occluder := BoxOccluder3D.new()
+	box_occluder.size = Vector3(depth * 0.92, height * 0.96, width * 0.94)
+	occluder_instance.occluder = box_occluder
+	occluder_instance.position = Vector3(0.0, height * 0.48, 0.0)
+	holder.add_child(occluder_instance)
 	building_boxes.append({
 		"id": "building_%d" % index,
 		"center": Vector3(cx, height * 0.5, cz),
@@ -159,7 +170,7 @@ static func _build_one(city: Node3D, rng: RandomNumberGenerator,
 		"approach": Vector3(side * 12.4, 0.1, cz),
 		"shelter": shelter, "protect": protect,
 	})
-	_add_damage_overlays(holder, rng, side, front_offset, width, height)
+	_add_damage_overlays(holder, rng, side, front_offset, width, height, depth)
 	var entry := {
 		"id": "building_%d" % index, "kind": "building",
 		"node": holder, "collider": collider,
@@ -180,7 +191,7 @@ static func _build_one(city: Node3D, rng: RandomNumberGenerator,
 
 static func _add_damage_overlays(holder: Node3D, rng: RandomNumberGenerator,
 		side: float, front_offset: float, width: float,
-		height: float) -> void:
+		height: float, depth: float) -> void:
 	# Cracks, shattered glass, scorch and rubble revealed as damage
 	# grows. Four MultiMesh batches per building instead of dozens of
 	# hidden box nodes, all children of the holder under the facade.
@@ -236,6 +247,70 @@ static func _add_damage_overlays(holder: Node3D, rng: RandomNumberGenerator,
 				rng.randf_range(-width * 0.45, width * 0.45))))
 	MF.multimesh(rubble, MF.box_mesh(Vector3.ONE, Color(0.38, 0.4, 0.44)),
 		rubble_xf, true, 240.0)
+
+	# Ruined shell revealed during late collapse: pancaked floor slabs,
+	# exposed columns, bent rebar and a rubble skirt at the base. This
+	# replaces visible Y squash and hides the sink seam.
+	var shell := Node3D.new()
+	shell.name = "RuinedShell"
+	shell.visible = false
+	holder.add_child(shell)
+	var slab_mat := RF.dark_concrete_material("ruined_slab",
+		Color(0.58, 0.59, 0.61), 3.4, 0.97)
+	var column_mat := RF.concrete_material("ruined_column",
+		Color(0.66, 0.67, 0.68), 2.8, 0.95)
+	var floors := clampi(int(height / 4.2), 3, 7)
+	for floor_i in floors:
+		var floor_t := float(floor_i) / float(maxi(floors - 1, 1))
+		var slab_y := lerpf(1.1, height * 0.62, floor_t)
+		var slab := MF.box_mat(shell,
+			Vector3(depth * rng.randf_range(0.34, 0.52), 0.30,
+				width * rng.randf_range(0.62, 0.88)),
+			Vector3(front + side * depth * rng.randf_range(0.16, 0.30),
+				slab_y, rng.randf_range(-width * 0.08, width * 0.08)),
+			slab_mat)
+		slab.rotation = Vector3(rng.randf_range(-0.10, 0.10),
+			rng.randf_range(-0.08, 0.08),
+			side * rng.randf_range(0.04, 0.20))
+		if floor_i > 0:
+			var broken_edge := MF.box_mat(shell,
+				Vector3(depth * 0.16, 0.22, width * 0.30),
+				Vector3(front - side * depth * 0.05, slab_y - 0.55,
+					rng.randf_range(-width * 0.28, width * 0.28)), slab_mat)
+			broken_edge.rotation.z = side * rng.randf_range(0.35, 0.72)
+	for column_i in 5:
+		var column_z := lerpf(-width * 0.42, width * 0.42,
+			float(column_i) / 4.0)
+		var column_height := height * rng.randf_range(0.34, 0.68)
+		var column := MF.box_mat(shell,
+			Vector3(0.55, column_height, 0.55),
+			Vector3(front + side * 0.35, column_height * 0.5, column_z),
+			column_mat)
+		column.rotation.z = side * rng.randf_range(-0.06, 0.14)
+	var rebar_mat := MF.material(Color(0.24, 0.16, 0.11), 0.52, 0.72)
+	for rebar_i in 14:
+		var rebar := MF.cylinder(shell, 0.035, 0.045,
+			rng.randf_range(1.2, 3.2),
+			Vector3(front - side * rng.randf_range(0.2, 1.6),
+				rng.randf_range(0.5, 2.2),
+				rng.randf_range(-width * 0.46, width * 0.46)),
+			Color(0.24, 0.16, 0.11), 6)
+		rebar.material_override = rebar_mat
+		rebar.rotation = Vector3(rng.randf_range(-0.9, 0.9),
+			rng.randf_range(0.0, TAU), rng.randf_range(-1.1, 1.1))
+	var skirt_xf: Array = []
+	for skirt_i in 18:
+		var skirt_size := Vector3(rng.randf_range(0.8, 2.4),
+			rng.randf_range(0.35, 1.15), rng.randf_range(0.8, 2.2))
+		skirt_xf.append(Transform3D(
+			Basis.from_euler(Vector3(rng.randf_range(-0.25, 0.25),
+				rng.randf_range(0.0, TAU),
+				rng.randf_range(-0.3, 0.3))).scaled(skirt_size),
+			Vector3(front - side * rng.randf_range(0.2, 3.4),
+				rng.randf_range(0.22, 0.85),
+				rng.randf_range(-width * 0.5, width * 0.5))))
+	MF.multimesh(shell, MF.box_mesh_mat(Vector3.ONE, slab_mat),
+		skirt_xf, true, 240.0)
 
 
 static func _build_fire_escape(city: Node3D, route: Dictionary) -> Dictionary:
@@ -345,8 +420,7 @@ static func build_skyline(city: Node3D, rng: RandomNumberGenerator) -> void:
 				Vector3(rng.randf_range(16.0, 26.0), height,
 					rng.randf_range(16.0, 26.0)),
 				Vector3(x, height * 0.5, z),
-				MF.glass_material(Color(shade * 0.85, shade * 1.02,
-					shade * 1.28)))
+				RF.skyline_material())
 			tower.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			MF.apply_visibility(tower, 470.0)
 		var backdrop := ["Building_B_Midrise", "Building_E_BrickWalkup",

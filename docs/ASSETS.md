@@ -1,4 +1,4 @@
-# Starboy Assets 0.5.0
+# Starboy Assets 0.7.0
 
 Original Blender assets for the Godot game. Everything is modelled from
 primitives in `blender/build_starboy_assets.py` and every texture is
@@ -9,7 +9,7 @@ only. Units are meters. Armatures export with pose_position POSE, which
 is required for the glTF exporter to keep action motion instead of the
 frozen bind pose.
 
-Total budget: 106,282 triangles across every GLB below, verified by reimport.
+Total budget: 112,738 triangles across every GLB below, verified by reimport.
 Embedded textures total about 2.4 MiB of that. The largest texture is
 1024 px, opaque textures embed as JPEG, and alpha leaf cards embed as
 PNG, so the set stays light on a mid range Android phone while the
@@ -17,6 +17,16 @@ Windows build has plenty of headroom. Exact sizes, bones, per node
 triangles, texture inventory, and clip frame ranges live in
 `docs/asset_metrics.json`. Blender sources are saved next to the build
 script as `.blend` files.
+
+## 0.7.0 asset pass
+
+Monster skinning blends wider and softer at shoulder, elbow, hip and
+knee: 47.2 percent of vertices carry multiple influences, average
+1.67, max four. Weak point torus rings are removed from the model;
+recessed cores with dark rim shards plus the runtime fissure crystal
+markers carry the read. The Death collapse settles higher with bent
+knees so feet clear the ground. Asset metrics include all eleven
+weapons and are synced to 0.7.0.
 
 ## 0.5.0 asset pass
 
@@ -70,7 +80,7 @@ bounds and fails if a model gets flipped.
 | File | Contents | Triangles | Size |
 | --- | --- | --- | --- |
 | `assets/models/starboy.glb` | Rigged kid hero, 22 bones, 17 clips, smooth skinning | 10,596 | 864 KiB |
-| `assets/models/giant_monster.glb` | Rigged kaiju, 23 bones, 9 clips, skin PBR, smooth skinning | 29,664 | 2,329 KiB |
+| `assets/models/giant_monster.glb` | Rigged kaiju, 23 bones, 10 clips, skin PBR, smooth skinning | 28,776 | 2,333 KiB |
 | `assets/models/npc_a.glb` | Rigged civilian, cap and messenger bag | 2,660 | 278 KiB |
 | `assets/models/npc_b.glb` | Rigged civilian, bun, skirt, scarf | 2,900 | 281 KiB |
 | `assets/models/npc_c.glb` | Rigged teen, headphones, backpack | 3,276 | 297 KiB |

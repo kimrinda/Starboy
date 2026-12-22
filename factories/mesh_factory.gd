@@ -4,8 +4,11 @@ extends RefCounted
 ## optional GLB models. Every GLB is optional: when a file is missing the
 ## caller builds a procedural fallback instead, so the game always runs.
 
+const RF := preload("res://factories/realism_factory.gd")
+
 static var _material_cache: Dictionary = {}
 static var _texture_cache: Dictionary = {}
+static var _tuned_city_materials: Dictionary = {}
 
 
 static func material(color: Color, roughness: float = 0.85, metallic: float = 0.0,
@@ -293,10 +296,13 @@ static func glass_material(tint: Color, lit: bool = false) -> StandardMaterial3D
 	if _material_cache.has(key):
 		return _material_cache[key]
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(tint.r, tint.g, tint.b, 0.94)
-	mat.metallic = 0.62
-	mat.roughness = 0.24
-	mat.metallic_specular = 0.9
+	mat.albedo_color = Color(tint.r, tint.g, tint.b, 0.96)
+	# Glass is a dielectric reflector, not chrome. Moderate metallic
+	# response plus low roughness lets the sky and avenue probes read
+	# in the facade without turning towers into mirrors.
+	mat.metallic = 0.38
+	mat.roughness = 0.18
+	mat.metallic_specular = 0.85
 	if lit:
 		mat.emission_enabled = true
 		mat.emission = Color(1.0, 0.82, 0.52)
@@ -346,7 +352,7 @@ static func leaf_cluster(parent: Node3D, pos: Vector3, radius: float,
 	mesh.height = radius * 2.0
 	mesh.radial_segments = 9
 	mesh.rings = 6
-	mesh.material = material(color, 0.92)
+	mesh.material = RF.procedural_foliage_material(color)
 	var node := _instance(parent, mesh, pos)
 	node.scale = squash
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -400,6 +406,88 @@ static func city_kit_aabb(piece_name: String) -> AABB:
 	return AABB()
 
 
+static func _tuned_city_material(source: Material,
+		piece_name: String) -> Material:
+	if not (source is StandardMaterial3D):
+		return source
+	var standard := source as StandardMaterial3D
+	var name := standard.resource_name
+	var is_tree := piece_name.begins_with("Tree")
+	if name in ["LeavesWindAlpha", "LeavesLightWindAlpha",
+			"BlossomWindAlpha", "PineNeedlesWindAlpha",
+			"PalmFrondsWindAlpha"]:
+		return RF.foliage_material(standard, 1.0)
+	if name == "LeafClump":
+		return RF.foliage_material(standard, 0.42 if is_tree else 0.10)
+	var is_car := piece_name.begins_with("Car")
+	var tune_key := ""
+	if name in ["GlassCurtainTower", "GlassCurtainMidrise"]:
+		tune_key = "curtain_glass"
+	elif name in ["StorefrontGlass", "BuildingGlass", "WindowCool"]:
+		tune_key = "window_glass"
+	elif name == "VehicleGlass":
+		tune_key = "vehicle_glass"
+	elif name == "CityMetal":
+		tune_key = "city_metal"
+	elif is_car and name in ["CityCoral", "TaxiYellow", "VanWhite",
+			"CityTeal"]:
+		tune_key = "car_paint"
+	if tune_key == "":
+		return source
+	var cache_key := tune_key + "|" + name
+	if _tuned_city_materials.has(cache_key):
+		return _tuned_city_materials[cache_key]
+	var tuned := standard.duplicate() as StandardMaterial3D
+	match tune_key:
+		"curtain_glass":
+			tuned.metallic = 0.36
+			tuned.roughness = 0.42
+			tuned.metallic_specular = 0.86
+		"window_glass":
+			tuned.metallic = 0.46
+			tuned.roughness = 0.22
+			tuned.metallic_specular = 0.88
+		"vehicle_glass":
+			tuned.albedo_color.a = 0.80
+			tuned.metallic = 0.52
+			tuned.roughness = 0.16
+			tuned.metallic_specular = 0.9
+		"city_metal":
+			tuned.metallic = 0.82
+			tuned.roughness = 0.30
+			tuned.metallic_specular = 0.72
+		"car_paint":
+			# Clearcoat style response through low roughness and a
+			# restrained metallic term. The avenue probes supply the
+			# moving highlight; the paint color stays readable.
+			tuned.metallic = 0.18
+			tuned.roughness = 0.34
+			tuned.metallic_specular = 0.78
+	tuned.texture_filter = \
+		BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	_tuned_city_materials[cache_key] = tuned
+	return tuned
+
+
+static func _apply_city_realism(root: Node, piece_name: String) -> void:
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		for child in node.get_children():
+			stack.append(child)
+		if node is MeshInstance3D:
+			var mesh_instance := node as MeshInstance3D
+			if mesh_instance.mesh == null:
+				continue
+			for surface in mesh_instance.mesh.get_surface_count():
+				var source := mesh_instance.get_surface_override_material(surface)
+				if source == null:
+					source = mesh_instance.mesh.surface_get_material(surface)
+				var tuned := _tuned_city_material(source, piece_name)
+				if tuned != source:
+					mesh_instance.set_surface_override_material(surface, tuned)
+
+
 ## Duplicates one named kit piece under parent at a ground origin.
 ## Pieces face +Z in Godot: east side of a Z avenue yaw -PI/2, west
 ## side yaw +PI/2, traffic travelling +Z yaw 0.
@@ -416,6 +504,7 @@ static func city_kit_piece(parent: Node3D, piece_name: String,
 	piece.rotation = Vector3(0.0, yaw, 0.0)
 	piece.scale = Vector3.ONE * uniform_scale
 	parent.add_child(piece)
+	_apply_city_realism(piece, piece_name)
 	apply_visibility(piece, visibility_end)
 	apply_shadow(piece, cast_shadow)
 	return piece

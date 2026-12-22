@@ -211,10 +211,15 @@ func _process(delta: float) -> void:
 		if node == null or not is_instance_valid(node):
 			continue
 		if node is OmniLight3D:
-			(node as OmniLight3D).light_energy = 2.0 \
-				+ sin(_anim_time * 11.0) * 0.45 \
-				+ sin(_anim_time * 23.7) * 0.25
+			# Layered smooth flicker. Market flame and smoke are
+			# billboard particle emitters now, so only the light and
+			# transformer spark scale pulse here.
+			var flicker := sin(_anim_time * 7.3) * 0.30 \
+				+ sin(_anim_time * 13.7 + 1.7) * 0.20 \
+				+ sin(_anim_time * 29.1 + 0.4) * 0.10
+			(node as OmniLight3D).light_energy = 2.15 + flicker
+			(node as OmniLight3D).omni_range = 16.0 + flicker * 1.6
 		elif node is MeshInstance3D:
-			var flicker := 1.0 + sin(_anim_time * 9.0 + float(i) * 1.7) * 0.13
-			(node as MeshInstance3D).scale = Vector3(flicker,
-				2.0 - flicker, flicker)
+			var spark_flicker := 1.0 \
+				+ sin(_anim_time * 17.0 + float(i) * 2.3) * 0.22
+			(node as MeshInstance3D).scale = Vector3.ONE * spark_flicker

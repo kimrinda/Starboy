@@ -253,8 +253,19 @@ func body_segments() -> Array:
 		var a := bone_world_position(String(spec[1]), spec[4])
 		var b := bone_world_position(String(spec[2]), spec[5])
 		if String(spec[0]).begins_with("forearm"):
-			# Claws extend past the hand bone along the forearm line.
-			b = b + (b - a).normalized() * 1.35
+			if skeleton == null or skeleton.find_bone(String(spec[2])) < 0:
+				# No Hand bones in the monster GLB. Extend the upper
+				# arm line on the same side instead of falling back
+				# to an opposite side point across the torso.
+				var upper_bone := "UpperArm.L" if String(spec[1]).ends_with(".L") else "UpperArm.R"
+				var elbow_from: Vector3 = bone_world_position(upper_bone, spec[4])
+				var direction := a - elbow_from
+				if direction.length() < 0.01:
+					direction = Vector3(0, -1, 0.2)
+				b = a + direction.normalized() * 5.6
+			else:
+				# Claws extend past the hand bone along the forearm line.
+				b = b + (b - a).normalized() * 1.35
 		if String(spec[0]).begins_with("foot"):
 			b = b + (b - a).normalized() * 0.9
 		segments.append({"name": String(spec[0]), "a": a, "b": b,

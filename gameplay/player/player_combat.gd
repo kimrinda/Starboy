@@ -225,7 +225,7 @@ func _impact_fx(point: Vector3, weapon_id: String, hit_monster: bool) -> void:
 			effect_manager.burst_kind("sparks", point)
 			effect_manager._spawn_effect("glow", point, Color(0.4, 0.95, 1.0), 0.8, 0.22)
 			effect_manager._spawn_effect("smoke", point, Color(0.5, 0.5, 0.52, 0.5), 0.7, 0.8)
-			audio_manager.play_sound("sizzle", -12.0)
+			audio_manager.play_at("sizzle", point, -12.0, 1.0, 1)
 		"sniper":
 			effect_manager.burst_kind("dust", point)
 			if not hit_monster:
@@ -239,7 +239,7 @@ func _impact_fx(point: Vector3, weapon_id: String, hit_monster: bool) -> void:
 			effect_manager._spawn_effect("glow", point, Color(0.72, 0.55, 1.0), 1.15, 0.3)
 			effect_manager._spawn_effect("smoke", point, Color(0.45, 0.42, 0.55, 0.5), 0.9, 0.9)
 		"cryo":
-			audio_manager.play_sound("cryo_hit", -11.0)
+			audio_manager.play_at("cryo_hit", point, -11.0, 1.0, 1)
 			for i in 5:
 				effect_manager._spawn_effect("shard", point + Vector3(game_state.rng.randf_range(-0.7, 0.7), game_state.rng.randf_range(-0.5, 0.8), game_state.rng.randf_range(-0.7, 0.7)), Color(0.72, 0.94, 1.0, 0.9), game_state.rng.randf_range(0.3, 0.65), 0.8)
 			effect_manager._spawn_effect("puff", point, Color(0.78, 0.95, 1.0, 0.5), 1.0, 0.7)

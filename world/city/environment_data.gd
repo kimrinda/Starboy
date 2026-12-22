@@ -71,12 +71,60 @@ static func tree_species(index: int) -> Dictionary:
 # prove no weapon is a bare beam or a single beep.
 
 const LIGHTING_PROFILE: Dictionary = {
-	"sun_energy": 1.18, "sun_color": Color(1.0, 0.93, 0.82),
-	"ambient_energy": 0.27, "exposure": 0.9, "saturation": 1.0,
-	"contrast": 1.06, "fog_density": 0.00030,
-	"fog_color": Color(0.50, 0.68, 0.88), "glow_intensity": 0.18,
+	"sun_energy": 1.22, "sun_color": Color(1.0, 0.93, 0.82),
+	"ambient_energy": 0.30, "exposure": 1.0, "saturation": 1.02,
+	"contrast": 1.03, "fog_density": 0.00030,
+	"fog_begin": 58.0, "fog_end": 430.0,
+	"fog_aerial_perspective": 0.38, "fog_sun_scatter": 0.22,
+	"fog_color": Color(0.55, 0.70, 0.90), "glow_intensity": 0.16,
 	"shadow_opacity": 0.88,
 }
+
+
+## Act time of day stops. The run starts in clean late morning and ends
+## in warm late afternoon, never night, so weak points, NPC routes and
+## the avenue stay readable while shadows lengthen across seven acts.
+const ACT_TIME_OF_DAY: Array = [
+	{"sun_pitch": -52.0, "sun_yaw": -32.0, "sun_energy": 1.22,
+		"sun_color": Color(1.0, 0.93, 0.82),
+		"sky_top": Color(0.055, 0.25, 0.68),
+		"sky_horizon": Color(0.55, 0.72, 0.92),
+		"fog_color": Color(0.55, 0.70, 0.90), "ambient": 0.30},
+	{"sun_pitch": -50.0, "sun_yaw": -38.0, "sun_energy": 1.24,
+		"sun_color": Color(1.0, 0.92, 0.80),
+		"sky_top": Color(0.06, 0.26, 0.68),
+		"sky_horizon": Color(0.56, 0.72, 0.91),
+		"fog_color": Color(0.56, 0.70, 0.89), "ambient": 0.30},
+	{"sun_pitch": -47.0, "sun_yaw": -45.0, "sun_energy": 1.25,
+		"sun_color": Color(1.0, 0.91, 0.78),
+		"sky_top": Color(0.07, 0.27, 0.67),
+		"sky_horizon": Color(0.58, 0.72, 0.90),
+		"fog_color": Color(0.58, 0.71, 0.88), "ambient": 0.29},
+	{"sun_pitch": -43.0, "sun_yaw": -53.0, "sun_energy": 1.24,
+		"sun_color": Color(1.0, 0.89, 0.74),
+		"sky_top": Color(0.08, 0.27, 0.64),
+		"sky_horizon": Color(0.62, 0.72, 0.88),
+		"fog_color": Color(0.61, 0.71, 0.86), "ambient": 0.28},
+	{"sun_pitch": -39.0, "sun_yaw": -61.0, "sun_energy": 1.21,
+		"sun_color": Color(1.0, 0.87, 0.70),
+		"sky_top": Color(0.09, 0.27, 0.60),
+		"sky_horizon": Color(0.66, 0.72, 0.85),
+		"fog_color": Color(0.64, 0.71, 0.83), "ambient": 0.27},
+	{"sun_pitch": -35.0, "sun_yaw": -69.0, "sun_energy": 1.18,
+		"sun_color": Color(1.0, 0.84, 0.64),
+		"sky_top": Color(0.10, 0.26, 0.55),
+		"sky_horizon": Color(0.71, 0.71, 0.81),
+		"fog_color": Color(0.68, 0.70, 0.79), "ambient": 0.26},
+	{"sun_pitch": -31.0, "sun_yaw": -77.0, "sun_energy": 1.14,
+		"sun_color": Color(1.0, 0.81, 0.58),
+		"sky_top": Color(0.11, 0.25, 0.50),
+		"sky_horizon": Color(0.76, 0.69, 0.75),
+		"fog_color": Color(0.72, 0.68, 0.74), "ambient": 0.25},
+]
+
+
+static func act_time_of_day(act_index: int) -> Dictionary:
+	return ACT_TIME_OF_DAY[clampi(act_index, 0, ACT_TIME_OF_DAY.size() - 1)]
 
 
 # --- Districts, objectives and rescue routes ---------------------------------

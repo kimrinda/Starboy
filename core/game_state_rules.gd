@@ -2,7 +2,7 @@ class_name GameStateRules
 extends RefCounted
 ## Pure data and math. No scene nodes, so headless tests can load it directly.
 
-const VERSION := "0.6.0"
+const VERSION := "0.7.0"
 
 static func pause_transition(state: String, event: String) -> String:
 	match event:

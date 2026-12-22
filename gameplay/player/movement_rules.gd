@@ -42,6 +42,48 @@ static func camera_position_before_hit(pivot: Vector3, desired: Vector3,
 	return pivot + offset.normalized() * clamped
 
 
+## Dynamic monster framing. Close to the giant, or pitching up at
+## its head, the camera pulls back and widens a little so head and
+## eyes stay in frame during combat inside 40 meters. Aiming keeps
+## a strictly bounded version so scope and crosshair contracts hold.
+## Pure math: returns pullback meters, FOV add and pivot lift.
+static func monster_framing(monster_distance: float, cam_pitch: float,
+		aiming: bool) -> Dictionary:
+	var closeness := clampf((54.0 - monster_distance) / 36.0, 0.0, 1.0)
+	var pitch_t := clampf((cam_pitch - 0.02) / 0.55, 0.0, 1.0)
+	var t := clampf(closeness * 0.88 + pitch_t * closeness * 0.45,
+		0.0, 1.0)
+	t = t * t * (3.0 - 2.0 * t)
+	if aiming:
+		return {"pullback": t * 0.55, "fov_add": t * 2.0,
+			"pivot_lift": t * 0.12}
+	return {"pullback": t * 3.4, "fov_add": t * 8.0,
+		"pivot_lift": t * 0.38}
+
+
+## Rotational trauma shake from layered smooth sine noise. Returns
+## pitch, yaw and roll radians. Smooth in time, so consecutive
+## frames never jump like the old white noise look target jitter.
+static func trauma_shake(trauma: float, time: float) -> Vector3:
+	var amount := clampf(trauma, 0.0, 1.0)
+	amount = amount * amount
+	if amount <= 0.0001:
+		return Vector3.ZERO
+	var pitch := sin(time * 31.0) * 0.55 + sin(time * 47.0 + 1.7) * 0.30 \
+		+ sin(time * 19.0 + 0.6) * 0.15
+	var yaw := sin(time * 27.0 + 2.1) * 0.55 \
+		+ sin(time * 43.0 + 0.4) * 0.30 + sin(time * 17.0 + 3.0) * 0.15
+	var roll := sin(time * 23.0 + 1.2) * 0.60 \
+		+ sin(time * 39.0 + 2.8) * 0.40
+	return Vector3(pitch, yaw, roll) * amount * 0.045
+
+
+## Stride length in meters for footstep timing, matched to the
+## authored Walk and Run cycle speeds so steps land with the feet.
+static func stride_length(speed: float) -> float:
+	return lerpf(1.45, 2.35, clampf((speed - 2.2) / 2.4, 0.0, 1.0))
+
+
 ## Wish direction in world space from camera relative input. Input y is
 ## negative when pushing forward, matching screen space stick input.
 

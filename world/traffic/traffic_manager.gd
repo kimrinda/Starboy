@@ -237,7 +237,7 @@ func _update_thrown_car(car: Dictionary, delta: float) -> void:
 		if absf(velocity.y) > 3.0:
 			velocity.y = -velocity.y * 0.32
 			effect_manager.burst_kind("sparks", root.position + Vector3(0, 0.6, 0))
-			audio_manager.play_sound("crumble", -10.0, 1.3)
+			audio_manager.play_at("crumble", root.position, -10.0, 1.3, 2, velocity)
 		else:
 			velocity = Vector3.ZERO
 			root.rotation.z = clampf(root.rotation.z, -0.5, 0.5)
@@ -293,8 +293,9 @@ func _obstacle_speed(car: Dictionary, heading: Vector3) -> float:
 			car["honk_cooldown"] = float(car["honk_cooldown"]) - 0.016
 			if float(car["honk_cooldown"]) <= 0.0:
 				car["honk_cooldown"] = game_state.rng.randf_range(1.6, 4.5)
-				audio_manager.play_sound("honk", -14.0,
-					game_state.rng.randf_range(0.9, 1.15))
+				audio_manager.play_at("honk", root.position + Vector3(0, 1, 0), -14.0,
+					game_state.rng.randf_range(0.9, 1.15), 0,
+					heading * float(car.get("current_speed", 0.0)))
 	# Other cars, parked cars included.
 	for other in cars:
 		if other == car:

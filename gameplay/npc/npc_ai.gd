@@ -98,8 +98,8 @@ func _npc_start_panic(npc: Dictionary, from: Vector3) -> void:
 	npc["panic_direction"] = away.normalized() if away.length() > 0.1 \
 		else Vector3.FORWARD
 	if game_state.rng.randf() < 0.35:
-		audio_manager.play_sound("scream", -16.0,
-			game_state.rng.randf_range(0.9, 1.25))
+		audio_manager.play_at("scream", root.position + Vector3(0, 1.4, 0), -16.0,
+			game_state.rng.randf_range(0.9, 1.25), 0)
 
 
 func _npc_begin_rescue_route(npc: Dictionary) -> void:

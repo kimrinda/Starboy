@@ -64,11 +64,33 @@ func _apply_settings() -> void:
 	game_state.set_meta("audio_voices", int(profile["audio_voices"]))
 	if environment_generator.sun != null:
 		# Low quality keeps a shorter shadow range instead of dropping
-		# shadows, so shade and contact stay readable on Android.
-		environment_generator.sun.shadow_enabled = true
-		environment_generator.sun.directional_shadow_max_distance = float(profile["shadow_distance"])
+		# shadows, so shade and contact stay readable on Android. Split
+		# placement, bias and normal bias are quality data because the
+		# acne fix that is safe at 80 m peter-pans at 170 m.
+		var sun: DirectionalLight3D = environment_generator.sun
+		sun.shadow_enabled = true
+		sun.directional_shadow_max_distance = float(profile["shadow_distance"])
+		sun.directional_shadow_mode = int(profile["shadow_mode"])
+		sun.directional_shadow_split_1 = float(profile["shadow_split_1"])
+		sun.directional_shadow_split_2 = float(profile["shadow_split_2"])
+		sun.directional_shadow_split_3 = float(profile["shadow_split_3"])
+		sun.directional_shadow_blend_splits = true
+		sun.directional_shadow_fade_start = 0.86
+		sun.shadow_bias = float(profile["shadow_bias"])
+		sun.shadow_normal_bias = float(profile["shadow_normal_bias"])
+		sun.shadow_blur = float(profile["shadow_blur"])
+		sun.shadow_contact_shadows_allow = true
+		sun.shadow_contact_shadows_blur = 1.15
+		RenderingServer.directional_shadow_atlas_set_size(
+			int(profile["shadow_atlas"]), true)
+		RenderingServer.directional_soft_shadow_filter_set_quality(
+			int(profile["shadow_filter"]))
+		RenderingServer.positional_soft_shadow_filter_set_quality(
+			int(profile["shadow_filter"]))
 	if environment_generator.world_environment != null and environment_generator.world_environment.environment != null:
 		environment_generator.world_environment.environment.glow_enabled = bool(profile["glow"])
+	if environment_generator.has_method("apply_quality_profile"):
+		environment_generator.apply_quality_profile(profile)
 	var viewport := get_viewport()
 	if viewport != null:
 		viewport.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X,
@@ -76,6 +98,7 @@ func _apply_settings() -> void:
 		viewport.scaling_3d_scale = float(profile["scaling"])
 		viewport.positional_shadow_atlas_size = int(
 			profile["positional_shadow_atlas"])
+		viewport.use_occlusion_culling = bool(profile["occlusion_culling"])
 	if OS.get_name() != "Android":
 		DisplayServer.window_set_mode(
 			DisplayServer.WINDOW_MODE_FULLSCREEN if bool(settings["fullscreen"])

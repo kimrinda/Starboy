@@ -143,13 +143,33 @@ func _run_capture_if_requested() -> bool:
 			player_state.cam_yaw = -0.55
 			player_state.player.position = Vector3(-2.0, 0.2, 16.0)
 			monster.monster_root.position = Vector3(9.6, 0.0, -6.0)
+		"road":
+			player_state.cam_yaw = 0.30
+			player_state.player.position = Vector3(-3.5, 0.2, 22.0)
+			monster.monster_root.position = Vector3(0.0, 0.0, -80.0)
+		"sky":
+			player_state.cam_yaw = -0.45
+			player_state.player.position = Vector3(0.0, 0.2, 30.0)
+			monster.monster_root.position = Vector3(0.0, 0.0, -90.0)
+		"fire":
+			player_state.cam_yaw = -0.85
+			player_state.player.position = Vector3(4.0, 0.2, 8.0)
+			monster.monster_root.position = Vector3(0.0, 0.0, -80.0)
+		"vfx":
+			player_state.cam_yaw = 0.10
+			player_state.player.position = Vector3(-3.0, 0.2, 20.0)
+			monster.monster_root.position = Vector3(0.0, 0.0, -40.0)
+		"destruction":
+			player_state.cam_yaw = -0.55
+			player_state.player.position = Vector3(-4.0, 0.2, 18.0)
+			monster.monster_root.position = Vector3(9.6, 0.0, -6.0)
 		_:
 			player_state.cam_yaw = 0.08
-	player_state.cam_pitch = -0.05
+	player_state.cam_pitch = 0.42 if capture_view == "sky" else (-0.38 if capture_view == "road" else (0.22 if capture_view == "monster" else -0.05))
 	player_state.player.rotation.y = MovementRules.facing_yaw(
 		MovementRules.camera_forward(player_state.cam_yaw))
 	await get_tree().create_timer(1.2).timeout
-	if capture_view not in ["fountain", "vehicle", "locomotion", "contact"]:
+	if capture_view not in ["fountain", "vehicle", "locomotion", "contact", "road", "sky", "fire", "vfx", "destruction"]:
 		monster.monster_root.position = Vector3(0.0, 0.0, -34.0)
 	monster.monster_root.rotation = Vector3.ZERO
 	monster.monster_target = {}
@@ -232,6 +252,43 @@ func _run_capture_if_requested() -> bool:
 		dependencies["monster_combat"]._monster_roar(1.0, "capture")
 		await get_tree().create_timer(0.45).timeout
 		monster.monster_root.rotation = Vector3.ZERO
+		state.state = "paused"
+	elif capture_view == "vfx":
+		var effects: Node = dependencies["effects"]
+		var blast := Vector3(0.0, 2.2, -2.0)
+		effects.burst_kind("fire", blast, Vector3.UP, 1.5)
+		effects.burst_kind("dust", blast, Vector3.UP, 1.4)
+		effects.burst_kind("sparks", blast, Vector3.UP, 1.3)
+		effects.burst_kind("debris", blast, Vector3.UP, 1.2)
+		effects._spawn_effect("fireball", blast, Color(1.0, 0.55, 0.15), 3.2, 0.9)
+		effects._spawn_effect("shockwave", Vector3(0.0, 0.15, -2.0),
+			Color(0.9, 0.8, 0.65, 0.7), 9.0, 0.8)
+		effects._spawn_effect("smoke", blast + Vector3(0.0, 2.4, 0.0),
+			Color(0.32, 0.31, 0.31, 0.75), 3.6, 1.6)
+		effects._spawn_effect("scorch", Vector3(0.0, 0.08, -2.0),
+			Color(0.04, 0.035, 0.03, 0.8), 4.2, 6.0)
+		await get_tree().create_timer(0.28).timeout
+		state.state = "paused"
+	elif capture_view == "destruction":
+		var ruined: Dictionary = {}
+		for entry in dependencies["registry"].destructibles:
+			if String(entry.get("kind", "")) == "building" \
+					and float(entry.get("position", Vector3.ZERO).x) > 0.0 \
+					and absf(float(entry.get("position", Vector3.ZERO).z) + 6.0) < 14.0:
+				ruined = entry
+				break
+		if not ruined.is_empty():
+			var destruction: Node = dependencies["destruction"]
+			ruined["damage"] = 1.0
+			ruined["visual_damage"] = 1.0
+			destruction._apply_entry_visual(ruined)
+			destruction._spawn_collapse_plume(ruined, 1.0)
+			var ruined_pos: Vector3 = destruction._entry_position(ruined)
+			player_state.player.position = Vector3(-8.0, 0.2, ruined_pos.z + 20.0)
+			player_state.cam_yaw = -0.47
+			player_state.cam_pitch = 0.10
+			monster.monster_root.position = Vector3(0.0, 0.0, ruined_pos.z - 75.0)
+		await get_tree().create_timer(0.35).timeout
 		state.state = "paused"
 	await RenderingServer.frame_post_draw
 	var image := get_viewport().get_texture().get_image()

@@ -56,3 +56,14 @@ rendering draw calls read zero in headless mode, so no FPS or draw
 call claim is made from that number. City build inventory is about
 1,423 city nodes, 1,008 mesh nodes and 1,820 surfaces before visibility
 ranges and quality scaling. Device frame time still decides.
+
+## Realism pass guardrails
+
+Android Low keeps render scale 0.78, particle scale 0.45, effect cap
+34, no glow, no reflection probes and no occlusion culling. Medium
+enables three avenue reflection probes and occlusion culling, High
+enables five probes. Shadow distance, splits, bias, normal bias,
+blur, atlas and filter quality scale per tier. Billboard VFX reuse
+pooled quads and shared flipbook textures, so the realism pass adds
+no per frame allocation path. Software staging captures compare
+before and after framing only; they are not device frame rate proof.

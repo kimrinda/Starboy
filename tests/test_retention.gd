@@ -139,6 +139,6 @@ func _test_city_and_audio() -> void:
 	check(workflow.contains("test_retention") or workflow.contains("retention"),
 		"release workflow runs retention suite")
 	var presets := FileAccess.get_file_as_string("res://export_presets.cfg")
-	check(presets.contains("version/code=7"), "Android version code raised")
-	check(presets.contains("application/product_version=\"0.6.0\""),
-		"Windows product version is 0.6.0")
+	check(presets.contains("version/code=8"), "Android version code raised")
+	check(presets.contains("application/product_version=\"0.7.0\""),
+		"Windows product version is 0.7.0")

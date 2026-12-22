@@ -2,6 +2,7 @@ class_name EffectManager
 extends Node3D
 
 const MF := preload("res://factories/mesh_factory.gd")
+const RF := preload("res://factories/realism_factory.gd")
 
 const MAX_EFFECTS := 56
 var audio_manager: Node
@@ -25,10 +26,11 @@ var _particle_cursor: Dictionary = {}
 var _label_cursor := 0
 const VISUAL_POOL_CAPS: Dictionary = {
 	"smoke": 18, "puff": 12, "fireball": 8, "glow": 10,
-	"shockwave": 8, "sound_ring": 6, "scorch": 10, "blood_pool": 8,
-	"debris": 16, "shard": 12, "shell": 12, "blood": 16, "arc": 6,
-	"beam": 12, "directional": 8, "projectile": 24,
+	"shockwave": 8, "sound_ring": 6, "scorch": 12, "blood_pool": 10,
+	"debris": 20, "shard": 12, "shell": 12, "blood": 16, "arc": 6,
+	"beam": 12, "directional": 8, "projectile": 24, "sparks": 10,
 }
+const PARTICLE_KINDS: Array = ["fire", "dust", "blood", "sparks", "debris"]
 var flash_light: OmniLight3D
 var shake_trauma := 0.0
 var hitstop_active := false
@@ -39,43 +41,108 @@ func _build_pools() -> void:
 	flash_light.omni_range = 16.0
 	flash_light.shadow_enabled = false
 	add_child(flash_light)
-	# Typed particle pools: fire, dust and blood each own a shaped soft
-	# sphere material, so bursts never read as square sprites.
+	# Typed billboard flipbook particle pools. Fire rises and shrinks,
+	# smoke and dust expand and fade, blood falls as droplets, sparks
+	# stretch along velocity, debris is the missing burst kind that
+	# monster destruction already called. No sphere draw passes.
 	var pool_specs: Array = [
-		["fire", Color(1.0, 0.58, 0.22), 1.5, 5.0, 12.0, -9.0],
-		["dust", Color(0.72, 0.68, 0.6, 0.55), 0.0, 3.0, 7.0, -2.0],
-		["blood", Color(0.55, 0.05, 0.06), 0.0, 4.0, 10.0, -18.0],
-		["sparks", Color(1.0, 0.82, 0.35), 2.2, 7.0, 15.0, -14.0],
+		{"kind": "fire", "amount": 36, "lifetime": 0.72,
+			"spread": 38.0, "vel_min": 3.0, "vel_max": 7.0,
+			"gravity": 2.4, "damping": 1.15, "scale_min": 0.55,
+			"scale_max": 1.08, "quad": Vector2(0.68, 0.68),
+			"emission": 1.55, "flipbook": true, "align_y": false,
+			"scale_curve": [[0.0, 0.72], [0.32, 1.0], [1.0, 0.16]],
+			"ramp": [[0.0, Color(1.0, 0.90, 0.52, 0.96)],
+				[0.38, Color(1.0, 0.48, 0.12, 0.90)],
+				[1.0, Color(0.48, 0.08, 0.02, 0.0)]]},
+		{"kind": "dust", "amount": 34, "lifetime": 1.05,
+			"spread": 58.0, "vel_min": 2.0, "vel_max": 5.6,
+			"gravity": -0.65, "damping": 1.75, "scale_min": 0.72,
+			"scale_max": 1.5, "quad": Vector2(0.88, 0.88),
+			"emission": 0.0, "flipbook": true, "align_y": false,
+			"scale_curve": [[0.0, 0.55], [0.55, 1.15], [1.0, 1.65]],
+			"ramp": [[0.0, Color(0.78, 0.72, 0.62, 0.52)],
+				[0.55, Color(0.66, 0.61, 0.53, 0.34)],
+				[1.0, Color(0.58, 0.54, 0.48, 0.0)]]},
+		{"kind": "blood", "amount": 34, "lifetime": 0.68,
+			"spread": 52.0, "vel_min": 3.4, "vel_max": 8.2,
+			"gravity": -16.0, "damping": 0.18, "scale_min": 0.30,
+			"scale_max": 0.68, "quad": Vector2(0.44, 0.56),
+			"emission": 0.0, "flipbook": true, "align_y": true,
+			"scale_curve": [[0.0, 1.0], [0.7, 0.82], [1.0, 0.45]],
+			"ramp": [[0.0, Color(0.72, 0.08, 0.08, 0.96)],
+				[0.65, Color(0.48, 0.035, 0.045, 0.92)],
+				[1.0, Color(0.30, 0.02, 0.03, 0.0)]]},
+		{"kind": "sparks", "amount": 38, "lifetime": 0.48,
+			"spread": 64.0, "vel_min": 6.0, "vel_max": 14.0,
+			"gravity": -13.0, "damping": 0.55, "scale_min": 0.55,
+			"scale_max": 1.05, "quad": Vector2(0.075, 0.58),
+			"emission": 2.2, "flipbook": false, "align_y": true,
+			"scale_curve": [[0.0, 1.0], [1.0, 0.28]],
+			"ramp": [[0.0, Color(1.0, 0.92, 0.58, 1.0)],
+				[0.55, Color(1.0, 0.62, 0.18, 0.92)],
+				[1.0, Color(0.85, 0.25, 0.05, 0.0)]]},
+		{"kind": "debris", "amount": 32, "lifetime": 0.92,
+			"spread": 60.0, "vel_min": 3.0, "vel_max": 8.0,
+			"gravity": -14.5, "damping": 0.35, "scale_min": 0.38,
+			"scale_max": 0.86, "quad": Vector2(0.46, 0.46),
+			"emission": 0.0, "flipbook": true, "align_y": false,
+			"scale_curve": [[0.0, 0.9], [1.0, 0.55]],
+			"ramp": [[0.0, Color(0.62, 0.58, 0.52, 0.88)],
+				[0.6, Color(0.46, 0.43, 0.40, 0.72)],
+				[1.0, Color(0.36, 0.34, 0.32, 0.0)]]},
 	]
 	for spec in pool_specs:
 		for i in 4:
+			var kind := String(spec["kind"])
 			var particles := GPUParticles3D.new()
-			particles.amount = 34
-			particles.lifetime = 0.8
+			particles.name = "ParticlePool_" + kind
+			particles.amount = int(spec["amount"])
+			particles.lifetime = float(spec["lifetime"])
 			particles.one_shot = true
-			particles.explosiveness = 0.92
-			particles.visibility_aabb = AABB(Vector3(-18, -18, -18),
-				Vector3(36, 36, 36))
+			particles.explosiveness = 0.94
+			particles.local_coords = false
+			particles.visibility_aabb = AABB(Vector3(-20, -20, -20),
+				Vector3(40, 40, 40))
 			var process := ParticleProcessMaterial.new()
+			process.emission_shape = \
+				ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+			process.emission_sphere_radius = 0.20
 			process.direction = Vector3(0, 1, 0)
-			process.spread = 62.0
-			process.initial_velocity_min = float(spec[3])
-			process.initial_velocity_max = float(spec[4])
-			process.gravity = Vector3(0, float(spec[5]), 0)
-			process.scale_min = 0.55
-			process.scale_max = 1.45
-			process.damping_min = 1.2
-			process.damping_max = 2.6
+			process.spread = float(spec["spread"])
+			process.initial_velocity_min = float(spec["vel_min"])
+			process.initial_velocity_max = float(spec["vel_max"])
+			process.gravity = Vector3(0, float(spec["gravity"]), 0)
+			process.damping_min = float(spec["damping"]) * 0.75
+			process.damping_max = float(spec["damping"]) * 1.3
+			process.scale_min = float(spec["scale_min"])
+			process.scale_max = float(spec["scale_max"])
+			process.scale_curve = RF.curve_texture(
+				"particle_scale_" + kind, spec["scale_curve"])
+			process.color_ramp = RF.gradient_texture(
+				"particle_ramp_" + kind, spec["ramp"])
+			process.angular_velocity_min = -95.0
+			process.angular_velocity_max = 95.0
+			process.particle_flag_align_y = bool(spec["align_y"])
+			if bool(spec["flipbook"]):
+				process.anim_speed_min = 1.15
+				process.anim_speed_max = 1.55
+				process.anim_offset_min = 0.0
+				process.anim_offset_max = 0.62
 			particles.process_material = process
-			var draw_mesh := SphereMesh.new()
-			draw_mesh.radius = 0.13
-			draw_mesh.height = 0.26
-			draw_mesh.radial_segments = 8
-			draw_mesh.rings = 5
-			draw_mesh.material = MF.material(spec[1], 0.7, 0.0, float(spec[2]))
+			var draw_mesh := QuadMesh.new()
+			draw_mesh.size = spec["quad"]
+			var texture := RF.flipbook_texture() if bool(spec["flipbook"]) \
+				else RF.streak_texture()
+			draw_mesh.material = RF.particle_material(
+				"pool_" + kind, texture, Color.WHITE,
+				float(spec["emission"]), bool(spec["flipbook"]))
 			particles.draw_pass_1 = draw_mesh
 			particles.emitting = false
-			particles.set_meta("kind", String(spec[0]))
+			particles.set_meta("kind", kind)
+			particles.set_meta("base_amount", int(spec["amount"]))
+			particles.set_meta("base_vel_min", float(spec["vel_min"]))
+			particles.set_meta("base_vel_max", float(spec["vel_max"]))
 			add_child(particles)
 			particle_pool.append(particles)
 	for i in 16:
@@ -130,27 +197,10 @@ func _shared_mesh(kind: String) -> Mesh:
 		return _shared_meshes[kind]
 	var mesh: Mesh
 	match kind:
-		"ring":
-			var torus := TorusMesh.new()
-			torus.inner_radius = 0.8
-			torus.outer_radius = 1.0
-			torus.rings = 28
-			torus.ring_segments = 8
-			mesh = torus
-		"arc":
-			var torus := TorusMesh.new()
-			torus.inner_radius = 0.72
-			torus.outer_radius = 1.0
-			torus.rings = 24
-			torus.ring_segments = 6
-			mesh = torus
-		"disc":
-			var cylinder := CylinderMesh.new()
-			cylinder.top_radius = 0.5
-			cylinder.bottom_radius = 0.5
-			cylinder.height = 0.03
-			cylinder.radial_segments = 20
-			mesh = cylinder
+		"quad", "ring", "stain", "flame":
+			var quad := QuadMesh.new()
+			quad.size = Vector2.ONE
+			mesh = quad
 		"box":
 			var box := BoxMesh.new()
 			box.size = Vector3.ONE * 0.32
@@ -160,69 +210,85 @@ func _shared_mesh(kind: String) -> Mesh:
 			cylinder.top_radius = 1.0
 			cylinder.bottom_radius = 1.0
 			cylinder.height = 1.0
-			cylinder.radial_segments = 8
+			cylinder.radial_segments = 10
 			mesh = cylinder
-		"cone":
-			var cone := CylinderMesh.new()
-			cone.top_radius = 0.0
-			cone.bottom_radius = 0.32
-			cone.height = 1.0
-			cone.radial_segments = 10
-			mesh = cone
 		_:
-			var sphere := SphereMesh.new()
-			sphere.radius = 0.5
-			sphere.height = 1.0
-			sphere.radial_segments = 12
-			sphere.rings = 8
-			mesh = sphere
+			var quad := QuadMesh.new()
+			quad.size = Vector2.ONE
+			mesh = quad
 	_shared_meshes[kind] = mesh
 	return mesh
 
 
 func _create_visual_node(kind: String) -> Node3D:
 	var node := Node3D.new()
+	node.name = "PooledEffect_" + kind
 	node.set_meta("pool_kind", kind)
 	add_child(node)
 	var mat := StandardMaterial3D.new()
-	mat.roughness = 0.85
+	mat.roughness = 0.9
 	node.set_meta("fade_material", mat)
 	var instance := MeshInstance3D.new()
+	instance.name = "Visual"
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	instance.material_override = mat
 	match kind:
-		"shockwave", "sound_ring":
+		"shockwave":
 			instance.mesh = _shared_mesh("ring")
-			if kind == "shockwave":
-				instance.rotation.x = PI * 0.5
-		"arc":
-			instance.mesh = _shared_mesh("arc")
-			instance.scale = Vector3(1.0, 1.0, 0.18)
+			instance.rotation.x = -PI * 0.5
+		"sound_ring", "arc":
+			instance.mesh = _shared_mesh("ring")
 		"scorch", "blood_pool":
-			instance.mesh = _shared_mesh("disc")
-		"debris", "shard", "shell":
+			instance.mesh = _shared_mesh("stain")
+			instance.rotation.x = -PI * 0.5
+		"debris":
 			instance.mesh = _shared_mesh("box")
+			instance.scale = Vector3(1.25, 0.72, 1.0)
+		"shard":
+			instance.mesh = _shared_mesh("box")
+			instance.scale = Vector3(0.42, 1.65, 0.42)
+		"shell":
+			instance.mesh = _shared_mesh("box")
+			instance.scale = Vector3(0.55, 1.15, 0.55)
 		"beam":
 			instance.mesh = _shared_mesh("beam")
+			var halo := MeshInstance3D.new()
+			halo.name = "BeamHalo"
+			halo.mesh = _shared_mesh("beam")
+			halo.scale = Vector3(1.85, 1.0, 1.85)
+			halo.cast_shadow = \
+				GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			halo.material_override = mat
+			node.add_child(halo)
 		"directional":
-			instance.mesh = _shared_mesh("cone")
-			instance.position = Vector3(0, 0, -0.5)
-			instance.rotation.x = -PI * 0.5
+			instance.mesh = _shared_mesh("flame")
+			instance.scale = Vector3(1.0, 1.65, 1.0)
 			var core := MeshInstance3D.new()
-			core.mesh = _shared_mesh("sphere")
-			core.scale = Vector3.ONE * 0.44
+			core.name = "FlameCore"
+			core.mesh = _shared_mesh("quad")
+			core.scale = Vector3.ONE * 0.58
+			core.cast_shadow = \
+				GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			core.material_override = mat
+			node.add_child(core)
+		"projectile":
+			instance.mesh = _shared_mesh("quad")
+			var core := MeshInstance3D.new()
+			core.name = "ProjectileCore"
+			core.mesh = _shared_mesh("quad")
+			core.scale = Vector3.ONE * 0.42
 			core.cast_shadow = \
 				GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			core.material_override = mat
 			node.add_child(core)
 		"blood":
-			instance.mesh = _shared_mesh("sphere")
-			instance.scale = Vector3(0.6, 0.9, 0.6)
-		"smoke", "puff":
-			instance.mesh = _shared_mesh("sphere")
-			instance.scale = Vector3(0.97, 0.67, 0.97)
+			instance.mesh = _shared_mesh("quad")
+			instance.scale = Vector3(0.72, 1.05, 1.0)
+		"sparks":
+			instance.mesh = _shared_mesh("quad")
+			instance.scale = Vector3(0.22, 1.35, 1.0)
 		_:
-			instance.mesh = _shared_mesh("sphere")
+			instance.mesh = _shared_mesh("quad")
 	node.add_child(instance)
 	_visual_created[kind] = int(_visual_created.get(kind, 0)) + 1
 	return node
@@ -300,18 +366,79 @@ func release_projectile_visual(node: Node3D) -> void:
 func _style_visual(node: Node3D, kind: String, color: Color) -> StandardMaterial3D:
 	var mat: StandardMaterial3D = node.get_meta("fade_material")
 	mat.albedo_color = color
-	var emissive := kind in ["fireball", "glow", "shockwave",
-		"sound_ring", "arc", "beam", "directional", "projectile"]
+	mat.uv1_scale = Vector3.ONE
+	mat.uv1_offset = Vector3.ZERO
+	mat.render_priority = 0
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	mat.roughness = 0.92
+	mat.metallic = 0.0
+	mat.metallic_specular = 0.38
+	var texture: Texture2D = null
+	var emissive := false
+	var emission_energy := 0.0
+	match kind:
+		"smoke", "puff", "fireball":
+			texture = RF.flipbook_texture()
+			mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.uv1_scale = Vector3(0.25, 0.25, 1.0)
+			var frame := int(game_state.rng.randi_range(0, 15)) \
+				if game_state != null else 0
+			mat.uv1_offset = Vector3(float(frame % 4) * 0.25,
+				float(frame / 4) * 0.25, 0.0)
+			emissive = kind == "fireball"
+			emission_energy = 1.65
+		"glow", "projectile", "blood":
+			texture = RF.radial_texture("effect_soft", 0.08)
+			mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			emissive = kind != "blood"
+			emission_energy = 1.9
+		"shockwave", "sound_ring", "arc":
+			texture = RF.ring_texture()
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			if kind != "shockwave":
+				mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+			emissive = true
+			emission_energy = 1.25
+		"scorch", "blood_pool":
+			texture = RF.radial_texture(
+				"scorch_stain" if kind == "scorch" else "blood_stain",
+				0.24 if kind == "scorch" else 0.18)
+			mat.render_priority = 2
+			mat.roughness = 0.96 if kind == "scorch" else 0.28
+			mat.metallic_specular = 0.28 if kind == "scorch" else 0.72
+		"directional", "muzzle":
+			texture = RF.flame_texture()
+			mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			emissive = true
+			emission_energy = 1.8
+		"sparks":
+			texture = RF.streak_texture()
+			mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			emissive = true
+			emission_energy = 2.0
+		"beam":
+			emissive = true
+			emission_energy = 2.2
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		"debris", "shard", "shell":
+			mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
+			mat.roughness = 0.82 if kind == "debris" else 0.42
+			mat.metallic = 0.08 if kind == "shell" else 0.0
+	mat.albedo_texture = texture
 	mat.emission_enabled = emissive
 	if emissive:
 		mat.emission = color
-		mat.emission_energy_multiplier = 2.0 if kind in [
-			"fireball", "glow", "beam"] else 1.2
-	if color.a < 0.999 or kind in ["smoke", "puff", "fireball", "glow",
-			"scorch", "blood_pool", "shockwave", "sound_ring", "arc"]:
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	else:
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+		mat.emission_texture = texture
+		mat.emission_energy_multiplier = emission_energy
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.texture_filter = \
+		BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return mat
 
 
@@ -322,30 +449,47 @@ func burst(point: Vector3) -> void:
 ## Typed pooled burst. Amount scales with the quality profile so Android
 ## low keeps the same read with fewer particles.
 
-func burst_kind(kind: String, point: Vector3) -> void:
+func burst_kind(kind: String, point: Vector3,
+		normal: Vector3 = Vector3.UP, strength: float = 1.0) -> void:
+	var pool_kind := kind if PARTICLE_KINDS.has(kind) else "dust"
 	var candidates: Array = []
 	for particles in particle_pool:
-		if String(particles.get_meta("kind", "")) == kind:
+		if String(particles.get_meta("kind", "")) == pool_kind:
 			candidates.append(particles)
 	if candidates.is_empty():
 		return
-	var cursor := int(_particle_cursor.get(kind, 0))
+	var cursor := int(_particle_cursor.get(pool_kind, 0))
+	var chosen: GPUParticles3D = null
 	for offset in candidates.size():
 		var node: GPUParticles3D = candidates[
 			(cursor + offset) % candidates.size()]
 		if not node.emitting:
-			_particle_cursor[kind] = cursor + offset + 1
-			var amount := maxi(int(34.0 * game_state.particle_scale), 8)
-			if node.amount != amount:
-				node.amount = amount
-			node.global_position = point
-			node.restart()
-			return
-	# All busy: reuse the next in rotation instead of allocating.
-	var node: GPUParticles3D = candidates[cursor % candidates.size()]
-	_particle_cursor[kind] = cursor + 1
-	node.global_position = point
-	node.restart()
+			chosen = node
+			_particle_cursor[pool_kind] = cursor + offset + 1
+			break
+	if chosen == null:
+		chosen = candidates[cursor % candidates.size()]
+		_particle_cursor[pool_kind] = cursor + 1
+	var amount := maxi(int(float(chosen.get_meta("base_amount", 34)) \
+		* game_state.particle_scale * clampf(strength, 0.45, 1.6)), 8)
+	if chosen.amount != amount:
+		chosen.amount = amount
+	var process := chosen.process_material as ParticleProcessMaterial
+	if process != null:
+		var direction := normal.normalized() if normal.length() > 0.01 \
+			else Vector3.UP
+		if pool_kind in ["fire", "dust"]:
+			direction = (direction * 0.72 + Vector3.UP * 0.72).normalized()
+		process.direction = direction
+		var speed_scale := clampf(strength, 0.55, 1.45)
+		process.initial_velocity_min = float(
+			chosen.get_meta("base_vel_min", 3.0)) * speed_scale
+		process.initial_velocity_max = float(
+			chosen.get_meta("base_vel_max", 7.0)) * speed_scale
+	chosen.global_position = point
+	chosen.rotation = Vector3.ZERO
+	chosen.restart()
+
 
 func _flash(point: Vector3, color: Color, energy: float) -> void:
 	flash_light.global_position = point
@@ -366,21 +510,26 @@ func _beam(from: Vector3, to: Vector3, color: Color, width: float, life: float) 
 		Basis(x_axis * width, dir * length, z_axis * width),
 		(from + to) * 0.5)
 	_register_effect(node, "beam", life, 1.0, Vector3.ZERO, 0.0, "beam")
+	var beam_entry: Dictionary = effects[effects.size() - 1]
+	beam_entry["fade_material"] = node.get_meta("fade_material")
+	beam_entry["base_alpha"] = color.a
 
 
-## Shaped cone flash aimed along a direction, for muzzles and backblast.
+## Shaped flame billboard aimed along a direction, for muzzles and backblast.
 
 func _spawn_directional(kind: String, point: Vector3, dir: Vector3,
 		color: Color, size: float, life: float) -> Node3D:
 	var node := _acquire_visual("directional")
-	_style_visual(node, "directional", color)
-	node.position = point
+	var mat := _style_visual(node, "directional", color)
+	var direction := dir.normalized() if dir.length() > 0.01 else Vector3.FORWARD
+	node.position = point + direction * size * 0.22
 	node.rotation = Vector3.ZERO
-	if dir.length() > 0.01:
-		node.look_at(point + dir, Vector3.UP)
 	node.scale = Vector3.ONE * size
 	_register_effect(node, kind, life, size, Vector3.ZERO, 0.0,
 		"directional")
+	var entry: Dictionary = effects[effects.size() - 1]
+	entry["fade_material"] = mat
+	entry["base_alpha"] = color.a
 	return node
 
 
@@ -389,37 +538,91 @@ func _spawn_directional(kind: String, point: Vector3, dir: Vector3,
 ## Each gets its own fading material so lifetimes never leak.
 
 func _spawn_effect(kind: String, point: Vector3, color: Color,
-		size: float, life: float) -> Node3D:
+		size: float, life: float, normal: Vector3 = Vector3.UP,
+		velocity_hint: Vector3 = Vector3.ZERO) -> Node3D:
 	var pool_kind := kind if VISUAL_POOL_CAPS.has(kind) else "puff"
 	var node := _acquire_visual(pool_kind)
 	var mat := _style_visual(node, kind, color)
 	node.position = point
 	node.rotation = Vector3.ZERO
-	var velocity := Vector3.ZERO
+	node.basis = Basis.IDENTITY
+	if kind in ["scorch", "blood_pool"]:
+		node.basis = _basis_from_normal(normal)
+	var velocity := velocity_hint
 	var gravity := 0.0
 	match kind:
 		"debris", "shard", "shell":
-			velocity = Vector3(game_state.rng.randf_range(-4.5, 4.5),
-				game_state.rng.randf_range(3.5, 8.5),
-				game_state.rng.randf_range(-4.5, 4.5))
-			if kind == "shell":
+			if velocity == Vector3.ZERO:
+				velocity = Vector3(game_state.rng.randf_range(-4.5, 4.5),
+					game_state.rng.randf_range(3.5, 8.5),
+					game_state.rng.randf_range(-4.5, 4.5))
+			if kind == "shell" and velocity_hint == Vector3.ZERO:
 				velocity = MovementRules.camera_right(player_state.cam_yaw) \
 					* 2.2 + Vector3(0, 2.6, 0)
 			gravity = 17.0
 		"blood":
-			velocity = Vector3(game_state.rng.randf_range(-2.5, 2.5),
-				game_state.rng.randf_range(0.5, 3.0),
-				game_state.rng.randf_range(-2.5, 2.5))
+			if velocity == Vector3.ZERO:
+				velocity = Vector3(game_state.rng.randf_range(-2.5, 2.5),
+					game_state.rng.randf_range(0.5, 3.0),
+					game_state.rng.randf_range(-2.5, 2.5))
 			gravity = 15.0
 		"smoke", "puff":
-			velocity = Vector3(game_state.rng.randf_range(-0.4, 0.4), 1.5,
-				game_state.rng.randf_range(-0.4, 0.4))
+			if velocity == Vector3.ZERO:
+				velocity = Vector3(game_state.rng.randf_range(-0.4, 0.4), 1.5,
+					game_state.rng.randf_range(-0.4, 0.4))
 	node.scale = Vector3.ONE * 0.2
 	_register_effect(node, kind, life, size, velocity, gravity, pool_kind)
 	var entry: Dictionary = effects[effects.size() - 1]
 	entry["fade_material"] = mat
 	entry["base_alpha"] = color.a
+	entry["ground_y"] = _ground_height_at(point)
+	entry["rested"] = false
+	entry["splatted"] = false
 	return node
+
+
+static func _basis_from_normal(normal: Vector3) -> Basis:
+	var y_axis := normal.normalized() if normal.length() > 0.01 else Vector3.UP
+	var helper := Vector3.FORWARD if absf(y_axis.dot(Vector3.FORWARD)) < 0.92 \
+		else Vector3.RIGHT
+	var x_axis := helper.cross(y_axis).normalized()
+	var z_axis := x_axis.cross(y_axis).normalized()
+	return Basis(x_axis, y_axis, z_axis)
+
+
+static func ground_height_fallback(point: Vector3) -> float:
+	var plaza_distance := Vector2(point.x, point.z - 48.0).length()
+	if plaza_distance < 11.5:
+		return 0.18
+	for cross_z in [-90.0, -30.0, 30.0, 90.0]:
+		if absf(point.z - cross_z) < 7.0 and absf(point.x) < 71.0:
+			return 0.07
+	if absf(point.x) <= 9.15:
+		return 0.06
+	if absf(point.x) <= 15.4:
+		return 0.10
+	if (point.x >= 32.5 and point.x <= 43.5) \
+			or (point.x >= -40.0 and point.x <= -33.0):
+		return 0.06
+	return 0.02
+
+
+func _ground_height_at(point: Vector3) -> float:
+	var fallback := ground_height_fallback(point)
+	if not is_inside_tree():
+		return fallback
+	var query := PhysicsRayQueryParameters3D.create(
+		point + Vector3(0.0, 2.5, 0.0),
+		Vector3(point.x, -8.0, point.z), 1)
+	if player_state != null and player_state.player != null:
+		query.exclude = [player_state.player.get_rid()]
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		var hit_y := float((hit["position"] as Vector3).y)
+		if hit_y <= point.y + 0.65:
+			return hit_y
+	return fallback
+
 
 func _register_effect(node: Node3D, kind: String, life: float, size: float,
 		velocity: Vector3, gravity: float, pool_kind: String = "") -> void:
@@ -448,45 +651,97 @@ func _update_effects(delta: float) -> void:
 			continue
 		node.visible = true
 		effect["timer"] = float(effect["timer"]) - delta
-		var t := 1.0 - float(effect["timer"]) / maxf(float(effect["life"]), 0.01)
+		var t := clampf(1.0 - float(effect["timer"]) \
+			/ maxf(float(effect["life"]), 0.01), 0.0, 1.0)
 		var size := float(effect["size"])
+		var kind := String(effect["kind"])
 		var velocity: Vector3 = effect["velocity"]
-		velocity.y -= float(effect["gravity"]) * delta
-		effect["velocity"] = velocity
-		node.position += velocity * delta
-		match String(effect["kind"]):
+		if not bool(effect.get("rested", false)):
+			velocity.y -= float(effect["gravity"]) * delta
+			effect["velocity"] = velocity
+			node.position += velocity * delta
+		match kind:
 			"shockwave", "sound_ring":
-				node.scale = Vector3.ONE * lerpf(0.4, size, sqrt(t))
+				var ring_scale := lerpf(0.35, size, sqrt(t))
+				node.scale = Vector3(ring_scale, ring_scale, ring_scale)
 			"fireball":
-				node.scale = Vector3.ONE * lerpf(0.5, size, sqrt(t))
-			"glow":
-				node.scale = Vector3.ONE * size * (1.0 - t * 0.5)
+				node.scale = Vector3.ONE * lerpf(0.45, size, sqrt(t))
+				var fire_mat: StandardMaterial3D = effect.get("fade_material")
+				if fire_mat != null:
+					var frame := clampi(int(t * 15.0), 0, 15)
+					fire_mat.uv1_offset = Vector3(
+						float(frame % 4) * 0.25,
+						float(frame / 4) * 0.25, 0.0)
+			"glow", "projectile":
+				node.scale = Vector3.ONE * size * (1.0 - t * 0.42)
 			"smoke", "puff":
-				node.scale = Vector3.ONE * lerpf(0.5, size * 1.7, t)
+				node.scale = Vector3.ONE * lerpf(0.5, size * 1.75, t)
+				velocity.y = lerpf(velocity.y, 1.15, delta * 1.8)
+				velocity.x *= maxf(1.0 - delta * 1.4, 0.0)
+				velocity.z *= maxf(1.0 - delta * 1.4, 0.0)
+				effect["velocity"] = velocity
 			"scorch":
-				node.scale = Vector3(size, 1.0, size)
+				var scorch_grow := size * lerpf(0.72, 1.0, minf(t * 5.0, 1.0))
+				node.scale = Vector3(scorch_grow, 1.0, scorch_grow)
 			"blood_pool":
 				var grow := size * minf(t * 3.0, 1.0)
 				node.scale = Vector3(grow, 1.0, grow * 0.8)
 			"debris", "shard", "shell", "blood":
 				node.scale = Vector3.ONE * size
 				var spin: Vector3 = effect["spin"]
-				node.rotation += spin * delta
-				if node.position.y < 0.12:
-					node.position.y = 0.12
-					velocity.y = absf(velocity.y) * 0.3
-					effect["velocity"] = velocity
+				if not bool(effect.get("rested", false)):
+					node.rotation += spin * delta
+				var ground_y := float(effect.get("ground_y",
+					ground_height_fallback(node.position)))
+				var rest_y := ground_y + 0.10 * maxf(size, 0.25)
+				if node.position.y <= rest_y and velocity.y <= 0.0:
+					node.position.y = rest_y
+					if kind == "blood" and not bool(effect.get("splatted", false)):
+						effect["splatted"] = true
+						_spawn_effect("blood_pool",
+							Vector3(node.position.x, ground_y + 0.035,
+								node.position.z),
+							Color(0.34, 0.025, 0.035, 0.78),
+							maxf(size * 1.35, 0.55), 5.5)
+						velocity = Vector3.ZERO
+						effect["velocity"] = velocity
+						effect["rested"] = true
+						effect["timer"] = minf(float(effect["timer"]), 0.18)
+					elif absf(velocity.y) > 1.35:
+						velocity.y = absf(velocity.y) * 0.32
+						velocity.x *= 0.68
+						velocity.z *= 0.68
+						spin *= 0.55
+						effect["spin"] = spin
+						effect["velocity"] = velocity
+					else:
+						velocity = Vector3.ZERO
+						effect["velocity"] = velocity
+						effect["spin"] = Vector3.ZERO
+						effect["rested"] = true
+						effect["timer"] = minf(float(effect["timer"]),
+							0.55 if kind == "shell" else 0.85)
+			"sparks":
+				node.scale = Vector3.ONE * size * (1.0 - t * 0.45)
 			"arc":
 				node.scale = Vector3.ONE * lerpf(0.6, size, t)
 				node.rotation.z -= delta * 7.0
-			"muzzle":
-				node.scale = Vector3.ONE * size * (1.0 + t * 0.8)
+			"muzzle", "directional":
+				node.scale = Vector3.ONE * size * (1.0 + t * 0.55)
 		var fade_mat: StandardMaterial3D = effect.get("fade_material")
-		if fade_mat != null and String(effect["kind"]) in \
-				["smoke", "puff", "fireball", "glow", "shockwave",
-				"sound_ring", "arc"]:
+		if fade_mat != null:
+			var base_alpha := float(effect.get("base_alpha", 1.0))
+			var fade := 1.0
+			if kind in ["scorch", "blood_pool"]:
+				fade = 1.0 - smoothstep(0.72, 1.0, t)
+			elif kind in ["debris", "shard", "shell"]:
+				fade = 1.0 - smoothstep(0.78, 1.0, t)
+			elif kind == "beam":
+				fade = 1.0 - t
+			else:
+				fade = 1.0 - t * t
 			var c := fade_mat.albedo_color
-			c.a = float(effect.get("base_alpha", 1.0)) * (1.0 - t * t)
+			c.a = base_alpha * clampf(fade, 0.0, 1.0)
 			fade_mat.albedo_color = c
 		if float(effect["timer"]) <= 0.0:
 			_release_visual(node)
@@ -498,6 +753,7 @@ func _update_effects(delta: float) -> void:
 			label.position.y += delta * 2.4
 			if float(entry["timer"]) <= 0.0:
 				label.visible = false
+
 
 func _show_damage_number(point: Vector3, damage: float, zone: String) -> void:
 	for offset in damage_labels.size():

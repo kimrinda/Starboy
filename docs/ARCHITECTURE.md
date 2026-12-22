@@ -1,6 +1,17 @@
 # Starboy architecture
 
-Version 0.6.0 keeps the same module boundaries and adds contact as a
+Version 0.7.0 keeps the same module boundaries and adds a shared
+realism factory in factories/realism_factory.gd: PBR ground materials,
+sky and foliage shaders, flipbook and stain textures, weak point
+fissure material and particle materials, all cached and generated or
+loaded from original city kit maps. EnvironmentGenerator owns sky,
+fog, act time of day, reflection probes and market fire billboards.
+DestructionManager visual curves are pure and tested, with ruined
+shells built by BuildingFactory. Camera framing and trauma shake are
+pure MovementRules math. Audio DSP lives only in the predefined bus
+layout; AudioManager routes world sounds by distance and occlusion
+and never mutates the bus graph at runtime. Version 0.6.0 keeps the
+same module boundaries and adds contact as a
 first class rule. Pure contact geometry lives in
 gameplay/monster/monster_contact_rules.gd: capsule push, segment to
 box contact, entry bounds, stance points and facing gates, all tested

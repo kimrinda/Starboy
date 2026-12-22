@@ -1,8 +1,8 @@
-"""Original Blender assets for the Starboy Godot game, v0.4.0.
+"""Original Blender assets for the Starboy Godot game, v0.7.0.
 
 Everything here is modelled from primitives in this script and every
 texture is generated procedurally in this script. No external models,
-textures, or copied character designs are used. The 0.4.0 pass keeps the
+textures, or copied character designs are used. The 0.7.0 pass keeps the
 0.3.0 facing contract and city kit, and replaces rigid one bone skinning
 with smooth two to four influence weights at major joints, secondary
 bones for scarf, backpack, hair, ears, hands, bag, jaw and tail, and new
@@ -49,7 +49,7 @@ BLEND_DIR = os.path.join(ROOT, "blender")
 for path in (MODELS, WEAPONS, DOCS):
     os.makedirs(path, exist_ok=True)
 
-METRICS = {"generator": "blender/build_starboy_assets.py", "version": "0.4.0",
+METRICS = {"generator": "blender/build_starboy_assets.py", "version": "0.7.0",
            "units": "meters", "fps": 24, "assets": {}, "textures": {}}
 D = math.radians
 SELECTED = [a for a in sys.argv[sys.argv.index("--") + 1:]] if "--" in sys.argv else []
@@ -921,15 +921,32 @@ def smooth_skin(body, arm, blend_scale=0.42, min_radius=0.035,
             for grandchild in children[child]:
                 neighbours.append((grandchild,
                                    bones[child].head_local, 0.5))
+        major = ("UpperArm", "Forearm", "Thigh", "Shin", "Spine",
+                 "Chest", "Head", "Hips")
         for other, joint, strength in neighbours:
-            radius = min(max(blend_scale * min(lengths[primary],
-                                               lengths[other]),
+            # Never blend across the body midline. Sibling shoulders
+            # and thighs used to steal opposite side influence and
+            # drag deltoids and hips across the torso.
+            if (primary.endswith(".L") and other.endswith(".R")) or \
+                    (primary.endswith(".R") and other.endswith(".L")):
+                continue
+            # Shoulder, elbow, hip and knee seams get a wider, softer
+            # blend than wrists, ankles, jaw and tail roots, so the
+            # big joints fold like flesh instead of hinged parts.
+            is_major = (primary.startswith(major)
+                        and other.startswith(major))
+            radius_scale = 1.38 if is_major else 1.0
+            weight_scale = 0.66 if is_major else 0.52
+            falloff_power = 1.12 if is_major else 1.35
+            radius = min(max(blend_scale * radius_scale
+                             * min(lengths[primary], lengths[other]),
                              min_radius), max_radius)
             dist = (vert.co - joint).length
             if dist < radius:
                 falloff = 1.0 - dist / radius
                 weights[other] = max(weights.get(other, 0.0),
-                                     strength * 0.52 * falloff ** 1.35)
+                                     strength * weight_scale
+                                     * falloff ** falloff_power)
         # Keep the primary plus the three strongest neighbours.
         ranked = sorted(weights.items(),
                         key=lambda item: (item[0] != primary, -item[1]))
@@ -1879,16 +1896,14 @@ def build_monster():
                            0.20 - j*0.03, thorn_mat, group="Chest",
                            verts=7))
     # Chest core: amber weak point in a ring of bone shards and torn hide.
-    hide_sphere("ChestCoreMesh", (0, -1.92, 7.35), (0.58, 0.40, 0.68),
+    hide_sphere("ChestCoreMesh", (0, -1.84, 7.35), (0.50, 0.30, 0.60),
                 core, "Chest", seg=16, rings=12, rough=0.0)
-    P.append(torus("CoreRing", (0, -1.98, 7.35), 0.74, 0.13, bone_mat,
-                   group="Chest"))
     for i in range(8):
         a = i * math.pi / 4 + 0.2
         P.append(spike("CoreShard",
                        (0.78*math.cos(a), -1.95, 7.35 + 0.78*math.sin(a)),
                        (1.08*math.cos(a), -2.02, 7.35 + 1.08*math.sin(a)),
-                       0.12, bone_mat, group="Chest", verts=6))
+                       0.12, thorn_mat, group="Chest", verts=6))
     for a, b in (((-0.62, -2.05, 8.15), (-0.30, -2.12, 7.75)),
                  ((0.66, -2.02, 8.05), (0.34, -2.10, 7.70)),
                  ((-0.55, -1.95, 6.55), (-0.22, -2.02, 6.95))):
@@ -2033,16 +2048,20 @@ def build_monster():
                          group="Shin." + side, verts=13))
         hide_sphere("Calf", (1.48*s, 0.52, 1.90), (0.60, 0.52, 0.85),
                     hide_dark, "Shin." + side)
-        hide_sphere("KneeWeakPoint", (1.35*s, -0.82, 2.78),
-                    (0.34, 0.20, 0.38), weak, "Shin." + side, seg=12,
+        hide_sphere("KneeWeakPoint", (1.35*s, -0.76, 2.78),
+                    (0.30, 0.15, 0.34), weak, "Shin." + side, seg=12,
                     rings=10, rough=0.0)
-        P.append(torus("KneeWeakRing", (1.35*s, -0.86, 2.78), 0.44, 0.09,
-                       bone_mat, group="Shin." + side))
-        hide_sphere("ShinWeakPoint", (1.42*s, -0.66, 1.55),
-                    (0.28, 0.17, 0.34), weak, "Shin." + side, seg=12,
+        hide_sphere("ShinWeakPoint", (1.42*s, -0.60, 1.55),
+                    (0.25, 0.13, 0.30), weak, "Shin." + side, seg=12,
                     rings=10, rough=0.0)
-        P.append(torus("ShinWeakRing", (1.42*s, -0.70, 1.55), 0.38, 0.08,
-                       bone_mat, group="Shin." + side))
+        for j in range(6):
+            a = j * math.pi / 3 + 0.3
+            P.append(spike("WeakRimShard",
+                           (1.35*s + 0.38*math.cos(a), -0.82,
+                            2.78 + 0.38*math.sin(a)),
+                           (1.35*s + 0.52*math.cos(a), -0.95,
+                            2.78 + 0.52*math.sin(a)),
+                           0.07, thorn_mat, group="Shin." + side, verts=5))
         for j in range(3):
             P.append(spike("ShinThorn", (1.45*s, 0.55, 2.35 - j*0.62),
                            (1.45*s, 1.02, 2.62 - j*0.62), 0.17, thorn_mat,
@@ -2095,8 +2114,8 @@ def build_monster():
             part.matrix_world = head_scale @ part.matrix_world
     bpy.context.view_layer.update()
     body = join_parts(P, "GiantMonster")
-    smooth_skin(body, arm, blend_scale=0.60, min_radius=0.20,
-                max_radius=1.15)
+    smooth_skin(body, arm, blend_scale=0.68, min_radius=0.22,
+                max_radius=1.38)
     mod = body.modifiers.new("Armature", "ARMATURE")
     mod.object = arm
     body.parent = arm
@@ -2105,7 +2124,7 @@ def build_monster():
     # counter bob, jaw breathing, tail lag through three bones.
     walk = []
     for frame, pose, offset in gait_keys(
-            48, thigh_amp=26, shin_bend=32, arm_amp=15, arm_bend=16,
+            48, thigh_amp=14, shin_bend=20, arm_amp=15, arm_bend=16,
             lean=9, bob=0.17, roll=4.6, sway=0.17):
         t = (frame - 1) / 48
         swing = math.sin(2 * math.pi * t)
@@ -2191,27 +2210,31 @@ def build_monster():
         (40, {"Hips": (66, 0, -4), "Spine": (14, 0, -3),
               "Chest": (18, 0, -6), "Head": (30, 0, 6), "Jaw": (38, 0, 0),
               "Tail": (-20, 0, 9),
-              "Thigh.L": (-22, 0, 9), "Shin.L": (38, 0, 0),
-              "Thigh.R": (14, 0, -10), "Shin.R": (52, 0, 0),
+              "Thigh.L": (-42, 0, 9), "Shin.L": (34, 0, 0),
+              "Thigh.R": (-30, 0, -10), "Shin.R": (44, 0, 0),
               "UpperArm.L": (-86, -46, 0), "Forearm.L": (-20, 0, 0),
               "UpperArm.R": (-94, 50, 0), "Forearm.R": (-26, 0, 0)},
-         (0.2, -1.15, -3.35)),
+         (0.2, -1.15, -3.20)),
         (54, {"Hips": (76, 0, -3), "Spine": (10, 0, -2),
               "Chest": (12, 0, -5), "Head": (36, 0, 8), "Jaw": (30, 0, 0),
               "Tail": (-26, 0, 6),
-              "Thigh.L": (-16, 0, 10), "Shin.L": (30, 0, 0),
-              "Thigh.R": (20, 0, -11), "Shin.R": (44, 0, 0),
+              "Thigh.L": (-62, 0, 10), "Shin.L": (28, 0, 0),
+              "Foot.L": (36, 0, 0),
+              "Thigh.R": (-54, 0, -11), "Shin.R": (38, 0, 0),
+              "Foot.R": (42, 0, 0),
               "UpperArm.L": (-100, -52, 0), "Forearm.L": (-14, 0, 0),
               "UpperArm.R": (-106, 56, 0), "Forearm.R": (-18, 0, 0)},
-         (0.15, -1.55, -3.75)),
+         (0.15, -1.55, -3.95)),
         (68, {"Hips": (78, 0, -3), "Spine": (9, 0, -2),
               "Chest": (11, 0, -5), "Head": (39, 0, 9), "Jaw": (26, 0, 0),
               "Tail": (-28, 0, 5),
-              "Thigh.L": (-14, 0, 10), "Shin.L": (27, 0, 0),
-              "Thigh.R": (22, 0, -11), "Shin.R": (41, 0, 0),
+              "Thigh.L": (-70, 0, 10), "Shin.L": (26, 0, 0),
+              "Foot.L": (38, 0, 0),
+              "Thigh.R": (-62, 0, -11), "Shin.R": (36, 0, 0),
+              "Foot.R": (44, 0, 0),
               "UpperArm.L": (-102, -53, 0), "Forearm.L": (-12, 0, 0),
               "UpperArm.R": (-108, 57, 0), "Forearm.R": (-16, 0, 0)},
-         (0.15, -1.60, -3.82))])
+         (0.15, -1.60, -4.12))])
     stagger = with_tail([
         (1, {"Chest": (7, 0, 0), "Head": (-7, 0, 0)}, (0, 0, 0)),
         (9, {"Hips": (-8, 0, 6), "Spine": (-8, 0, 4),
@@ -4462,11 +4485,10 @@ def main():
         "toward +Z in Godot; gameplay child yaw PI turns them to aim.",
         "City kit pieces arrive in a preview grid; extract, reset node "
         "translation, and reposition the named nodes when building.",
-        "Monster Death is a forward collapse keyed on the hips; feet can "
-        "clip the ground briefly at the end of the fall.",
-        "Leaf cards are alpha MASK planes; wind sway needs a Godot shader "
-        "reading COLOR_0 red, the weight is baked but no shader ships "
-        "inside the GLB.",
+        "Monster Death is a forward collapse keyed on the hips with "
+        "raised settle and bent knees so feet clear the ground.",
+        "Leaf cards are alpha MASK planes with COLOR_0 red wind weights; "
+        "the Godot foliage wind shader reads them at runtime.",
     ]
     with open(os.path.join(DOCS, "asset_metrics.json"), "w") as fh:
         json.dump(METRICS, fh, indent=2)

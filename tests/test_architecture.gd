@@ -8,19 +8,20 @@ func _init() -> void:
 	_test_orientation_contract()
 	_test_lighting_quality()
 	_test_architecture()
-	finish("ARCHITECTURE", 125)
+	_test_realism_pass()
+	finish("ARCHITECTURE", 149)
 
 
 func _test_version_compare() -> void:
-	check(GameStateRules.VERSION == "0.6.0", "current version is 0.6.0")
+	check(GameStateRules.VERSION == "0.7.0", "current version is 0.7.0")
 	check(UpdateVersion.compare_versions("0.2.0", "0.2.0") == 0, "equal versions")
 	check(UpdateVersion.compare_versions("v0.3.0", "0.2.0") == 1, "newer minor wins")
 	check(UpdateVersion.compare_versions("0.2.0", "0.10.0") == -1,
 		"numeric compare, not string compare")
 	check(UpdateVersion.compare_versions("1.0.0", "0.9.9") == 1, "major wins")
-	check(UpdateVersion.is_newer_version("v0.6.1", GameStateRules.VERSION),
+	check(UpdateVersion.is_newer_version("v0.7.1", GameStateRules.VERSION),
 		"patch release is an update")
-	check(not UpdateVersion.is_newer_version("v0.6.0", GameStateRules.VERSION),
+	check(not UpdateVersion.is_newer_version("v0.7.0", GameStateRules.VERSION),
 		"same release is not an update")
 	check(not UpdateVersion.is_newer_version("v0.1.0", GameStateRules.VERSION),
 		"older release is not an update")
@@ -121,8 +122,68 @@ func _test_architecture() -> void:
 			"res://ui/hud/hud_controller.gd", "res://systems/save/save_manager.gd",
 			"res://systems/updates/update_manager.gd", "res://factories/actor_factory.gd"]:
 		check(FileAccess.file_exists(path), "module exists: %s" % path)
-	check(GameStateRules.VERSION == "0.6.0", "version is 0.6.0")
+	check(GameStateRules.VERSION == "0.7.0", "version is 0.7.0")
 	var old_save = SaveFormat.deserialize_run(
 		JSON.stringify({"version": "0.3.0", "weapon_index": 2, "monster_hp": 3000.0}))
 	check(String(old_save.get("version", "")) == "0.3.0", "0.3.0 save version is preserved")
 	check(int(old_save.get("weapon_index", -1)) == 2, "0.3.0 save weapon index loads")
+
+
+func _test_realism_pass() -> void:
+	var rf = load("res://factories/realism_factory.gd")
+	var asphalt: StandardMaterial3D = rf.asphalt_material()
+	check(asphalt.albedo_texture != null, "asphalt uses albedo map")
+	check(asphalt.normal_enabled and asphalt.normal_texture != null,
+		"asphalt uses normal map")
+	check(asphalt.roughness_texture != null, "asphalt uses roughness map")
+	check(asphalt.uv1_triplanar and asphalt.uv1_world_triplanar,
+		"asphalt uses world triplanar UV")
+	var sidewalk: StandardMaterial3D = rf.sidewalk_material()
+	check(sidewalk.albedo_texture != null and sidewalk.normal_texture != null,
+		"sidewalk uses PBR maps")
+	var sky: ShaderMaterial = rf.sky_material()
+	check(sky.shader != null and sky.shader.code.contains("LIGHT0_DIRECTION"),
+		"sky shader draws sun from light direction")
+	check(sky.shader.code.contains("cloud"), "sky shader has drifting clouds")
+	check(EnvironmentData.LIGHTING_PROFILE["fog_aerial_perspective"] > 0.2,
+		"fog uses aerial perspective")
+	check(EnvironmentData.act_time_of_day(6)["sun_pitch"]
+		> EnvironmentData.act_time_of_day(0)["sun_pitch"],
+		"act time of day lowers the sun")
+	var env_source := FileAccess.get_file_as_string(
+		"res://world/city/environment_generator.gd")
+	check(env_source.contains("TONE_MAPPER_AGX"), "environment uses AgX tonemap")
+	check(env_source.contains("FOG_MODE_DEPTH"), "environment uses depth fog")
+	check(env_source.contains("ReflectionProbe"), "avenue reflection probes exist")
+	check(env_source.contains("old canopy sine is gone"), "rigid canopy rocking is gone")
+	check(env_source.contains("MarketFlameBillboards"),
+		"market fire uses billboard flames")
+	var mesh_source := FileAccess.get_file_as_string(
+		"res://factories/mesh_factory.gd")
+	check(mesh_source.contains("foliage_material"),
+		"leaf materials use foliage wind shader")
+	var actor_source := FileAccess.get_file_as_string(
+		"res://factories/actor_factory.gd")
+	check(actor_source.contains("FissureCrystal"),
+		"weak points are fissure crystals")
+	check(not actor_source.contains("MF.torus(node"),
+		"weak point torus is gone")
+	var low: Dictionary = SettingsRules.quality_profile(0)
+	var high: Dictionary = SettingsRules.quality_profile(2)
+	check(int(low["reflection_probes"]) == 0
+		and not bool(low["occlusion_culling"]),
+		"Android Low skips probes and occlusion")
+	check(int(high["reflection_probes"]) == 5
+		and bool(high["occlusion_culling"]),
+		"High enables probes and occlusion")
+	check(float(low["shadow_normal_bias"]) > float(high["shadow_normal_bias"]),
+		"shadow normal bias scales by quality")
+	var project := FileAccess.get_file_as_string("res://project.godot")
+	check(project.contains("4.8"), "project features match Godot 4.8")
+	check(project.contains("occlusion_culling/use_occlusion_culling=true"),
+		"occlusion culling system enabled")
+	var metrics = JSON.parse_string(FileAccess.get_file_as_string(
+		"res://docs/asset_metrics.json"))
+	check(String(metrics["version"]) == "0.7.0", "asset metrics synced")
+	check(metrics["assets"].has("weapon_railgun"),
+		"asset metrics include new weapons")

@@ -1,6 +1,6 @@
 {
   "generator": "blender/build_starboy_assets.py",
-  "version": "0.4.0",
+  "version": "0.7.0",
   "units": "meters",
   "fps": 24,
   "assets": {
@@ -181,7 +181,7 @@
         "average_influences": 1.495,
         "max_influences": 4
       },
-      "bytes": 884404,
+      "bytes": 887048,
       "forward_godot": "+Z",
       "child_yaw_rad": 3.141592653589793,
       "materials": [
@@ -206,7 +206,27 @@
         "Glove",
         "GadgetCyan",
         "BackpackRed"
-      ]
+      ],
+      "animation_names": [
+        "Aim",
+        "Backpedal",
+        "Dash",
+        "Death",
+        "Equip",
+        "Hurt",
+        "Idle",
+        "Jump",
+        "Landing",
+        "Reload",
+        "Run",
+        "Shoot",
+        "StrafeLeft",
+        "StrafeRight",
+        "TurnLeft",
+        "TurnRight",
+        "Walk"
+      ],
+      "embedded_images": 0
     },
     "giant_monster": {
       "file": "assets/models/giant_monster.glb",
@@ -217,7 +237,7 @@
       "object_triangles": {
         "GiantMonster": 29664
       },
-      "triangles": 29664,
+      "triangles": 28776,
       "bbox_min": [
         -3.121,
         -3.577,
@@ -324,13 +344,13 @@
         }
       },
       "skinning": {
-        "vertices": 15216,
-        "multi_influence_vertices": 3718,
-        "multi_influence_fraction": 0.2443,
-        "average_influences": 1.314,
+        "vertices": 14796,
+        "multi_influence_vertices": 6988,
+        "multi_influence_fraction": 0.4723,
+        "average_influences": 1.668,
         "max_influences": 4
       },
-      "bytes": 2385180,
+      "bytes": 2388592,
       "forward_godot": "+Z",
       "child_yaw_rad": 0.0,
       "images": [
@@ -421,7 +441,20 @@
         "MonsterMouth",
         "MonsterTongue",
         "WeakPoint"
-      ]
+      ],
+      "animation_names": [
+        "Attack",
+        "Climb",
+        "Death",
+        "Enrage",
+        "Hurt",
+        "Idle",
+        "Kneel",
+        "Stagger",
+        "Throw",
+        "Walk"
+      ],
+      "embedded_images": 9
     },
     "npc_a": {
       "file": "assets/models/npc_a.glb",
@@ -540,7 +573,7 @@
         "average_influences": 1.517,
         "max_influences": 4
       },
-      "bytes": 284312,
+      "bytes": 284860,
       "forward_godot": "+Z",
       "child_yaw_rad": 3.141592653589793,
       "materials": [
@@ -551,7 +584,19 @@
         "NPC_A_RiggedDark",
         "NPC_A_RiggedSkin",
         "NPC_A_RiggedHair"
-      ]
+      ],
+      "animation_names": [
+        "Chat",
+        "Fall",
+        "Idle",
+        "Panic",
+        "Phone",
+        "Point",
+        "Run",
+        "Walk",
+        "Wave"
+      ],
+      "embedded_images": 0
     },
     "npc_b": {
       "file": "assets/models/npc_b.glb",
@@ -669,7 +714,7 @@
         "average_influences": 1.606,
         "max_influences": 4
       },
-      "bytes": 288004,
+      "bytes": 287452,
       "forward_godot": "+Z",
       "child_yaw_rad": 3.141592653589793,
       "materials": [
@@ -680,7 +725,19 @@
         "NPC_B_RiggedSkin",
         "NPC_B_RiggedDark",
         "NPC_B_RiggedHair"
-      ]
+      ],
+      "animation_names": [
+        "Chat",
+        "Fall",
+        "Idle",
+        "Panic",
+        "Phone",
+        "Point",
+        "Run",
+        "Walk",
+        "Wave"
+      ],
+      "embedded_images": 0
     },
     "npc_c": {
       "file": "assets/models/npc_c.glb",
@@ -798,7 +855,7 @@
         "average_influences": 1.555,
         "max_influences": 4
       },
-      "bytes": 304636,
+      "bytes": 303536,
       "forward_godot": "+Z",
       "child_yaw_rad": 3.141592653589793,
       "materials": [
@@ -809,7 +866,19 @@
         "NPC_C_RiggedWhite",
         "NPC_C_RiggedDark",
         "NPC_C_RiggedHair"
-      ]
+      ],
+      "animation_names": [
+        "Chat",
+        "Fall",
+        "Idle",
+        "Panic",
+        "Phone",
+        "Point",
+        "Run",
+        "Walk",
+        "Wave"
+      ],
+      "embedded_images": 0
     },
     "npc_d": {
       "file": "assets/models/npc_d.glb",
@@ -928,7 +997,7 @@
         "average_influences": 1.721,
         "max_influences": 4
       },
-      "bytes": 295032,
+      "bytes": 294900,
       "forward_godot": "+Z",
       "child_yaw_rad": 3.141592653589793,
       "materials": [
@@ -939,7 +1008,19 @@
         "NPC_D_RiggedSkin",
         "NPC_D_RiggedDark",
         "NPC_D_RiggedHair"
-      ]
+      ],
+      "animation_names": [
+        "Chat",
+        "Fall",
+        "Idle",
+        "Panic",
+        "Phone",
+        "Point",
+        "Run",
+        "Walk",
+        "Wave"
+      ],
+      "embedded_images": 0
     },
     "npc_e": {
       "file": "assets/models/npc_e.glb",
@@ -1058,7 +1139,7 @@
         "average_influences": 1.473,
         "max_influences": 4
       },
-      "bytes": 294744,
+      "bytes": 294748,
       "forward_godot": "+Z",
       "child_yaw_rad": 3.141592653589793,
       "materials": [
@@ -1069,7 +1150,19 @@
         "NPC_E_RiggedDark",
         "NPC_E_RiggedSkin",
         "NPC_E_RiggedHair"
-      ]
+      ],
+      "animation_names": [
+        "Chat",
+        "Fall",
+        "Idle",
+        "Panic",
+        "Phone",
+        "Point",
+        "Run",
+        "Walk",
+        "Wave"
+      ],
+      "embedded_images": 0
     },
     "weapon_bazooka": {
       "file": "assets/models/weapons/bazooka.glb",
@@ -1106,7 +1199,8 @@
         "LaserCyan",
         "WeaponDark",
         "WeaponYellow"
-      ]
+      ],
+      "embedded_images": 0
     },
     "weapon_rocket_launcher": {
       "file": "assets/models/weapons/rocket_launcher.glb",
@@ -1143,7 +1237,8 @@
         "WeaponWhite",
         "Olive",
         "LaserCyan"
-      ]
+      ],
+      "embedded_images": 0
     },
     "weapon_laser": {
       "file": "assets/models/weapons/laser.glb",
@@ -1179,7 +1274,8 @@
         "WeaponYellow",
         "WeaponDark",
         "Gunmetal"
-      ]
+      ],
+      "embedded_images": 0
     },
     "weapon_sniper": {
       "file": "assets/models/weapons/sniper.glb",
@@ -1214,7 +1310,8 @@
         "Olive",
         "WeaponDark",
         "LaserCyan"
-      ]
+      ],
+      "embedded_images": 0
     },
     "weapon_shotgun": {
       "file": "assets/models/weapons/shotgun.glb",
@@ -1250,7 +1347,8 @@
         "WeaponDark",
         "WeaponOrange",
         "WeaponRed"
-      ]
+      ],
+      "embedded_images": 0
     },
     "weapon_bow": {
       "file": "assets/models/weapons/bow.glb",
@@ -1287,7 +1385,8 @@
         "Tan",
         "Steel",
         "WeaponRed"
-      ]
+      ],
+      "embedded_images": 0
     },
     "weapon_sword": {
       "file": "assets/models/weapons/sword.glb",
@@ -1322,7 +1421,8 @@
         "WeaponYellow",
         "WeaponBlue",
         "WeaponDark"
-      ]
+      ],
+      "embedded_images": 0
     },
     "city_kit": {
       "file": "assets/models/city_kit.glb",
@@ -1719,7 +1819,64 @@
         "BlossomWindAlpha",
         "PineNeedlesWindAlpha",
         "PalmFrondsWindAlpha"
-      ]
+      ],
+      "embedded_images": 29
+    },
+    "weapon_minigun": {
+      "file": "assets/models/weapons/minigun.glb",
+      "triangles": 1940,
+      "bytes": 67848,
+      "materials": [
+        "Gunmetal",
+        "WeaponDark",
+        "Steel",
+        "WeaponYellow",
+        "Olive",
+        "WeaponRed"
+      ],
+      "embedded_images": 0
+    },
+    "weapon_grenade_launcher": {
+      "file": "assets/models/weapons/grenade_launcher.glb",
+      "triangles": 1808,
+      "bytes": 59180,
+      "materials": [
+        "Olive",
+        "Gunmetal",
+        "GrenadeGreen",
+        "WeaponDark",
+        "WeaponYellow",
+        "Tan"
+      ],
+      "embedded_images": 0
+    },
+    "weapon_railgun": {
+      "file": "assets/models/weapons/railgun.glb",
+      "triangles": 2128,
+      "bytes": 64372,
+      "materials": [
+        "Gunmetal",
+        "Steel",
+        "RailViolet",
+        "WeaponWhite",
+        "WeaponDark"
+      ],
+      "embedded_images": 0
+    },
+    "weapon_cryo_cannon": {
+      "file": "assets/models/weapons/cryo_cannon.glb",
+      "triangles": 1468,
+      "bytes": 51760,
+      "materials": [
+        "WeaponWhite",
+        "Steel",
+        "CryoIce",
+        "LaserCyan",
+        "WeaponBlue",
+        "WeaponDark",
+        "Gunmetal"
+      ],
+      "embedded_images": 0
     }
   },
   "textures": {
@@ -2058,8 +2215,8 @@
       "embedded_bytes": 91281
     }
   },
-  "total_triangles": 106282,
-  "total_bytes": 8532232,
+  "total_triangles": 112738,
+  "total_bytes": 8780216,
   "npc_usage": "Load npc_a.glb through npc_e.glb per civilian; each has its own rig, secondary bones and Idle Walk Run Panic Fall Phone Chat Wave Point clips. NPC_A and NPC_B inside city_kit.glb stay as static backdrop figures for compatibility.",
   "city_usage": "Extract city_kit.glb nodes by name, reset the preview grid node translation to zero, then place the piece; every origin is its ground center. Buildings cars and props face +Z in Godot: east side of a Z avenue yaw -PI/2, west side yaw +PI/2. NPC_A and NPC_B face +Z, child yaw PI. Loading shows the preview grid.",
   "orientation": {
@@ -2068,14 +2225,14 @@
     "city_buildings_cars_props": "face +Z in Godot, east yaw -PI/2, west yaw +PI/2 on a Z avenue",
     "road_segment": "length along Godot Z, 9 m carriageway along X"
   },
-  "tree_wind": "COLOR_0 red channel is wind sway weight, 0 at trunk and roots, 1 at leaf card tips. Leaf materials are alpha MASK: LeavesWindAlpha, LeavesLightWindAlpha, BlossomWindAlpha, PineNeedlesWindAlpha, PalmFrondsWindAlpha.",
+  "tree_wind": "COLOR_0 red channel is wind sway weight, 0 at trunk and roots, 1 at leaf card tips. The Godot foliage wind shader reads it at runtime with gust and flutter. Leaf materials are alpha MASK: LeavesWindAlpha, LeavesLightWindAlpha, BlossomWindAlpha, PineNeedlesWindAlpha, PalmFrondsWindAlpha.",
   "limitations": [
-    "Smooth skinning blends two to four influences at major joints; parts are still joined primitives, so silhouettes stay stylized and extreme poses can pinch at elbows and knees.",
+    "Smooth skinning blends two to four influences at major joints, wider and softer at shoulder, elbow, hip and knee since 0.7.0; parts are still joined primitives, so silhouettes stay stylized and extreme poses can pinch.",
     "No facial blendshapes or cloth simulation; scarf, backpack, hair, ears, bags and hands ride secondary bones with keyed lag plus runtime spring motion in the actor factory.",
     "Monster and city textures are procedural and embedded in the GLB files; the largest texture is 1024 px, so Android VRAM stays bounded. Godot import compression still applies on export.",
     "Weapons are separate GLB files with grip origins and muzzles toward +Z in Godot; gameplay child yaw PI turns them to aim.",
     "City kit pieces arrive in a preview grid; extract, reset node translation, and reposition the named nodes when building.",
-    "Monster Death is a forward collapse keyed on the hips; feet can clip the ground briefly at the end of the fall.",
-    "Leaf cards are alpha MASK planes; wind sway needs a Godot shader reading COLOR_0 red, the weight is baked but no shader ships inside the GLB."
+    "Monster Death is a forward collapse keyed on the hips with raised settle and bent knees so feet clear the ground.",
+    "Leaf cards are alpha MASK planes with COLOR_0 red wind weights; the Godot foliage wind shader reads them at runtime."
   ]
 }

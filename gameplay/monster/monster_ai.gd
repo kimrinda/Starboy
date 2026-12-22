@@ -308,10 +308,14 @@ func _update_monster(delta: float) -> void:
 		monster_controller.death_timer += delta
 		if monster_controller.monster.get("glb", false):
 			ActorFactory.play_clip(monster_controller.monster, "Death", 0.8)
-		monster_controller.monster_root.rotation.x = lerpf(monster_controller.monster_root.rotation.x, -1.25,
-			1.0 - exp(-1.6 * delta))
-		monster_controller.monster_root.position.y = lerpf(monster_controller.monster_root.position.y, -2.0,
-			1.0 - exp(-1.2 * delta))
+		# The Death clip owns the collapse. Rotating and lowering the
+		# root on top of it buried the body through the street.
+		monster_controller.monster_root.rotation.x = lerpf(
+			monster_controller.monster_root.rotation.x, 0.0,
+			1.0 - exp(-3.0 * delta))
+		monster_controller.monster_root.position.y = lerpf(
+			monster_controller.monster_root.position.y, 0.0,
+			1.0 - exp(-3.0 * delta))
 		return
 	if game_state.state == "playing":
 		_run_director(delta)

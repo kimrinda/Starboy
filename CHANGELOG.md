@@ -8,6 +8,75 @@ matches the release tag.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-22
+
+### Added
+
+- Realism pass from the 0.5.0 technical audit, verified against 0.6.0
+  first so contact destruction, camera facade collision, sole probes,
+  new weapons, NPC upper blend, touch claims and aimed spread were not
+  redone. Roads, sidewalks, plaza, curbs and gutters now use the city
+  kit PBR albedo, normal and roughness maps with world triplanar UVs,
+  worn paint, tire wear, patches and low roughness puddles instead of
+  flat plastic colors. Road markings, manholes, drains and patches sit
+  at separated heights so coplanar z fighting and shadow moire drop.
+- Procedural sky shader with gradient, sun disc, halo and drifting
+  clouds replaces the floating sphere clouds. Depth fog with aerial
+  perspective separates foreground, midground and skyline, AgX
+  tonemapping keeps color natural, and the sun, fog and sky warm
+  gradually across the seven acts without reaching night.
+- Foliage wind shader reads the baked COLOR red weights with gust and
+  leaf flutter. Rigid canopy rocking is gone. Contact shadows are soft
+  radial gradients.
+- Billboard flipbook VFX for smoke, fire, dust, blood and sparks.
+  Market fire is flame, smoke and ember billboards with flicker light.
+  Scorch and blood pools are soft conforming quads that grow and fade.
+  Shockwaves and roar rings are shaped ring textures. The missing
+  debris particle pool and railgun sparks pool now exist.
+- Reflection probes along the avenue on Medium and High, glass and car
+  paint material audit, and box occluders on buildings with occlusion
+  culling on Medium and High. Android Low skips both.
+- Weak points are recessed emissive fissure crystals with Fresnel
+  pulse, crack lines and broken dark rims. The fried egg sphere and
+  torus markers are gone from runtime and from the monster model.
+- Destruction reads as collapse, not squash. Buildings lean, reveal a
+  ruined shell of pancaked slabs, columns, rebar and rubble, and settle
+  a short distance into their own rubble skirt behind base dust
+  plumes. Props topple, cars tilt on crushed suspension, roads crack
+  in place. Debris settles at zone or raycast ground height, bounces
+  with friction, rests and fades.
+- Camera frames the monster head with dynamic pullback, FOV and pivot
+  lift near the giant, bounded while aiming. Shake is smooth
+  rotational trauma noise with roll. Camera collision is a sphere
+  sweep with ray fallback and asymmetric smoothing.
+- Audio DSP in the predefined bus layout: master glue compressor and
+  limiter, urban reverb send for world sounds, distance and occlusion
+  lowpass routing, pause and low health muffle, and Doppler pitch for
+  thrown cars and traffic. Roar, stomp, crumble, flesh, glass, scream,
+  honk and car alarm route through positional audio. Footsteps are
+  timed by stride length and landing thuds by fall speed. All sound
+  stays original synthesis; no external foley files are distributed.
+
+### Changed
+
+- Shadow splits, bias, normal bias, blur, atlas and filter quality
+  scale per quality tier. Monster skinning blends wider and softer at
+  shoulder, elbow, hip and knee, and the Death collapse settles with
+  bent knees so feet clear the ground. Project metadata, asset
+  metrics and version fields are synced to 0.7.0 and Godot 4.8.
+- Shin weak points carry hit zones, arm zones ride the real forearm
+  segments, body and armor zones follow spine and chest markers so
+  kneeling leaves no invisible hit volume, forearm contact segments
+  stay on their own side without Hand bones, skinning never blends
+  across the body midline, monster gait stride matches ground speed,
+  and the Death clip owns the collapse without root burial.
+- Renderer stays GL Compatibility on Windows and Android. A split
+  Forward+ Windows build was audited and skipped for this release:
+  one project export, shader compatibility and Android fallback could
+  not be proven safely in the same batch, and every realism item here
+  works inside Compatibility. Android Low keeps its render scale,
+  particle scale and effect caps.
+
 ## [0.6.0] - 2026-12-22
 
 ### Added
@@ -407,7 +476,8 @@ matches the release tag.
   shots pass through buildings, and balance still needs device
   playtesting.
 
-[Unreleased]: https://github.com/kimrinda/Starboy/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/kimrinda/Starboy/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.7.0
 [0.6.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.6.0
 [0.5.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.5.0
 [0.4.1]: https://github.com/kimrinda/Starboy/releases/tag/v0.4.1

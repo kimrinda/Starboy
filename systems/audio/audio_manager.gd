@@ -30,10 +30,16 @@ const MAX_DISTANCE: Dictionary = {3: 420.0, 2: 260.0, 1: 150.0, 0: 90.0}
 
 var game_state: Node
 var monster_controller: Node
+var player_state: Node
+var _listener_position := Vector3.ZERO
+var _listener_velocity := Vector3.ZERO
+var _dsp_timer := 0.0
+var _dsp_state := ""
 
 func setup(dependencies: Dictionary) -> void:
 	game_state = dependencies["state"]
 	monster_controller = dependencies.get("monster")
+	player_state = dependencies.get("player_state")
 
 var music_player: AudioStreamPlayer
 var _music_players: Array = []
@@ -135,7 +141,7 @@ func build_pool() -> void:
 	# simultaneous voice count deliberately small.
 	for i in int(limits["positional"]):
 		var player3d := AudioStreamPlayer3D.new()
-		player3d.bus = "SFX" if AudioServer.get_bus_index("SFX") >= 0 else "Master"
+		player3d.bus = "World" if AudioServer.get_bus_index("World") >= 0 else "SFX"
 		player3d.attenuation_model = \
 			AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 		player3d.unit_size = 6.0
@@ -294,6 +300,88 @@ func _pick_voice(pool: Array, priority: int, positional: bool) -> Node:
 	return best
 
 
+## Bus choice for a world sound. Occlusion wins, then distance.
+## Pure so tests can pin the routing without an audio device.
+static func bus_for(distance: float, occluded: bool) -> String:
+	if occluded:
+		return "Occluded"
+	if distance > 55.0:
+		return "Distant"
+	return "World"
+
+
+## Doppler pitch factor for a moving source, clamped so thrown cars
+## and traffic bend pitch without cartoon chipmunk extremes.
+static func doppler_pitch(source_position: Vector3,
+		source_velocity: Vector3, listener_position: Vector3,
+		listener_velocity: Vector3) -> float:
+	var to_listener := listener_position - source_position
+	var distance := to_listener.length()
+	if distance < 0.5:
+		return 1.0
+	var direction := to_listener / distance
+	var closing := source_velocity.dot(direction) \
+		- listener_velocity.dot(direction)
+	var speed_of_sound := 343.0
+	var factor := speed_of_sound / maxf(speed_of_sound - closing, 120.0)
+	return clampf(factor, 0.85, 1.18)
+
+
+func _listener() -> Vector3:
+	if player_state != null and player_state.camera != null:
+		return player_state.camera.global_position
+	return _listener_position
+
+
+func _is_occluded(position: Vector3, distance: float) -> bool:
+	if player_state == null or player_state.camera == null \
+			or player_state.player == null or distance < 9.0:
+		return false
+	var from: Vector3 = player_state.camera.global_position
+	var query := PhysicsRayQueryParameters3D.create(from, position, 1)
+	query.exclude = [player_state.player.get_rid()]
+	var hit: Dictionary = player_state.player.get_world_3d() \
+		.direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return false
+	return from.distance_to(hit["position"]) < distance * 0.90
+
+
+## Pause and low health muffle through the predefined Music and SFX
+## lowpass inserts. Only effect parameters change at runtime. The
+## bus graph itself is never mutated while audio may be running.
+func _update_dsp_state(delta: float) -> void:
+	_dsp_timer -= delta
+	if _dsp_timer > 0.0 or game_state == null:
+		return
+	_dsp_timer = 0.20
+	var state := "open"
+	if String(game_state.state) == "paused":
+		state = "paused"
+	elif player_state != null and float(player_state.player_hp) < 30.0 \
+			and String(game_state.state) == "playing":
+		state = "low_hp"
+	if state == _dsp_state:
+		return
+	_dsp_state = state
+	var music_cutoff := 18000.0
+	var sfx_cutoff := 18000.0
+	if state == "paused":
+		music_cutoff = 900.0
+		sfx_cutoff = 1500.0
+	elif state == "low_hp":
+		music_cutoff = 5200.0
+		sfx_cutoff = 6800.0
+	for pair in [["Music", music_cutoff], ["SFX", sfx_cutoff]]:
+		var bus_index := AudioServer.get_bus_index(String(pair[0]))
+		if bus_index < 0:
+			continue
+		for effect_index in AudioServer.get_bus_effect_count(bus_index):
+			var effect := AudioServer.get_bus_effect(bus_index, effect_index)
+			if effect is AudioEffectLowPassFilter:
+				(effect as AudioEffectLowPassFilter).cutoff_hz = float(pair[1])
+
+
 func play_sound(effect: String, volume_db: float = 0.0,
 		pitch: float = 1.0) -> bool:
 	if audio_pool.is_empty():
@@ -317,10 +405,12 @@ func play_sound(effect: String, volume_db: float = 0.0,
 	return true
 
 
-## World SFX with distance attenuation and stereo pan from the listener.
+## World SFX with distance attenuation, urban reverb send, distance
+## and occlusion lowpass routing, and Doppler for moving sources.
 func play_at(effect: String, position: Vector3,
 		volume_db: float = 0.0, pitch: float = 1.0,
-		priority_override: int = -1) -> bool:
+		priority_override: int = -1,
+		source_velocity: Vector3 = Vector3.ZERO) -> bool:
 	if positional_pool.is_empty():
 		return play_sound(effect, volume_db, pitch)
 	var priority := _priority_of(effect, priority_override)
@@ -328,11 +418,19 @@ func play_at(effect: String, position: Vector3,
 		positional_pool, priority, true)
 	if node == null:
 		return false
+	var listener := _listener()
+	var distance := listener.distance_to(position)
+	var occluded := priority >= 1 and _is_occluded(position, distance)
+	var bus := bus_for(distance, occluded)
+	node.bus = bus if AudioServer.get_bus_index(bus) >= 0 else "SFX"
 	node.global_position = position
 	_assign_stream(node,
 		Synth.get_stream_variant(effect, _next_variant(effect)))
 	node.volume_db = volume_db + _rng.randf_range(-0.7, 0.7)
-	node.pitch_scale = _safe_pitch(pitch * _rng.randf_range(0.96, 1.04))
+	var doppler := doppler_pitch(position, source_velocity, listener,
+		_listener_velocity)
+	node.pitch_scale = _safe_pitch(pitch * doppler
+		* _rng.randf_range(0.96, 1.04))
 	node.max_distance = float(MAX_DISTANCE[priority])
 	node.unit_size = 9.0 if priority >= 3 else 6.0
 	node.set_meta("priority", priority)
@@ -362,6 +460,14 @@ func play_building_creak(position: Vector3,
 # --- Director tick and prewarm ------------------------------------------------
 
 func _process(delta: float) -> void:
+	if player_state != null and player_state.camera != null and delta > 0.0:
+		var camera_position: Vector3 = player_state.camera.global_position
+		if _listener_position != Vector3.ZERO:
+			_listener_velocity = (camera_position - _listener_position) / delta
+			if _listener_velocity.length() > 40.0:
+				_listener_velocity = _listener_velocity.limit_length(40.0)
+		_listener_position = camera_position
+	_update_dsp_state(delta)
 	if game_state == null:
 		return
 	var state := String(game_state.state)

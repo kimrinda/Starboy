@@ -12,7 +12,8 @@ func _init() -> void:
 	_test_loop_bounds()
 	_test_voice_limits_and_safe_mode()
 	_test_bus_layout_and_project_settings()
-	finish("AUDIO", 48)
+	_test_dsp_routing()
+	finish("AUDIO", 62)
 
 
 func _check_stream(stream: AudioStreamWAV, label: String) -> void:
@@ -86,3 +87,35 @@ func _test_bus_layout_and_project_settings() -> void:
 		"active streams keep explicit references")
 	check(manager_source.contains("player.stop()"),
 		"players stop before stream replacement")
+
+
+func _test_dsp_routing() -> void:
+	var layout := FileAccess.get_file_as_string(
+		"res://default_bus_layout.tres")
+	for bus_name in ["World", "Distant", "Occluded"]:
+		check(layout.contains(bus_name), "bus layout defines " + bus_name)
+	check(layout.contains("AudioEffectLimiter"), "master limiter exists")
+	check(layout.contains("AudioEffectReverb"), "urban reverb exists")
+	check(layout.contains("AudioEffectLowPassFilter"),
+		"lowpass inserts exist")
+	check(AudioManagerScript.bus_for(10.0, false) == "World",
+		"near sound routes to World")
+	check(AudioManagerScript.bus_for(80.0, false) == "Distant",
+		"far sound routes to Distant")
+	check(AudioManagerScript.bus_for(10.0, true) == "Occluded",
+		"blocked sound routes to Occluded")
+	var approaching := AudioManagerScript.doppler_pitch(
+		Vector3(0, 0, 30), Vector3(0, 0, -25), Vector3.ZERO, Vector3.ZERO)
+	var receding := AudioManagerScript.doppler_pitch(
+		Vector3(0, 0, 30), Vector3(0, 0, 25), Vector3.ZERO, Vector3.ZERO)
+	check(approaching > 1.0, "approaching source pitches up")
+	check(receding < 1.0, "receding source pitches down")
+	check(AudioManagerScript.doppler_pitch(Vector3.ZERO,
+		Vector3(0, 0, -500), Vector3(0, 0, 10), Vector3.ZERO) <= 1.18,
+		"doppler pitch is clamped")
+	var manager_source := FileAccess.get_file_as_string(
+		"res://systems/audio/audio_manager.gd")
+	check(manager_source.contains("_update_dsp_state"),
+		"pause and low HP lowpass state exists")
+	check(not manager_source.contains("AudioServer.add_bus_effect"),
+		"DSP graph is predefined, never mutated at runtime")
