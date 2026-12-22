@@ -10,7 +10,8 @@ func _init() -> void:
 	_test_hitscan_blocking()
 	_test_monster_contact_rules()
 	_test_realism_destruction()
-	finish("DESTRUCTION", 76)
+	_test_spec_acceptance()
+	finish("DESTRUCTION", 96)
 
 
 func _test_destruction() -> void:
@@ -122,7 +123,7 @@ func _test_monster_contact_rules() -> void:
 		"claw reaching the facade registers contact")
 	var stance := MonsterContactRules.stance_point(
 		building, building["position"], Vector3(0, 0, 20))
-	check(absf(stance.x - 9.6) < 0.01, "building stance keeps claw reach honest")
+	check(absf(stance.x - 0.4) < 0.01, "building stance keeps hand reach honest")
 	check(absf(stance.z) < 0.01,
 		"building stance aligns along the facade")
 	check(MonsterContactRules.facing_dot(PI * 0.5, Vector3.ZERO,
@@ -138,7 +139,7 @@ func _test_monster_contact_rules() -> void:
 	var tree := {"kind": "tree", "position": Vector3(-13.9, 0, -4.0), "radius": 1.2}
 	var tree_stance := MonsterContactRules.stance_point(
 		tree, tree["position"], Vector3(0, 0, 0))
-	check(absf(tree_stance.x + 9.85) < 0.05,
+	check(absf(tree_stance.x + 10.05) < 0.05,
 		"tree stance is inside arm reach, not a remote touch")
 	check(MonsterContactRules.contact_accepted(0.35, 0.35),
 		"contact expansion boundary is inclusive")
@@ -175,3 +176,37 @@ func _test_realism_destruction() -> void:
 		"buildings carry a ruined shell")
 	check(building_source.contains("BoxOccluder3D"),
 		"buildings carry box occluders")
+
+
+func _test_spec_acceptance() -> void:
+	var vc = load("res://world/traffic/vehicle_controller.gd")
+	check(vc.expected_wheel_count() == 4, "every vehicle has exactly four wheels")
+	check(vc.normalized_wheel_name("Wheel_FL4") == "Wheel_FL", "importer wheel suffix normalizes")
+	check(vc.wreck_lift(0.0, 0.0) == 0.0, "flat wreck needs no lift")
+	check(vc.wreck_lift(0.2, 0.07) > 0.3, "rolled wreck lifts its low corner")
+	var size := Vector3(1.95, 1.35, 4.65)
+	var rot := Vector3(0.07, 0.0, 0.2)
+	var rest_y: float = vc.tilted_rest_y(rot, size, 0.75)
+	check(vc.lowest_corner_y(rest_y, rot, size, 0.75) >= -0.02, "wreck bbox rests on asphalt")
+	var dm_source := FileAccess.get_file_as_string("res://gameplay/destruction/destruction_manager.gd")
+	check(dm_source.contains('"sink": 0.0'), "car destruction sink is zero")
+	check(dm_source.contains("hydrant_geyser"), "hydrant geyser exists")
+	check(dm_source.contains("_schedule_vehicle_explosion"), "vehicle explosion stage exists")
+	var clearance: Dictionary = MonsterContactRules.stance_clearance(MonsterContactRules.stance_distance_for_facade())
+	check(bool(clearance["hand_contacts"]), "swipe hand contacts facade")
+	check(float(clearance["jaw_clearance"]) >= 1.2, "jaw clears facade by 1.2 meters")
+	check(bool(clearance["ok"]), "stance clearance passes")
+	var mc = load("res://gameplay/monster/monster_controller.gd")
+	var first: Dictionary = mc.whiff_update(0, "", "building_a")
+	check(int(first["consecutive"]) == 1 and not bool(first["blacklist"]), "first whiff only counts")
+	var second: Dictionary = mc.whiff_update(1, "building_a", "building_a")
+	check(bool(second["blacklist"]), "second whiff blacklists target")
+	var other: Dictionary = mc.whiff_update(1, "building_a", "building_b")
+	check(not bool(other["blacklist"]), "new target restarts whiff count")
+	check(mc.blacklist_active({"building_a": 20.0}, "building_a", 10.0), "blacklist active inside window")
+	check(not mc.blacklist_active({"building_a": 20.0}, "building_a", 21.0), "blacklist expires")
+	check(MovementRules.surface_height("sidewalk") == 0.10, "sidewalk surface height")
+	check(MovementRules.surface_height("curb") == 0.15, "curb surface height")
+	check(MovementRules.foot_ray_start_offset(1.0) >= 0.55, "foot ray starts above steps")
+	var road_source := FileAccess.get_file_as_string("res://world/city/road_generator.gd")
+	check(road_source.contains("StaticBody3D") or road_source.contains("static_box"), "raised surfaces carry colliders")

@@ -124,21 +124,48 @@ func _update_projectiles(delta: float) -> void:
 			flame.scale = Vector3(1.0, flicker, 1.0)
 		proj["trail_timer"] = float(proj["trail_timer"]) - delta
 		if float(proj["trail_timer"]) <= 0.0:
+			# Trail density follows the quality particle budget, so
+			# Android Low keeps the ribbon read with fewer segments.
+			var budget: float = effect_manager.effect_budget_scale() \
+				if effect_manager.has_method("effect_budget_scale") \
+				else 1.0
+			var interval_scale := lerpf(1.9, 1.0, budget)
 			if weapon_id in ["bazooka", "rocket"]:
-				proj["trail_timer"] = 0.045
-				effect_manager._spawn_effect("smoke", node.position - velocity.normalized() * 0.6,
-					Color(0.68, 0.67, 0.64, 0.36), 0.6, 1.15)
-				if game_state.rng.randf() < 0.5:
-					effect_manager._spawn_effect("glow", node.position
-						- velocity.normalized() * 0.7,
-						Color(1.0, 0.62, 0.25), 0.5, 0.18)
+				proj["trail_timer"] = 0.045 * interval_scale
+				var back := -velocity.normalized()
+				# Spiral offset: rocket turbulence curls harder than
+				# the heavier bazooka shell.
+				var side := Vector3.UP.cross(velocity.normalized())
+				if side.length() < 0.01:
+					side = Vector3.RIGHT
+				side = side.normalized()
+				var curl := sin(float(proj["roll"]) * 2.0) \
+					* (0.22 if weapon_id == "rocket" else 0.1)
+				effect_manager.spawn_smoke_ribbon(
+					node.position + back * 0.6 + side * curl
+						+ Vector3(0, cos(float(proj["roll"]) * 2.0)
+							* curl * 0.6, 0),
+					back * 1.4 + Vector3(0, 0.55, 0),
+					Color(0.68, 0.67, 0.64, 0.36),
+					0.72 if weapon_id == "bazooka" else 0.55, 1.2)
+				# Exhaust flare at the motor mouth.
+				effect_manager._spawn_effect("glow",
+					node.position + back * 0.75,
+					Color(1.0, 0.62, 0.25),
+					0.55 if weapon_id == "bazooka" else 0.45, 0.16)
 			elif weapon_id == "grenade":
-				proj["trail_timer"] = 0.07
+				proj["trail_timer"] = 0.07 * interval_scale
 				effect_manager._spawn_effect("glow", node.position, Color(0.62, 1.0, 0.38), 0.28, 0.16)
+				effect_manager._spawn_effect("sparks", node.position,
+					Color(0.75, 1.0, 0.45), 0.22, 0.2)
 			else:
-				proj["trail_timer"] = 0.06
-				effect_manager._spawn_effect("puff", node.position,
-					Color(0.65, 1.0, 0.55, 0.45), 0.3, 0.35)
+				# Bow arrow energy trail, brighter at full draw.
+				proj["trail_timer"] = 0.05 * interval_scale
+				var charge := float(weapon.get("charge_fraction", 0.0))
+				effect_manager._spawn_effect("puff",
+					node.position - velocity.normalized() * 0.35,
+					Color(0.65, 1.0, 0.55, 0.35 + charge * 0.3),
+					0.3 + charge * 0.22, 0.38)
 		var exploded := false
 		if monster_controller.monster_state != "dead":
 			for zone in monster_combat._monster_zones():
@@ -162,7 +189,8 @@ func _update_projectiles(delta: float) -> void:
 				velocity.x *= 0.72
 				velocity.z *= 0.72
 				proj["velocity"] = velocity
-				audio_manager.play_sound("thock", -9.0, 1.35)
+				audio_manager.play_at("grenade_bounce", node.position,
+					-9.0, 1.0, 0)
 				effect_manager.burst_kind("dust", node.position)
 			else:
 				exploded = true
@@ -224,16 +252,29 @@ func _explode(point: Vector3, weapon: Dictionary) -> void:
 			monster_combat._damage_monster(damage, best_zone, point, String(weapon["id"]), best_part)
 		_collateral_at(point, weapon, splash)
 	else:
-		audio_manager.play_sound("thock", -6.0)
 		effect_manager.burst_kind("sparks", point)
 		var hit_monster := false
 		if monster_controller.monster_state != "dead":
 			for zone in monster_combat._monster_zones():
 				var center: Vector3 = zone["center"]
 				if point.distance_to(center) <= float(zone["radius"]) + 1.2:
+					if String(zone["zone"]) == "armor":
+						audio_manager.play_at("armor_hit", point,
+							-8.0, 1.1, 1)
+					else:
+						audio_manager.play_at("flesh_hit", point,
+							-7.0, 1.1, 1)
+					if player_combat != null \
+							and player_combat.has_method(
+								"_weak_point_feedback"):
+						player_combat._weak_point_feedback(weapon,
+							point, String(zone["zone"]),
+							String(zone.get("part", "")))
 					monster_combat._damage_monster(float(weapon["damage"]), String(zone["zone"]), point, String(weapon["id"]), String(zone.get("part", "")))
 					hit_monster = true
 					break
+		if not hit_monster:
+			audio_manager.play_sound("thock", -6.0)
 		if not hit_monster:
 			_collateral_at(point, weapon, 1.6)
 

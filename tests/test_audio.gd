@@ -13,7 +13,8 @@ func _init() -> void:
 	_test_voice_limits_and_safe_mode()
 	_test_bus_layout_and_project_settings()
 	_test_dsp_routing()
-	finish("AUDIO", 62)
+	_test_music_and_weapon_stages()
+	finish("AUDIO", 88)
 
 
 func _check_stream(stream: AudioStreamWAV, label: String) -> void:
@@ -119,3 +120,15 @@ func _test_dsp_routing() -> void:
 		"pause and low HP lowpass state exists")
 	check(not manager_source.contains("AudioServer.add_bus_effect"),
 		"DSP graph is predefined, never mutated at runtime")
+
+
+func _test_music_and_weapon_stages() -> void:
+	for state_name in ["menu", "calm", "combat", "kneel", "enrage", "climax"]:
+		var duration: float = Synth.music_stem_duration(state_name)
+		check(duration >= 16.0 and duration <= 32.0, state_name + " stem is long form")
+		check(Synth.music_stem_layers(state_name).size() >= 3, state_name + " stem is layered")
+	check(AudioManagerScript.music_cutoff_for_state("menu") <= 3200.0, "menu music lowpass sits under SFX")
+	check(AudioManagerScript.music_cutoff_for_state("combat") == 4500.0, "combat music cutoff")
+	for weapon_id in ["bazooka", "rocket", "laser", "sniper", "shotgun", "bow", "sword", "minigun", "grenade", "railgun", "cryo"]:
+		check(Synth.weapon_stage_layers(weapon_id).size() == 4, weapon_id + " has four audio stages")
+	check(Synth.sample_slot_path("bazooka", 1).begins_with("res://assets/audio/weapons/"), "optional sample slot path")

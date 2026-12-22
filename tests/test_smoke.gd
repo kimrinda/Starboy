@@ -287,6 +287,10 @@ func _run() -> void:
 		"vehicle has four spinning wheel pivots")
 	check((car_entry["front_wheels"] as Array).size() == 2,
 		"vehicle has two steering pivots")
+	check(int(car_entry.get("wheel_count", 0)) == 4,
+		"traffic vehicle wheel count is exactly four")
+	check(VehicleController.overlay_wheel_part_count(car_entry["root"]) == 0,
+		"kit vehicle has no overlay wheels")
 	check(deps["environment"].cloud_layer != null,
 		"procedural cloud layer exists")
 	var hp_before: float = deps["monster"].monster_hp
@@ -334,19 +338,21 @@ func _run() -> void:
 		check(float(building_entry.get("damage", 0.0)) == damage_before,
 			"remote smash whiffs with zero building damage")
 		deps["monster"].monster_root.position = Vector3(
-			signf(building_pos.x) * 9.6, 0.0, building_pos.z)
-		ActorFactory.play_clip(monster_parts, "Attack", 1.0)
+			MonsterContactRules.stance_point(building_entry, building_pos, Vector3.ZERO).x, 0.0, building_pos.z)
+		ActorFactory.play_clip(monster_parts, "Attack_Swipe_L", 1.0)
 		var attack_runtime: Node = monster_parts.get("rig_runtime", null)
 		if attack_runtime != null:
-			attack_runtime._update_blend(0.35)
-		(monster_parts["anim_tree"] as AnimationTree).advance(0.66)
+			attack_runtime._update_blend(1.0)
+		# First advance consumes the TimeSeek restart request, the
+		# second lands on the authored swipe strike frame.
+		(monster_parts["anim_tree"] as AnimationTree).advance(0.01)
+		(monster_parts["anim_tree"] as AnimationTree).advance(0.72)
 		var contact: Dictionary = deps["monster_destruction"].contact_for_entry(
-			building_entry, ["forearm_left", "forearm_right", "upper_arm_left",
-				"upper_arm_right", "chest", "head", "tail", "tail_mid"])
+			building_entry, ["hand_left", "forearm_left", "upper_arm_left"])
 		check(MonsterContactRules.contact_accepted(
 			float(contact["distance"]), 0.55),
 			"attack pose reaches the facade at stance distance")
-		deps["monster_destruction"]._execute_smash({"entry": building_entry})
+		deps["monster_destruction"]._execute_smash({"entry": building_entry, "clip": "Attack_Swipe_L"})
 		check(float(building_entry.get("damage", 0.0)) > damage_before,
 			"contact smash damages the building it touched")
 		var advance_damage := 0.0

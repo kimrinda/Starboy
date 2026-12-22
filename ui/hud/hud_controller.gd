@@ -669,6 +669,8 @@ func _update_hud(delta: float) -> void:
 		ammo_text += "  CHILL x%d" % int(monster_controller.chill_stacks)
 	var charge: float = weapon_manager.charge_fraction() \
 		if weapon_manager.has_method("charge_fraction") else 0.0
+	if crosshair != null and crosshair.has_method("set_charge"):
+		crosshair.set_charge(charge, weapon["color"])
 	if charge > 0.02:
 		ammo_text += "  CHARGE %d%%" % int(charge * 100.0)
 	_set_label_cached("ammo", ammo_label, ammo_text)

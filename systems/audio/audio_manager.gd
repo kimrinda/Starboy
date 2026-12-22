@@ -11,6 +11,9 @@ extends Node
 ##   play_building_creak(position, intensity)
 ##   set_music_state(state)  menu calm combat kneel enrage climax
 ##                           victory defeat
+##   set_ambient_only(bool)  Ambient Only / Music Off toggle
+##   schedule_sound(effect, delay, volume_db, pitch, position)
+##                           tactile beats timed after a shot
 ##   set_ambience_intensity(0..1) or set_ambience_levels(dict)
 ##   start_ambience() / stop_ambience()
 
@@ -23,6 +26,10 @@ const PRIORITY: Dictionary = {
 	"grenade": 2, "railgun": 2,
 	"laser": 1, "bow": 1, "sword": 1, "flesh_hit": 1, "core_hit": 1,
 	"minigun": 1, "minigun_spin": 1, "cryo": 1, "cryo_hit": 1,
+	"armor_hit": 1, "overheat_hiss": 1, "sniper_bolt": 1,
+	"shell_clink": 0, "reload_mag_out": 0, "reload_mag_in": 0,
+	"reload_rack": 0, "reload_shell": 0, "bow_draw": 0,
+	"rail_charge": 1, "charge_full": 0, "grenade_bounce": 0,
 	"hit": 1, "debris": 1, "glass_shatter": 1, "alarm": 1,
 	"siren": 1, "alarm_bell": 1, "unlock": 2, "checkpoint": 2,
 }
@@ -45,7 +52,6 @@ var music_player: AudioStreamPlayer
 var _music_players: Array = []
 var _active_music := 0
 var music_state := "menu"
-var _music_tween: Tween
 var audio_pool: Array = []
 var audio_index := 0
 var positional_pool: Array = []
@@ -62,11 +68,20 @@ var _rng := RandomNumberGenerator.new()
 var safe_mode := OS.get_name() == "Android"
 var _music_started := false
 var _retained_streams: Dictionary = {}
+var ambient_only := false
+var _music_fade := 1.0
+var _music_fade_seconds := 1.4
+var _transient_duck_db := 0.0
+var _idle_duck_db := 0.0
+var _idle_seconds := 0.0
+var _music_cutoff_current := 2800.0
+var _scheduled: Array = []
 
 
 func configure(settings: Dictionary) -> void:
 	safe_mode = bool(settings.get("audio_safe_mode",
 		OS.get_name() == "Android"))
+	ambient_only = bool(settings.get("ambient_only", false))
 
 
 func voice_limits() -> Dictionary:
@@ -77,14 +92,14 @@ func voice_limits() -> Dictionary:
 	return {"flat": 14, "positional": 24, "reserved": 6}
 
 
-func _retain_stream(player: Node, stream: AudioStreamWAV) -> void:
+func _retain_stream(player: Node, stream: AudioStream) -> void:
 	# Keep an explicit strong reference for every stream handed to a
 	# player. The synth caches already retain them, but playback lifetime
 	# must not depend on cache implementation details.
 	_retained_streams[player.get_instance_id()] = stream
 
 
-func _assign_stream(player: Node, stream: AudioStreamWAV) -> void:
+func _assign_stream(player: Node, stream: AudioStream) -> void:
 	if player.playing:
 		player.stop()
 	_retain_stream(player, stream)
@@ -122,6 +137,8 @@ func _start_music() -> void:
 	if _music_started or music_player == null:
 		return
 	_music_started = true
+	if ambient_only:
+		return
 	if not music_player.playing:
 		music_player.play()
 
@@ -215,6 +232,39 @@ func _apply_ambience_levels() -> void:
 
 # --- Music ------------------------------------------------------------------
 
+## Music bus low pass per state. Calm and menu sit far under SFX,
+## combat opens up a little, tension states a little more. The filter
+## itself is the predefined insert in default_bus_layout.tres; only
+## its cutoff moves, smoothed in _process so there is no zipper noise.
+static func music_cutoff_for_state(state: String) -> float:
+	match state:
+		"menu", "defeat":
+			return 2600.0
+		"calm", "victory":
+			return 3000.0
+		"combat":
+			return 4500.0
+		"kneel":
+			return 4200.0
+		"enrage":
+			return 4700.0
+		"climax":
+			return 5000.0
+	return 2800.0
+
+
+## Extra music level per state before idle and transient ducking.
+static func music_level_db_for_state(state: String) -> float:
+	match state:
+		"menu", "calm", "defeat":
+			return -3.0
+		"victory":
+			return -2.0
+		"combat", "kneel":
+			return -1.0
+	return 0.0
+
+
 func set_music_state(state: String, crossfade_seconds: float = 1.4) -> void:
 	var target := state
 	if target == "paused":
@@ -222,41 +272,142 @@ func set_music_state(state: String, crossfade_seconds: float = 1.4) -> void:
 	if not Synth.MUSIC_STATES.has(target):
 		target = "menu"
 	if target == music_state and music_player != null \
-			and (music_player.playing or not _music_started):
+			and (music_player.playing or not _music_started \
+				or ambient_only):
 		return
 	music_state = target
 	if _music_players.is_empty():
 		return
-	if not _music_started:
+	if not _music_started or ambient_only:
+		# Record the state and preload its stem; playback starts when
+		# the intro timer fires or Ambient Only is switched off.
 		_assign_stream(music_player, Synth.get_music_stem(target))
 		return
 	var next_index := 1 - _active_music
 	var next_player: AudioStreamPlayer = _music_players[next_index]
-	var old_player: AudioStreamPlayer = _music_players[_active_music]
 	_assign_stream(next_player, Synth.get_music_stem(target))
 	next_player.volume_db = -60.0
 	next_player.play()
 	_active_music = next_index
 	music_player = next_player
-	if _music_tween != null and _music_tween.is_valid():
-		_music_tween.kill()
-	_music_tween = create_tween()
-	_music_tween.set_parallel(true)
-	_music_tween.tween_property(next_player, "volume_db", 0.0,
-		crossfade_seconds)
-	_music_tween.tween_property(old_player, "volume_db", -60.0,
-		crossfade_seconds)
-	_music_tween.chain().tween_callback(old_player.stop)
+	_music_fade = 0.0
+	_music_fade_seconds = maxf(crossfade_seconds, 0.05)
+
+
+## Ambient Only / Music Off. Ambience and SFX keep playing, the music
+## stem stops, and switching back resumes the current state stem.
+## SettingsManager also mutes the Music bus, so the toggle holds even
+## if a stem was mid crossfade.
+func set_ambient_only(enabled: bool) -> void:
+	if ambient_only == enabled and _music_started:
+		return
+	ambient_only = enabled
+	if enabled:
+		for player in _music_players:
+			(player as AudioStreamPlayer).stop()
+		start_ambience()
+	elif _music_started and music_player != null:
+		_assign_stream(music_player, Synth.get_music_stem(music_state))
+		music_player.volume_db = music_level_db_for_state(music_state)
+		music_player.play()
+		_music_fade = 1.0
 
 
 ## Brief music dip under a roar or explosion so the big sound owns the
-## moment, then the stem comes back.
+## moment, then the stem comes back. Stored as a decaying duck value
+## instead of a tween so crossfades and idle ducking compose cleanly.
 func duck_music(amount_db: float = 7.0, seconds: float = 1.6) -> void:
-	if music_player == null:
+	_transient_duck_db = maxf(_transient_duck_db, amount_db)
+	# Decay rate is derived from the requested tail in _update_music_mix.
+	_transient_duck_db = minf(_transient_duck_db,
+		amount_db * clampf(seconds / 1.6, 0.5, 2.0))
+
+
+## One mix pass per frame: manual crossfade, state level, idle and
+## calm ducking, transient duck decay, and smoothed low pass cutoff.
+## Idle means the hero has barely moved for several seconds during
+## play; the stem sinks instead of looping at full presence.
+func _update_music_mix(delta: float) -> void:
+	if _music_players.is_empty():
 		return
-	var tween := create_tween()
-	tween.tween_property(music_player, "volume_db", -amount_db, 0.12)
-	tween.tween_property(music_player, "volume_db", 0.0, seconds)
+	_transient_duck_db = maxf(
+		_transient_duck_db - delta * 5.5, 0.0)
+	var idle_target := 0.0
+	if game_state != null and String(game_state.state) == "playing" \
+			and player_state != null \
+			and float(player_state.get("ground_speed")) < 0.35 \
+			and music_state in ["calm", "combat"]:
+		_idle_seconds += delta
+		if _idle_seconds > 6.0:
+			idle_target = 6.0
+	else:
+		_idle_seconds = 0.0
+	_idle_duck_db = lerpf(_idle_duck_db, idle_target,
+		clampf(delta * 0.7, 0.0, 1.0))
+	if _music_fade < 1.0:
+		_music_fade = minf(_music_fade
+			+ delta / _music_fade_seconds, 1.0)
+	if not ambient_only and _music_started:
+		var level := music_level_db_for_state(music_state) \
+			- _transient_duck_db - _idle_duck_db
+		for i in _music_players.size():
+			var player: AudioStreamPlayer = _music_players[i]
+			if i == _active_music:
+				player.volume_db = lerpf(-42.0, level, _music_fade)
+			elif player.playing:
+				player.volume_db = lerpf(level, -60.0, _music_fade)
+				if _music_fade >= 1.0:
+					player.stop()
+	# Smoothed cutoff toward the state target. Pause and low health
+	# still win through _dsp_state, applied in _update_dsp_state.
+	var cutoff_target := music_cutoff_for_state(music_state)
+	if _dsp_state == "paused":
+		cutoff_target = 900.0
+	elif _dsp_state == "low_hp":
+		cutoff_target = minf(cutoff_target, 2400.0)
+	if absf(_music_cutoff_current - cutoff_target) > 4.0:
+		_music_cutoff_current = lerpf(_music_cutoff_current,
+			cutoff_target, clampf(delta * 1.8, 0.0, 1.0))
+		_set_bus_lowpass("Music", _music_cutoff_current)
+
+
+func _set_bus_lowpass(bus_name: String, cutoff_hz: float) -> void:
+	var bus_index := AudioServer.get_bus_index(bus_name)
+	if bus_index < 0:
+		return
+	for effect_index in AudioServer.get_bus_effect_count(bus_index):
+		var effect := AudioServer.get_bus_effect(bus_index, effect_index)
+		if effect is AudioEffectLowPassFilter:
+			(effect as AudioEffectLowPassFilter).cutoff_hz = cutoff_hz
+
+
+## Delayed tactile beat: shell clink after a shot, bolt cycle, reload
+## magazine and rack beats timed across the reload. Capped so a burst
+## of scheduling can never grow an unbounded queue on Android.
+func schedule_sound(effect: String, delay_seconds: float,
+		volume_db: float = 0.0, pitch: float = 1.0,
+		position: Vector3 = Vector3.INF) -> void:
+	if _scheduled.size() >= 24:
+		_scheduled.pop_front()
+	_scheduled.append({"effect": effect,
+		"timer": maxf(delay_seconds, 0.0), "volume_db": volume_db,
+		"pitch": pitch, "position": position})
+
+
+func _update_scheduled(delta: float) -> void:
+	for i in range(_scheduled.size() - 1, -1, -1):
+		var entry: Dictionary = _scheduled[i]
+		entry["timer"] = float(entry["timer"]) - delta
+		if float(entry["timer"]) > 0.0:
+			continue
+		_scheduled.remove_at(i)
+		var position: Vector3 = entry["position"]
+		if position == Vector3.INF:
+			play_sound(String(entry["effect"]),
+				float(entry["volume_db"]), float(entry["pitch"]))
+		else:
+			play_at(String(entry["effect"]), position,
+				float(entry["volume_db"]), float(entry["pitch"]), 0)
 
 
 # --- SFX --------------------------------------------------------------------
@@ -364,22 +515,14 @@ func _update_dsp_state(delta: float) -> void:
 	if state == _dsp_state:
 		return
 	_dsp_state = state
-	var music_cutoff := 18000.0
+	# Music cutoff follows the stem state in _update_music_mix, which
+	# also applies the pause and low health ceilings. SFX stays here.
 	var sfx_cutoff := 18000.0
 	if state == "paused":
-		music_cutoff = 900.0
 		sfx_cutoff = 1500.0
 	elif state == "low_hp":
-		music_cutoff = 5200.0
 		sfx_cutoff = 6800.0
-	for pair in [["Music", music_cutoff], ["SFX", sfx_cutoff]]:
-		var bus_index := AudioServer.get_bus_index(String(pair[0]))
-		if bus_index < 0:
-			continue
-		for effect_index in AudioServer.get_bus_effect_count(bus_index):
-			var effect := AudioServer.get_bus_effect(bus_index, effect_index)
-			if effect is AudioEffectLowPassFilter:
-				(effect as AudioEffectLowPassFilter).cutoff_hz = float(pair[1])
+	_set_bus_lowpass("SFX", sfx_cutoff)
 
 
 func play_sound(effect: String, volume_db: float = 0.0,
@@ -468,6 +611,8 @@ func _process(delta: float) -> void:
 				_listener_velocity = _listener_velocity.limit_length(40.0)
 		_listener_position = camera_position
 	_update_dsp_state(delta)
+	_update_music_mix(delta)
+	_update_scheduled(delta)
 	if game_state == null:
 		return
 	var state := String(game_state.state)
@@ -519,7 +664,10 @@ func _process(delta: float) -> void:
 func _start_prewarm() -> void:
 	if safe_mode:
 		_queue_prewarm(["ui_click", "explosion", "roar", "bazooka",
-			"laser", "stomp", "music:combat", "music:calm"])
+			"laser", "sniper", "shotgun", "stomp", "shell_clink",
+			"reload_rack", "music:combat", "music:calm",
+			"variant:minigun:1", "variant:minigun:2",
+			"variant:laser:1", "variant:cryo:1"])
 		return
 	_queue_prewarm(["ui_click", "alarm", "explosion", "roar", "bazooka",
 		"rocket", "laser", "sniper", "shotgun", "stomp", "flesh_hit",
@@ -528,7 +676,13 @@ func _start_prewarm() -> void:
 		"bow", "sword", "debris", "glass_shatter", "footstep",
 		"footstep_run", "building_creak", "siren", "unlock",
 		"checkpoint", "honk", "car_alarm", "scream", "reload",
-		"minigun", "minigun_spin", "grenade", "railgun", "cryo", "cryo_hit"])
+		"minigun", "minigun_spin", "grenade", "railgun", "cryo", "cryo_hit",
+		"shell_clink", "sniper_bolt", "reload_mag_out", "reload_mag_in",
+		"reload_rack", "reload_shell", "overheat_hiss", "bow_draw",
+		"rail_charge", "armor_hit", "grenade_bounce",
+		"variant:minigun:1", "variant:minigun:2", "variant:minigun:3",
+		"variant:laser:1", "variant:laser:2", "variant:cryo:1",
+		"variant:cryo:2", "variant:sniper:1", "variant:shotgun:1"])
 
 
 func _queue_prewarm(items: Array) -> void:
@@ -548,6 +702,9 @@ func _prewarm_step() -> void:
 		var item := String(_prewarm_queue.pop_front())
 		if item.begins_with("music:"):
 			Synth.get_music_stem(item.trim_prefix("music:"))
+		elif item.begins_with("variant:"):
+			var parts := item.split(":")
+			Synth.get_stream_variant(parts[1], int(parts[2]))
 		elif item.begins_with("ambience:"):
 			var kind := item.trim_prefix("ambience:")
 			Synth.get_ambience_loop(kind)

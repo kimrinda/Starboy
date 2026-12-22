@@ -226,7 +226,63 @@ const IMPACT_DELAYS := {
 	"throw_release": 1.02,
 	"wall_slam": 1.55,
 	"climb_slam": 1.9,
+	# 0.8.0 attack set. Delays land on the strike frames of the new
+	# clips: swipe strike at 0.45 to 0.70, stomp slam, bite lunge,
+	# tail whip after the pivot.
+	"Attack_Swipe_L": 0.72,
+	"Attack_Swipe_R": 0.72,
+	"Attack_Stomp": 0.72,
+	"Attack_Bite": 0.62,
+	"Attack_TailSweep": 0.95,
+	"Roar": 0.4,
 }
+
+## Clip durations and the body segments allowed to deal damage for
+## each attack. Contact stays honest per limb: a stomp cannot damage
+## with the jaw, a tail sweep cannot damage with the hand.
+const ATTACK_PROFILES := {
+	"Attack_Swipe_L": {"duration": 1.6,
+		"segments": ["hand_left", "forearm_left", "upper_arm_left"]},
+	"Attack_Swipe_R": {"duration": 1.6,
+		"segments": ["hand_right", "forearm_right", "upper_arm_right"]},
+	"Attack_Stomp": {"duration": 1.4,
+		"segments": ["foot_left", "foot_right", "shin_left",
+			"shin_right"]},
+	"Attack_Bite": {"duration": 1.3, "segments": ["jaw", "head"]},
+	"Attack_TailSweep": {"duration": 1.8,
+		"segments": ["tail", "tail_mid"]},
+	"Roar": {"duration": 2.2, "segments": []},
+	"Attack": {"duration": 1.2,
+		"segments": ["forearm_left", "forearm_right",
+			"upper_arm_left", "upper_arm_right"]},
+}
+
+
+static func attack_profile(clip: String) -> Dictionary:
+	return ATTACK_PROFILES.get(clip, ATTACK_PROFILES["Attack"])
+
+
+static func attack_duration(clip: String) -> float:
+	return float(attack_profile(clip).get("duration", 1.2))
+
+
+static func attack_segments(clip: String) -> Array:
+	return attack_profile(clip).get("segments", [])
+
+
+## Contact acceptance expansion per attack. Swipe and tail arcs
+## sweep laterally through the facade plane between frames, so
+## their impact frame segment can sit just past the building edge
+## after truly crossing it. The expansion covers that sweep, it
+## does not resurrect remote damage from down the avenue.
+static func attack_contact_expansion(clip: String) -> float:
+	match clip:
+		"Attack_Swipe_L", "Attack_Swipe_R", "Attack_TailSweep":
+			return 1.1
+		"Attack_Stomp":
+			return 0.85
+		_:
+			return 0.55
 const THROW_COOLDOWN := 10.0
 const CLIMB_COOLDOWN := 16.0
 const STRIDE_LENGTH := 4.4

@@ -154,41 +154,52 @@ func _build_obstacle_colliders(city: Node3D, obstacles: Array) -> void:
 			continue
 		var pos: Vector3 = obstacle["position"]
 		var radius := float(obstacle.get("radius", 0.5))
+		var body: Node3D = null
 		match kind:
 			"evac_bus":
-				var bus_body := MF.static_box(city, Vector3(8.4, 3.4, 3.2),
-					pos + Vector3(0.0, 1.7, 0.0))
-				bus_body.rotation.y = 0.0
+				# Bus length runs along X after its yaw. Size comes
+				# from the built vehicle, so a dedicated bus piece
+				# and the van fallback both collide honestly.
+				var bus_size: Vector3 = obstacle.get("size",
+					Vector3(2.05, 1.55, 5.1))
+				body = MF.static_box(city,
+					Vector3(bus_size.z, bus_size.y + 0.4, bus_size.x),
+					pos + Vector3(0.0, (bus_size.y + 0.4) * 0.5, 0.0))
 			"wreck":
-				MF.static_box(city, Vector3(4.6, 1.5, 2.2),
+				body = MF.static_box(city, Vector3(4.6, 1.5, 2.2),
 					pos + Vector3(0.0, 0.75, 0.0))
 			"market_stall":
-				MF.static_box(city, Vector3(2.0, 2.2, 3.5),
+				body = MF.static_box(city, Vector3(2.0, 2.2, 3.5),
 					pos + Vector3(0.0, 1.1, 0.0))
 			"bus_stop":
-				MF.static_box(city, Vector3(1.5, 2.5, 4.2),
+				body = MF.static_box(city, Vector3(1.5, 2.5, 4.2),
 					pos + Vector3(0.0, 1.25, 0.0))
 			"bench", "planter", "dumpster":
-				MF.static_box(city, Vector3(1.2, 1.0, 2.2),
+				body = MF.static_box(city, Vector3(1.2, 1.0, 2.2),
 					pos + Vector3(0.0, 0.5, 0.0))
 			"barrier_x":
-				MF.static_box(city, Vector3(2.6, 1.05, 0.55),
+				body = MF.static_box(city, Vector3(2.6, 1.05, 0.55),
 					pos + Vector3(0.0, 0.52, 0.0))
 			"barrier_z":
-				MF.static_box(city, Vector3(0.55, 1.05, 2.6),
+				body = MF.static_box(city, Vector3(0.55, 1.05, 2.6),
 					pos + Vector3(0.0, 0.52, 0.0))
 			"fence_z":
-				MF.static_box(city, Vector3(0.28, 1.2, 20.0),
+				body = MF.static_box(city, Vector3(0.28, 1.2, 20.0),
 					pos + Vector3(0.0, 0.6, 0.0))
 			"crate":
-				MF.static_box(city, Vector3(0.72, 1.25, 0.72),
+				body = MF.static_box(city, Vector3(0.72, 1.25, 0.72),
 					pos + Vector3(0.0, 0.62, 0.0))
 			"hydrant", "bin", "cone":
-				MF.static_cylinder(city, radius, 0.95,
+				body = MF.static_cylinder(city, radius, 0.95,
 					pos + Vector3(0.0, 0.48, 0.0))
 			_:
-				MF.static_cylinder(city, clampf(radius, 0.28, 0.85), 3.2,
+				body = MF.static_cylinder(city,
+					clampf(radius, 0.28, 0.85), 3.2,
 					pos + Vector3(0.0, 1.6, 0.0))
+		if body != null:
+			# Destruction disables or shrinks this when the prop
+			# topples, so no invisible wall stands where it fell.
+			obstacle["collider"] = body
 
 
 func _process(delta: float) -> void:

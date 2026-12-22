@@ -161,7 +161,9 @@ static func animatable_box(parent: Node3D, size: Vector3,
 	body.position = pos
 	body.collision_layer = 1
 	body.collision_mask = 0
-	body.sync_to_physics = false
+	# Wreck tilt, roll and thrown flight must move the collision box
+	# with the visual root, or the hero walks through the wreck.
+	body.sync_to_physics = true
 	var shape := CollisionShape3D.new()
 	var box_shape := BoxShape3D.new()
 	box_shape.size = size
@@ -419,7 +421,8 @@ static func _tuned_city_material(source: Material,
 		return RF.foliage_material(standard, 1.0)
 	if name == "LeafClump":
 		return RF.foliage_material(standard, 0.42 if is_tree else 0.10)
-	var is_car := piece_name.begins_with("Car")
+	var is_car := piece_name.begins_with("Car") \
+		or piece_name.contains("Bus")
 	var tune_key := ""
 	if name in ["GlassCurtainTower", "GlassCurtainMidrise"]:
 		tune_key = "curtain_glass"
@@ -429,8 +432,10 @@ static func _tuned_city_material(source: Material,
 		tune_key = "vehicle_glass"
 	elif name == "CityMetal":
 		tune_key = "city_metal"
-	elif is_car and name in ["CityCoral", "TaxiYellow", "VanWhite",
-			"CityTeal"]:
+	elif is_car and (name in ["CityCoral", "TaxiYellow", "VanWhite",
+			"CityTeal", "BusWhite", "BusBlue", "EvacBusPaint"]
+			or name.contains("Paint") or name.contains("CarBody")
+			or name.contains("BusBody")):
 		tune_key = "car_paint"
 	if tune_key == "":
 		return source
@@ -457,12 +462,9 @@ static func _tuned_city_material(source: Material,
 			tuned.roughness = 0.30
 			tuned.metallic_specular = 0.72
 		"car_paint":
-			# Clearcoat style response through low roughness and a
-			# restrained metallic term. The avenue probes supply the
-			# moving highlight; the paint color stays readable.
-			tuned.metallic = 0.18
-			tuned.roughness = 0.34
-			tuned.metallic_specular = 0.78
+			# Real clearcoat over metallic flake plus panel seam
+			# normals, so flanks stop reading as flat solid color.
+			RF.apply_car_paint(tuned)
 	tuned.texture_filter = \
 		BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_tuned_city_materials[cache_key] = tuned

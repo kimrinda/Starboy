@@ -4,6 +4,8 @@ extends Control
 var scope := false
 var hit_timer := 0.0
 var hit_strong := false
+var charge_fraction := 0.0
+var charge_color := Color(0.6, 1.0, 0.55)
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -14,9 +16,19 @@ func _ready() -> void:
 	offset_bottom = 0.0
 
 func show_hit(strong: bool = false) -> void:
-	hit_timer = 0.22
+	hit_timer = 0.28
 	hit_strong = strong
 	queue_redraw()
+
+
+## Charge ring tightens around the crosshair as a held shot winds up.
+## Bow green, railgun violet, sniper pale, sword white by caller color.
+func set_charge(fraction: float, color: Color = Color(0.6, 1.0, 0.55)) -> void:
+	var clamped := clampf(fraction, 0.0, 1.0)
+	if absf(clamped - charge_fraction) > 0.01 or color != charge_color:
+		charge_fraction = clamped
+		charge_color = color
+		queue_redraw()
 
 func tick(delta: float) -> void:
 	if hit_timer > 0.0:
@@ -65,7 +77,21 @@ func _draw() -> void:
 			draw_line(center + spec[0], center + spec[1], line, 3.0)
 		draw_circle(center, 3.4, shadow)
 		draw_circle(center, 2.4, Color(1.0, 0.82, 0.25, 1.0))
+	if charge_fraction > 0.02 and not scope:
+		var ring_radius := lerpf(46.0, 20.0, charge_fraction)
+		var ring_color := charge_color
+		ring_color.a = 0.35 + 0.6 * charge_fraction
+		draw_arc(center, ring_radius, -PI * 0.5,
+			-PI * 0.5 + TAU * charge_fraction, 48, ring_color, 3.5)
+		if charge_fraction >= 0.99:
+			draw_arc(center, ring_radius + 5.0, 0.0, TAU, 48,
+				Color(1, 1, 1, 0.75), 2.0)
 	if hit_timer > 0.0:
-		var color := Color(1.0, 0.35, 0.2, clampf(hit_timer / 0.22, 0.0, 1.0)) if hit_strong else Color(1, 1, 1, clampf(hit_timer / 0.22, 0.0, 1.0))
+		var hit_t := clampf(hit_timer / 0.28, 0.0, 1.0)
+		var color := Color(1.0, 0.35, 0.2, hit_t) if hit_strong \
+			else Color(1, 1, 1, hit_t)
+		var inner := lerpf(17.0, 10.0, hit_t)
+		var outer := inner + lerpf(11.0, 7.0, hit_t)
 		for dir in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
-			draw_line(center + dir * 11.0, center + dir * 19.0, color, 3.0)
+			draw_line(center + dir * inner, center + dir * outer,
+				color, 4.0 if hit_strong else 3.0)

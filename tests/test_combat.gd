@@ -13,7 +13,8 @@ func _init() -> void:
 	_test_wounds_and_roar()
 	_test_aim_spread()
 	_test_heavy_weapons()
-	finish("COMBAT", 188)
+	_test_weapon_four_layers()
+	finish("COMBAT", 210)
 
 
 func _test_weapon_data() -> void:
@@ -189,3 +190,12 @@ func _test_heavy_weapons() -> void:
 		"skipped heavy weapon returns in a build choice")
 	check(MonsterCombatRules.adaptation_target({"minigun": 1600.0}) == "minigun",
 		"monster can adapt to a new heavy weapon")
+
+
+func _test_weapon_four_layers() -> void:
+	for i in WeaponData.weapon_count():
+		var weapon_id := String(WeaponData.weapon(i)["id"])
+		var fx := WeaponData.weapon_fx(weapon_id)
+		check((fx["visual"] as Array).size() >= 8 and (fx["audio"] as Array).size() >= 4, weapon_id + " visual and audio layers")
+		var feel := WeaponData.weapon_feel(weapon_id)
+		check(feel.has("holder_recoil") and feel.has("camera_kick"), weapon_id + " has recoil feel")

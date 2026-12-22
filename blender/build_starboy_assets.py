@@ -1,13 +1,13 @@
-"""Original Blender assets for the Starboy Godot game, v0.7.0.
+"""Original Blender assets for the Starboy Godot game, v0.8.0.
 
 Everything here is modelled from primitives in this script and every
 texture is generated procedurally in this script. No external models,
-textures, or copied character designs are used. The 0.7.0 pass keeps the
-0.3.0 facing contract and city kit, and replaces rigid one bone skinning
-with smooth two to four influence weights at major joints, secondary
-bones for scarf, backpack, hair, ears, hands, bag, jaw and tail, and new
-hero, monster and civilian clips for reload, equip, landing, turning,
-throwing, climbing, enrage and rescue gestures.
+textures, or copied character designs are used. The 0.8.0 pass keeps the
+0.3.0 facing contract, gives every vehicle four separate named wheel
+child nodes with thin top half fenders and clearcoat panel paint, adds a
+dedicated EvacuationBus piece, and rebuilds the monster as an original
+theropod kaiju hybrid with Hand bones, a four bone tail, dorsal plates,
+smooth skinning, Idle, swipe, stomp, bite, tail sweep and Roar clips.
 
 Orientation contract, measured from the exported GLB files. Blender -Y
 forward becomes +Z in Godot after glTF conversion. Gameplay code owns
@@ -28,12 +28,14 @@ Run:
   blender -b --factory-startup -noaudio --python build_starboy_assets.py
   blender -b --factory-startup -noaudio --python build_starboy_assets.py -- starboy monster npcs
 
-A selective run regenerates only the named GLB groups and writes no blend
-files or docs metrics, so a partial asset pass cannot clobber other work.
+A selective run regenerates only the named GLB groups and their blend
+files and writes no docs metrics, so a partial asset pass cannot clobber
+other work.
 """
 
 import json
 import math
+import re
 import os
 import struct
 import sys
@@ -49,11 +51,11 @@ BLEND_DIR = os.path.join(ROOT, "blender")
 for path in (MODELS, WEAPONS, DOCS):
     os.makedirs(path, exist_ok=True)
 
-METRICS = {"generator": "blender/build_starboy_assets.py", "version": "0.7.0",
+METRICS = {"generator": "blender/build_starboy_assets.py", "version": "0.8.0",
            "units": "meters", "fps": 24, "assets": {}, "textures": {}}
 D = math.radians
 SELECTED = [a for a in sys.argv[sys.argv.index("--") + 1:]] if "--" in sys.argv else []
-SKIP_BLEND = bool(SELECTED)
+SKIP_BLEND = False  # selective runs save only the rebuilt blend files
 
 
 def clear_scene():
@@ -61,10 +63,15 @@ def clear_scene():
     scene = bpy.context.scene
     scene.render.fps = 24
     scene.unit_settings.system = "METRIC"
+    try:
+        bpy.context.preferences.filepaths.save_version = 0
+    except Exception:
+        pass
 
 
 def mat(name, color, roughness=0.72, metallic=0.0, emission=None,
-        emission_strength=0.0, alpha=1.0):
+        emission_strength=0.0, alpha=1.0, clearcoat=0.0,
+        clearcoat_roughness=0.12):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     bsdf = m.node_tree.nodes["Principled BSDF"]
@@ -72,6 +79,11 @@ def mat(name, color, roughness=0.72, metallic=0.0, emission=None,
     bsdf.inputs["Roughness"].default_value = roughness
     bsdf.inputs["Metallic"].default_value = metallic
     bsdf.inputs["Alpha"].default_value = alpha
+    if clearcoat and "Coat Weight" in bsdf.inputs:
+        # Principled coat exports as KHR_materials_clearcoat in glTF,
+        # which Godot reads as StandardMaterial3D clearcoat.
+        bsdf.inputs["Coat Weight"].default_value = clearcoat
+        bsdf.inputs["Coat Roughness"].default_value = clearcoat_roughness
     if emission is not None:
         bsdf.inputs["Emission Color"].default_value = (*emission, 1.0)
         bsdf.inputs["Emission Strength"].default_value = emission_strength
@@ -178,12 +190,16 @@ def _rough_image(name, rough_field, size=None):
 
 def tex_mat(name, image, roughness=0.85, metallic=0.0, normal=None,
             rough_image=None, emission_image=None, emission_strength=1.0,
-            alpha_mask=False, normal_strength=0.45):
+            alpha_mask=False, normal_strength=0.45, clearcoat=0.0,
+            clearcoat_roughness=0.12):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     bsdf = m.node_tree.nodes["Principled BSDF"]
     bsdf.inputs["Roughness"].default_value = roughness
     bsdf.inputs["Metallic"].default_value = metallic
+    if clearcoat and "Coat Weight" in bsdf.inputs:
+        bsdf.inputs["Coat Weight"].default_value = clearcoat
+        bsdf.inputs["Coat Roughness"].default_value = clearcoat_roughness
     tex = m.node_tree.nodes.new("ShaderNodeTexImage")
     tex.image = image
     tex.extension = "REPEAT"
@@ -225,7 +241,7 @@ def tex_mat(name, image, roughness=0.85, metallic=0.0, normal=None,
 def monster_skin_textures(prefix, base, dark, light, seed, size=1024):
     """Cracked scale hide: jittered voronoi cells with dark grooves."""
     rng = _rng(seed)
-    cells = 11
+    cells = 8
     pts = []
     ids = []
     for cy in range(-1, cells + 1):
@@ -259,7 +275,7 @@ def monster_skin_textures(prefix, base, dark, light, seed, size=1024):
         arr[..., c] = _np.clip(col, 0.0, 1.0)
     arr[..., 3] = 1.0
     height = dome * 0.35 - groove * 0.55 + grain * 0.14
-    rough = 0.82 + groove * 0.14 - dome * 0.10 + (grain - 0.5) * 0.08
+    rough = 0.80 + groove * 0.10 - dome * 0.07 + (grain - 0.5) * 0.06
     return {
         "albedo": make_image(prefix + "_albedo", arr),
         "normal": make_image(prefix + "_normal",
@@ -543,6 +559,51 @@ def leaf_clump_texture(size=256):
     arr[..., 2] = 0.10 + grain * 0.12
     arr[..., 3] = 1.0
     return make_image("leaf_clump_albedo", arr)
+
+
+def vehicle_paint_textures(prefix, color, seed, size=512):
+    """Car paint with panel seams, door outline and metallic flake.
+
+    The albedo carries subtle tone variation and dark seam lines, the
+    normal map grooves the seams, and the roughness map keeps panels
+    glossy while seams and lower grime read rougher. Box projected UVs
+    repeat the sheet about every four meters on vehicle bodies.
+    """
+    rng = _rng(seed)
+    grain = _fbm(size, size, seed + 1, octaves=(4, 8, 16, 32))
+    flake = (rng.random((size, size)) > 0.992).astype(_np.float32)
+    seam = _np.zeros((size, size), dtype=_np.float32)
+    for frac in (0.015, 0.5, 0.985):
+        x = int(frac * size)
+        seam[:, max(0, x - 2):x + 2] = 1.0
+    for frac in (0.16, 0.84):
+        y = int(frac * size)
+        seam[max(0, y - 2):y + 2, :] = 1.0
+    # Door shut outline inside the sheet.
+    x0, x1 = int(size * 0.56), int(size * 0.94)
+    y0, y1 = int(size * 0.22), int(size * 0.80)
+    seam[y0:y0 + 4, x0:x1] = 1.0
+    seam[y1 - 4:y1, x0:x1] = 1.0
+    seam[y0:y1, x0:x0 + 4] = 1.0
+    seam[y0:y1, x1 - 4:x1] = 1.0
+    # Hood and trunk shut lines near the sheet edges.
+    for frac in (0.08, 0.30, 0.70, 0.92):
+        x = int(frac * size)
+        seam[int(size * 0.16):int(size * 0.84), max(0, x - 1):x + 2] = \
+            _np.maximum(seam[int(size * 0.16):int(size * 0.84),
+                             max(0, x - 1):x + 2], 0.7)
+    tone = 0.90 + grain * 0.18 + flake * 0.35
+    arr = _np.zeros((size, size, 4), dtype=_np.float32)
+    for c in range(3):
+        arr[..., c] = color[c] * tone * (1.0 - seam * 0.42)
+    arr[..., 3] = 1.0
+    height = grain * 0.10 - seam * 0.55
+    rough = 0.24 + grain * 0.10 + seam * 0.30
+    return {"albedo": make_image(prefix + "_albedo", _np.clip(arr, 0, 1)),
+            "normal": make_image(prefix + "_normal",
+                                 _normal_from_height(height, 1.8),
+                                 "Non-Color"),
+            "rough": _rough_image(prefix + "_rough", rough)}
 
 
 def finish(obj, material, group=None, smooth=False, bevel=0.0):
@@ -1178,16 +1239,73 @@ def bbox(objects):
     return [round(v, 3) for v in lo], [round(v, 3) for v in hi]
 
 
+def _with_descendants(objects):
+    """Top level pieces plus every child, for selection and budgets.
+
+    Vehicle wheel and fender child nodes must export with their body
+    piece so Godot extraction by duplicate() keeps them.
+    """
+    out = []
+    stack = list(objects)
+    while stack:
+        obj = stack.pop(0)
+        if obj in out:
+            continue
+        out.append(obj)
+        stack.extend(obj.children)
+    return out
+
+
+def _clean_node_name(name):
+    # Blender forces unique object names, so the second vehicle wheel
+    # becomes Wheel_FL.001 in Blender. The GLB contract wants the exact
+    # name Wheel_FL inside every vehicle subtree, and glTF node names
+    # may repeat across subtrees.
+    return re.sub(r"^((?:Wheel|Fender)_(?:FL|FR|RL|RR))\.\d+$", r"\1",
+                  name)
+
+
+def _rename_glb_vehicle_nodes(filepath):
+    with open(filepath, "rb") as fh:
+        data = fh.read()
+    json_len = struct.unpack("<I", data[12:16])[0]
+    gltf = json.loads(data[20:20 + json_len])
+    changed = False
+    for node in gltf.get("nodes", []):
+        cleaned = _clean_node_name(node.get("name", ""))
+        if cleaned != node.get("name", ""):
+            node["name"] = cleaned
+            changed = True
+    for mesh in gltf.get("meshes", []):
+        cleaned = _clean_node_name(mesh.get("name", ""))
+        if cleaned != mesh.get("name", ""):
+            mesh["name"] = cleaned
+            changed = True
+    if not changed:
+        return
+    payload = json.dumps(gltf, separators=(",", ":")).encode("utf-8")
+    payload += b" " * ((4 - len(payload) % 4) % 4)
+    rest = data[20 + json_len:]
+    total = 12 + 8 + len(payload) + len(rest)
+    with open(filepath, "wb") as fh:
+        fh.write(b"glTF" + struct.pack("<II", 2, total))
+        fh.write(struct.pack("<I", len(payload)) + b"JSON" + payload)
+        fh.write(rest)
+
+
 def export_glb(key, objects, filepath, armature=None, clips=None,
                blend_name=None, forward_godot=None, child_yaw_rad=None):
     bpy.context.view_layer.update()
-    lo, hi = bbox(objects)
+    all_objects = _with_descendants(objects)
+    lo, hi = bbox(all_objects)
     entry = {
         "file": os.path.relpath(filepath, ROOT),
         "objects": [o.name for o in objects],
-        "object_triangles": {o.name: mesh_tris(o) for o in objects
+        "nodes": [_clean_node_name(o.name) for o in all_objects],
+        "object_triangles": {o.name: mesh_tris(o) for o in all_objects
                              if o.type == "MESH"},
-        "triangles": sum(mesh_tris(o) for o in objects if o.type == "MESH"),
+        "triangles": sum(mesh_tris(o) for o in all_objects
+                         if o.type == "MESH"),
         "bbox_min": lo, "bbox_max": hi,
         "size_m": [round(hi[i] - lo[i], 3) for i in range(3)],
     }
@@ -1195,14 +1313,14 @@ def export_glb(key, objects, filepath, armature=None, clips=None,
         entry["bones"] = [b.name for b in armature.data.bones]
         entry["clips"] = clips or {}
         armature.data.pose_position = "POSE"
-        for obj in objects:
+        for obj in all_objects:
             if obj.type == "MESH" and "skinning_stats" in obj:
                 entry["skinning"] = json.loads(obj["skinning_stats"])
     if blend_name and not SKIP_BLEND:
         bpy.ops.wm.save_as_mainfile(
             filepath=os.path.join(BLEND_DIR, blend_name))
     bpy.ops.object.select_all(action="DESELECT")
-    for obj in objects:
+    for obj in all_objects:
         obj.select_set(True)
     bpy.context.view_layer.objects.active = armature or objects[0]
     bpy.ops.export_scene.gltf(
@@ -1214,6 +1332,7 @@ def export_glb(key, objects, filepath, armature=None, clips=None,
         # instead of a fake white COLOR_0 plus COLOR_1.
         export_vertex_color="ACTIVE", export_all_vertex_colors=False,
         use_selection=True)
+    _rename_glb_vehicle_nodes(filepath)
     entry["bytes"] = os.path.getsize(filepath)
     if forward_godot is not None:
         entry["forward_godot"] = forward_godot
@@ -1793,8 +1912,9 @@ def build_monster():
     Forward is -Y in Blender, which is +Z in Godot. That matches the
     monster steering code, which yaws with atan2(x, z) and places weak
     points at positive Z. Do not flip this model. Native height is about
-    11.4 m; the game scales it to 27 m, which puts the knee weak points
-    near 6.5 m and the chest core near 17.5 m as actors.gd expects.
+    11.4 m including dorsal plates; the game scales it to 27 m. Weak
+    point centers are documented in docs/ASSETS.md from the exported
+    mesh so runtime markers can sit on the glowing geometry.
     """
     clear_scene()
     skin = monster_skin_textures("monster_skin", (0.24, 0.30, 0.24),
@@ -1805,10 +1925,10 @@ def build_monster():
                                       (0.06, 0.08, 0.07),
                                       (0.38, 0.42, 0.34), seed=223)
     belly_tex = belly_textures()
-    hide = tex_mat("MonsterHide", skin["albedo"], roughness=0.9,
+    hide = tex_mat("MonsterHide", skin["albedo"], roughness=0.82,
                    normal=skin["normal"], rough_image=skin["rough"])
     hide_dark = tex_mat("MonsterHideDark", skin_dark["albedo"],
-                        roughness=0.92, normal=skin_dark["normal"],
+                        roughness=0.86, normal=skin_dark["normal"],
                         rough_image=skin_dark["rough"])
     belly = tex_mat("MonsterBelly", belly_tex["albedo"], roughness=0.88,
                     normal=belly_tex["normal"],
@@ -1816,41 +1936,46 @@ def build_monster():
     bone_mat = mat("MonsterBone", (0.80, 0.74, 0.58), 0.72)
     thorn_mat = mat("MonsterThorn", (0.16, 0.17, 0.15), 0.62)
     core = mat("ChestCore", (0.95, 0.42, 0.05), 0.28,
-               emission=(0.95, 0.34, 0.02), emission_strength=2.3)
+               emission=(0.95, 0.34, 0.02), emission_strength=1.6)
     weak = mat("WeakPoint", (0.95, 0.46, 0.06), 0.3,
-               emission=(0.95, 0.36, 0.03), emission_strength=2.2)
+               emission=(0.95, 0.36, 0.03), emission_strength=1.5)
     eye = mat("MonsterEye", (1.0, 0.62, 0.08), 0.25,
               emission=(1.0, 0.45, 0.03), emission_strength=2.6)
     mouth_mat = mat("MonsterMouth", (0.30, 0.05, 0.07), 0.85)
     tongue_mat = mat("MonsterTongue", (0.55, 0.16, 0.18), 0.55)
     scar = mat("MonsterScar", (0.66, 0.55, 0.44), 0.9)
+    dorsal_ember = mat("DorsalEmber", (0.92, 0.38, 0.05), 0.35,
+                       emission=(0.92, 0.30, 0.02), emission_strength=1.5)
 
     bones = [
-        ("Hips", (0, 0.15, 5.05), (0, -0.15, 6.15), None),
-        ("Spine", (0, -0.15, 6.15), (0, -0.45, 7.15), "Hips"),
-        ("Chest", (0, -0.45, 7.15), (0, -0.80, 8.25), "Spine"),
-        ("Neck", (0, -0.80, 8.25), (0, -1.30, 9.05), "Chest"),
-        ("Head", (0, -1.30, 9.05), (0, -2.35, 9.45), "Neck"),
-        ("Jaw", (0, -1.15, 8.85), (0, -2.75, 8.45), "Head"),
-        ("Tail", (0, 0.85, 5.15), (0, 2.75, 4.35), "Hips"),
-        ("TailMid", (0, 2.75, 4.35), (0, 4.85, 3.15), "Tail"),
-        ("TailTip", (0, 4.85, 3.15), (0, 6.90, 2.05), "TailMid"),
+        ("Hips", (0, 0.15, 5.05), (0, -0.20, 6.15), None),
+        ("Spine", (0, -0.20, 6.15), (0, -0.55, 7.15), "Hips"),
+        ("Chest", (0, -0.55, 7.15), (0, -1.05, 8.25), "Spine"),
+        ("Neck", (0, -1.05, 8.25), (0, -1.65, 9.00), "Chest"),
+        ("Head", (0, -1.65, 9.00), (0, -3.95, 9.30), "Neck"),
+        ("Jaw", (0, -1.45, 8.72), (0, -3.85, 8.55), "Head"),
+        ("Tail", (0, 0.85, 5.15), (0, 3.00, 4.45), "Hips"),
+        ("TailMid", (0, 3.00, 4.45), (0, 5.40, 3.50), "Tail"),
+        ("TailMid2", (0, 5.40, 3.50), (0, 7.80, 2.55), "TailMid"),
+        ("TailTip", (0, 7.80, 2.55), (0, 10.30, 1.85), "TailMid2"),
     ]
     for side, s in (("L", 1), ("R", -1)):
         bones += [
-            ("UpperArm." + side, (1.95*s, -0.70, 7.95),
-             (2.55*s, -0.35, 6.15), "Chest"),
-            ("Forearm." + side, (2.55*s, -0.35, 6.15),
-             (2.35*s, -1.05, 4.85), "UpperArm." + side),
-            ("Thigh." + side, (1.12*s, 0.05, 5.0), (1.35*s, -0.15, 2.75),
+            ("UpperArm." + side, (1.95*s, -0.85, 7.95),
+             (2.60*s, -0.35, 6.05), "Chest"),
+            ("Forearm." + side, (2.60*s, -0.35, 6.05),
+             (2.45*s, -1.30, 4.75), "UpperArm." + side),
+            ("Hand." + side, (2.45*s, -1.30, 4.75),
+             (2.40*s, -2.15, 4.05), "Forearm." + side),
+            ("Thigh." + side, (1.15*s, 0.05, 5.00), (1.42*s, -0.38, 2.85),
              "Hips"),
-            ("Shin." + side, (1.35*s, -0.15, 2.75), (1.45*s, 0.05, 0.70),
+            ("Shin." + side, (1.42*s, -0.38, 2.85), (1.50*s, 0.38, 1.18),
              "Thigh." + side),
-            ("Foot." + side, (1.45*s, 0.05, 0.70), (1.45*s, -1.30, 0.32),
+            ("Foot." + side, (1.50*s, 0.38, 1.18), (1.50*s, -0.85, 0.34),
              "Shin." + side),
-            ("Toe." + side, (1.45*s, -1.05, 0.32), (1.45*s, -1.85, 0.16),
+            ("Toe." + side, (1.50*s, -0.85, 0.30), (1.50*s, -1.80, 0.16),
              "Foot." + side),
-            ("Ear." + side, (0.75*s, -1.05, 9.25), (1.45*s, -0.45, 9.75),
+            ("Ear." + side, (0.80*s, -1.35, 9.30), (1.50*s, -0.75, 9.80),
              "Head"),
         ]
     arm = build_armature("GiantMonsterRig", bones)
@@ -1867,266 +1992,356 @@ def build_monster():
         P.append(obj)
         return obj
 
-    # Pelvis, leaning torso, belly and chest. The spine runs from the
-    # hips up and forward, counterbalanced by the tail behind.
-    hide_sphere("Pelvis", (0, 0.25, 5.30), (1.80, 1.45, 1.35), hide,
-                "Hips")
-    hide_sphere("Torso", (0, -0.42, 7.05), (1.95, 1.48, 2.05), hide,
-                "Chest", seg=24, rings=17, rough=0.016)
-    hide_sphere("Belly", (0, -1.05, 6.05), (1.45, 0.92, 1.35), belly,
-                "Spine", rough=0.02)
-    for i in range(4):
-        P.append(box("BellyPlate", (0, -1.78 + i*0.13, 5.30 + i*0.62),
-                     (1.62 - i*0.20, 0.20, 0.44), belly,
-                     rot=(D(-16), 0, 0), group="Spine", bevel=0.07))
+    def loft(name, rings, material, group, sides=18, flat=1.0):
+        """Continuous tapered loft through elliptical profile rings.
+
+        rings are (center, radius_x, radius_2, axis). Axis "z" is a
+        torso section across X and Y, axis "y" is a skull section
+        across X and Z. A flat exponent below 1 squares the section
+        off, which keeps the skull angular instead of balloon round.
+        Sections for neighbouring bones overlap so smooth skinning
+        blends one continuous animal instead of stacked spheres.
+        """
+        verts = []
+        for center, rx, r2, axis in rings:
+            cx, cy, cz = center
+            for i in range(sides):
+                a = 2 * math.pi * i / sides
+                c, sn = math.cos(a), math.sin(a)
+                if flat != 1.0:
+                    c = math.copysign(abs(c) ** flat, c)
+                    sn = math.copysign(abs(sn) ** flat, sn)
+                if axis == "z":
+                    verts.append((cx + rx * c, cy + r2 * sn,
+                                  cz - sn * r2 * 0.26))
+                else:
+                    verts.append((cx + rx * c, cy, cz + r2 * sn))
+        faces = []
+        for r in range(len(rings) - 1):
+            for i in range(sides):
+                j = (i + 1) % sides
+                faces.append((r * sides + i, r * sides + j,
+                              (r + 1) * sides + j, (r + 1) * sides + i))
+        # End caps as fans around each ring center.
+        first_center = len(verts)
+        verts.append(rings[0][0])
+        last_center = len(verts)
+        verts.append(rings[-1][0])
+        last = (len(rings) - 1) * sides
+        for i in range(sides):
+            j = (i + 1) % sides
+            faces.append((first_center, j, i))
+            faces.append((last_center, last + i, last + j))
+        obj = custom_mesh(name, verts, faces, material, group=group,
+                          smooth=True)
+        P.append(obj)
+        return obj
+
+    def dorsal_plate(y, z, height, length, thickness, group, x=0.0):
+        """Jagged leaf shaped dorsal plate in the YZ plane."""
+        profile = [(-0.50, 0.0), (-0.30, 0.42), (-0.10, 0.78),
+                   (0.02, 1.0), (0.18, 0.70), (0.34, 0.86),
+                   (0.50, 0.22), (0.44, 0.0)]
+        verts = []
+        for side_x in (-0.5, 0.5):
+            for dy, dz in profile:
+                taper = 1.0 - dz * 0.55
+                verts.append((x + side_x * thickness * taper,
+                              y + dy * length + dz * height * 0.34,
+                              z + dz * height))
+        count = len(profile)
+        faces = [tuple(range(count - 1, -1, -1)),
+                 tuple(range(count, count * 2))]
+        for i in range(count):
+            j = (i + 1) % count
+            faces.append((i, j, j + count, i + count))
+        obj = custom_mesh("DorsalPlate", verts, faces, thorn_mat,
+                          group=group, smooth=True)
+        P.append(obj)
+        # Ember edge along the rear rim, hotter read in Enrage poses.
+        P.append(segment("DorsalPlateEdge",
+                         (x, y + length * 0.44, z + height * 0.06),
+                         (x, y + length * 0.02 + height * 0.34,
+                          z + height * 0.96),
+                         0.045, 0.02, dorsal_ember, group=group, verts=5))
+        return obj
+
+    # Continuous tapered torso leaning forward about 25 degrees from
+    # the hips, counterbalanced by the tail. Four overlapping loft
+    # sections carry Hips, Spine, Chest and Neck weights.
+    loft("PelvisLoft", [((0, 0.55, 4.45), 1.30, 1.02, "z"),
+                        ((0, 0.32, 5.30), 1.78, 1.38, "z"),
+                        ((0, 0.02, 6.05), 1.74, 1.40, "z")],
+         hide, "Hips", sides=20)
+    loft("SpineLoft", [((0, 0.02, 6.05), 1.74, 1.40, "z"),
+                       ((0, -0.30, 6.75), 1.82, 1.46, "z"),
+                       ((0, -0.58, 7.40), 1.88, 1.48, "z")],
+         hide, "Spine", sides=20)
+    loft("ChestLoft", [((0, -0.58, 7.40), 1.88, 1.48, "z"),
+                       ((0, -0.85, 8.05), 1.96, 1.50, "z"),
+                       ((0, -1.08, 8.62), 1.70, 1.30, "z")],
+         hide, "Chest", sides=20)
+    loft("NeckLoft", [((0, -1.08, 8.62), 1.70, 1.30, "z"),
+                      ((0, -1.38, 9.02), 1.22, 1.02, "z"),
+                      ((0, -1.62, 9.32), 0.92, 0.84, "z")],
+         hide, "Neck", sides=18)
+    # Flattened muscle ridges embedded in the loft, not ball lobes.
     for s in (1, -1):
-        hide_sphere("Pec", (1.02*s, -1.42, 7.95), (0.82, 0.52, 0.72),
+        hide_sphere("Pec", (1.02*s, -1.72, 8.02), (0.82, 0.44, 0.70),
                     hide, "Chest")
-        hide_sphere("Trap", (0.92*s, 0.05, 8.45), (0.82, 0.78, 0.62),
+        hide_sphere("Trap", (0.95*s, -0.22, 8.58), (0.80, 0.72, 0.56),
                     hide, "Chest")
-        hide_sphere("Lat", (1.58*s, 0.35, 7.05), (0.52, 0.62, 1.18),
+        hide_sphere("Lat", (1.66*s, -0.05, 7.12), (0.42, 0.74, 1.28),
                     hide_dark, "Chest")
-        hide_sphere("Glute", (0.82*s, 0.92, 5.15), (0.68, 0.50, 0.76),
+        hide_sphere("Glute", (0.86*s, 0.88, 5.18), (0.68, 0.50, 0.76),
                     hide, "Hips")
-        # Shoulder ridge of small thorns, no armor plates.
-        for j in range(3):
+        hide_sphere("Oblique", (1.58*s, -0.72, 6.30), (0.40, 0.62, 0.95),
+                    hide_dark, "Spine")
+        for j in range(2):
             P.append(spike("ShoulderThorn",
-                           (1.85*s, -0.15 + j*0.42, 8.45 - j*0.12),
-                           (2.45*s, 0.35 + j*0.45, 9.25 - j*0.18),
-                           0.20 - j*0.03, thorn_mat, group="Chest",
+                           (1.88*s, -0.42 + j*0.46, 8.42 - j*0.14),
+                           (2.42*s, 0.08 + j*0.48, 9.12 - j*0.20),
+                           0.18 - j*0.03, thorn_mat, group="Chest",
                            verts=7))
-    # Chest core: amber weak point in a ring of bone shards and torn hide.
-    hide_sphere("ChestCoreMesh", (0, -1.84, 7.35), (0.50, 0.30, 0.60),
+    # Segmented scute belly plates wrapping the sternum and abdomen.
+    scutes = [(5.02, -1.34, 1.72), (5.52, -1.52, 1.80), (6.02, -1.66, 1.82),
+              (6.52, -1.80, 1.78), (7.02, -1.92, 1.68), (7.50, -2.00, 1.54),
+              (7.96, -2.04, 1.38)]
+    for i, (z, y, width) in enumerate(scutes):
+        P.append(box("BellyScute", (0, y + 0.07, z),
+                     (width * 0.88, 0.18, 0.44), belly,
+                     rot=(D(-20 + i * 2), 0, 0),
+                     group="Spine" if i < 4 else "Chest", bevel=0.11))
+    # Chest core: recessed amber fissure in torn hide and bone shards,
+    # seated in the sternum scutes.
+    hide_sphere("ChestCoreMesh", (0, -2.06, 7.48), (0.42, 0.24, 0.54),
                 core, "Chest", seg=16, rings=12, rough=0.0)
     for i in range(8):
         a = i * math.pi / 4 + 0.2
         P.append(spike("CoreShard",
-                       (0.78*math.cos(a), -1.95, 7.35 + 0.78*math.sin(a)),
-                       (1.08*math.cos(a), -2.02, 7.35 + 1.08*math.sin(a)),
-                       0.12, thorn_mat, group="Chest", verts=6))
-    for a, b in (((-0.62, -2.05, 8.15), (-0.30, -2.12, 7.75)),
-                 ((0.66, -2.02, 8.05), (0.34, -2.10, 7.70)),
-                 ((-0.55, -1.95, 6.55), (-0.22, -2.02, 6.95))):
+                       (0.76*math.cos(a), -2.18, 7.48 + 0.80*math.sin(a)),
+                       (1.04*math.cos(a), -2.24, 7.48 + 1.08*math.sin(a)),
+                       0.11, thorn_mat, group="Chest", verts=6))
+    for a, b in (((-0.62, -2.24, 8.28), (-0.30, -2.30, 7.88)),
+                 ((0.66, -2.22, 8.18), (0.34, -2.28, 7.84)),
+                 ((-0.55, -2.14, 6.68), (-0.22, -2.20, 7.08))):
         P.append(segment("CoreScar", a, b, 0.055, 0.04, scar,
                          group="Chest", verts=6))
 
-    # Dorsal thorns: irregular curved cones down neck, back and tail.
-    # Deliberately not flat plates and not a copied silhouette.
-    thorn_row = [
-        (0.10, 0.55, 8.95, 0.95, "Neck"), (-0.08, 0.85, 8.35, 1.25,
-                                           "Chest"),
-        (0.09, 1.10, 7.65, 1.45, "Chest"), (-0.10, 1.28, 6.90, 1.40,
-                                             "Spine"),
-        (0.08, 1.42, 6.15, 1.22, "Spine"), (-0.07, 1.55, 5.45, 1.02,
-                                             "Hips"),
-        (0.06, 2.15, 4.95, 0.88, "Tail"), (-0.05, 3.05, 4.35, 0.74,
-                                            "Tail"),
-        (0.05, 4.05, 3.80, 0.60, "TailMid"), (-0.04, 5.10, 3.25, 0.47,
-                                               "TailMid"),
-        (0.03, 6.10, 2.70, 0.36, "TailTip"), (0.0, 6.95, 2.20, 0.27,
-                                               "TailTip"),
+    # Jagged dorsal plates from the skull to the tail tip, tallest at
+    # the mid back, asymmetric by a small alternating offset. Original
+    # leaf profile, not a copied silhouette.
+    plate_row = [
+        (-1.45, 10.02, 0.52, 0.68, "Head"), (-0.75, 9.32, 0.78, 0.92, "Neck"),
+        (-0.15, 8.92, 1.02, 1.12, "Chest"), (0.35, 8.32, 1.24, 1.32, "Chest"),
+        (0.75, 7.58, 1.18, 1.26, "Spine"), (1.05, 6.78, 1.05, 1.16, "Spine"),
+        (1.35, 5.98, 0.92, 1.06, "Hips"), (2.20, 5.12, 0.80, 0.96, "Tail"),
+        (3.55, 4.52, 0.68, 0.86, "Tail"), (4.85, 3.92, 0.58, 0.78, "TailMid"),
+        (6.15, 3.38, 0.48, 0.70, "TailMid"),
+        (7.45, 2.88, 0.40, 0.62, "TailMid2"),
+        (8.75, 2.42, 0.32, 0.55, "TailMid2"),
+        (9.95, 2.02, 0.25, 0.48, "TailTip"),
     ]
-    for x, y, z, h, group in thorn_row:
-        mid = (x * 1.6, y + h * 0.34, z + h * 0.62)
-        tip = (x * 2.2, y + h * 0.78, z + h * 1.05)
-        P.append(segment("DorsalThorn", (x, y, z), mid, 0.30 * h + 0.08,
-                         0.17 * h + 0.04, thorn_mat, group=group, verts=7))
-        P.append(spike("DorsalThornTip", mid, tip, 0.17 * h + 0.04,
-                       thorn_mat, group=group, verts=7))
+    for i, (y, z, h, length, group) in enumerate(plate_row):
+        dorsal_plate(y, z, h, length, max(0.12, 0.22 - i * 0.008), group,
+                     x=0.05 if i % 2 else -0.05)
 
-    # Neck and head: long T rex skull, heavy brow, nostrils, full teeth.
-    P.append(segment("NeckMesh", (0, -0.55, 8.05), (0, -1.35, 9.05), 0.92,
-                     0.78, hide, group="Neck", verts=14))
-    hide_sphere("NeckMuscle", (0, -0.85, 8.55), (0.95, 0.85, 0.85), hide,
-                "Neck")
-    hide_sphere("Skull", (0, -1.55, 9.45), (0.88, 1.05, 0.80), hide,
-                "Head", seg=20, rings=14, rough=0.03)
-    hide_sphere("Snout", (0, -2.45, 9.28), (0.66, 0.85, 0.58), hide,
-                "Head", seg=18, rings=13, rough=0.025)
-    P.append(box("SnoutBridge", (0, -2.30, 9.78), (0.72, 1.55, 0.34),
-                 hide_dark, rot=(D(7), 0, 0), group="Head", bevel=0.10))
+    # Long angular theropod skull: lofted, squared off sections, heavy
+    # brow over recessed amber eyes, flared nostrils, interlocking
+    # fangs and a hinged jaw that opens past 50 degrees in clips.
+    loft("SkullLoft", [((0, -1.35, 9.50), 0.86, 0.80, "y"),
+                       ((0, -2.05, 9.55), 0.80, 0.74, "y"),
+                       ((0, -2.75, 9.45), 0.66, 0.62, "y"),
+                       ((0, -3.40, 9.36), 0.54, 0.50, "y"),
+                       ((0, -3.92, 9.28), 0.40, 0.38, "y"),
+                       ((0, -4.18, 9.22), 0.26, 0.27, "y")],
+         hide, "Head", sides=16, flat=0.72)
+    P.append(box("SnoutBridge", (0, -3.05, 9.86), (0.66, 1.85, 0.30),
+                 hide_dark, rot=(D(6), 0, 0), group="Head", bevel=0.09))
     for s in (1, -1):
-        # Angled brow ridge over a small amber eye.
-        P.append(box("BrowRidge", (0.50*s, -2.02, 9.92), (0.62, 0.55, 0.30),
-                     hide_dark, rot=(D(12), 0, D(-16*s)), group="Head",
+        P.append(box("BrowRidge", (0.52*s, -2.30, 10.00), (0.68, 0.64, 0.32),
+                     hide_dark, rot=(D(10), 0, D(-18*s)), group="Head",
                      bevel=0.08))
-        hide_sphere("MonsterEyeMesh", (0.52*s, -2.18, 9.72),
-                    (0.13, 0.10, 0.13), eye, "Head", seg=10, rings=8,
+        hide_sphere("EyeSocket", (0.60*s, -2.42, 9.72), (0.18, 0.15, 0.18),
+                    mouth_mat, "Head", seg=10, rings=8, rough=0.0)
+        hide_sphere("MonsterEyeMesh", (0.65*s, -2.50, 9.70),
+                    (0.105, 0.09, 0.105), eye, "Head", seg=10, rings=8,
                     rough=0.0)
-        hide_sphere("Nostril", (0.30*s, -3.08, 9.62), (0.13, 0.16, 0.10),
-                    mouth_mat, "Head", seg=9, rings=7, rough=0.0)
-        P.append(torus("NostrilRim", (0.30*s, -3.12, 9.62), 0.13, 0.035,
-                       hide_dark, group="Head", rot=(D(72), 0, 0)))
-        hide_sphere("CheekMuscle", (0.78*s, -1.45, 9.05),
-                    (0.42, 0.62, 0.55), hide, "Head")
-        P.append(spike("CheekThorn", (0.82*s, -1.15, 9.35),
-                       (1.38*s, -0.75, 9.55), 0.15, bone_mat, group="Head",
+        hide_sphere("Nostril", (0.30*s, -4.02, 9.52), (0.13, 0.10, 0.11),
+                    thorn_mat, "Head", seg=9, rings=7, rough=0.0)
+        P.append(torus("NostrilRim", (0.30*s, -4.06, 9.52), 0.15, 0.05,
+                       hide_dark, group="Head", rot=(D(74), 0, 0)))
+        hide_sphere("CheekMuscle", (0.82*s, -1.62, 9.08),
+                    (0.40, 0.62, 0.56), hide, "Head")
+        P.append(spike("CheekThorn", (0.86*s, -1.32, 9.38),
+                       (1.44*s, -0.88, 9.60), 0.15, bone_mat, group="Head",
                        verts=6))
-        # Ear frill: flattened membrane with thorn rim, on its own bone
-        # so it flares in Enrage and trails in Walk and Throw.
         ear_side = "Ear.L" if s > 0 else "Ear.R"
-        hide_sphere("EarFrill", (1.02*s, -0.72, 9.42), (0.42, 0.16, 0.58),
+        hide_sphere("EarFrill", (1.04*s, -0.92, 9.48), (0.42, 0.16, 0.58),
                     hide_dark, ear_side, seg=12, rings=9, rough=0.02)
         for j in range(3):
             P.append(spike("EarFrillThorn",
-                           (1.08*s, -0.62 + j * 0.16, 9.05 + j * 0.34),
-                           (1.62*s, -0.30 + j * 0.20, 9.35 + j * 0.42),
+                           (1.10*s, -0.82 + j * 0.16, 9.10 + j * 0.34),
+                           (1.64*s, -0.50 + j * 0.20, 9.40 + j * 0.42),
                            0.09, thorn_mat, group=ear_side, verts=6))
-        P.append(spike("BrowThorn", (0.55*s, -1.85, 10.08),
-                       (0.78*s, -1.45, 10.72), 0.14, thorn_mat,
+        P.append(spike("BrowThorn", (0.56*s, -2.02, 10.16),
+                       (0.80*s, -1.62, 10.82), 0.14, thorn_mat,
                        group="Head", verts=6))
-        # Upper teeth along the jaw line, longest near the front.
-        for j in range(7):
-            ty = -3.05 + j * 0.27
-            tlen = 0.42 - abs(j - 2) * 0.045
-            P.append(spike("UpperTooth", (0.44*s, ty, 8.98),
-                           (0.46*s, ty - 0.04, 8.98 - tlen), 0.075,
+        # Upper fangs, longest at the front, interlocking outside the
+        # lower row.
+        for j in range(8):
+            ty = -3.95 + j * 0.30
+            tlen = 0.58 - abs(j - 1) * 0.045
+            P.append(spike("UpperTooth", (0.40*s, ty, 9.02),
+                           (0.42*s, ty - 0.05, 9.02 - tlen), 0.082,
                            bone_mat, group="Head", verts=6))
-    for i, (x, z, h) in enumerate(((-0.34, 10.02, 0.62), (0, 10.12, 0.82),
-                                   (0.34, 10.02, 0.62))):
-        P.append(spike("CrestThorn", (x, -1.05, z), (x * 1.3, -0.55, z + h),
-                       0.17, thorn_mat, group="Head", verts=6))
-    P.append(segment("FaceScar", (-0.62, -2.25, 10.02),
-                     (-0.34, -2.55, 9.55), 0.045, 0.035, scar,
+        P.append(spike("FrontFang", (0.20*s, -4.12, 9.05),
+                       (0.21*s, -4.20, 8.36), 0.095, bone_mat,
+                       group="Head", verts=6))
+    P.append(segment("FaceScar", (-0.66, -2.45, 10.05),
+                     (-0.38, -2.78, 9.58), 0.045, 0.035, scar,
                      group="Head", verts=6))
-    # Lower jaw: narrower than the skull, teeth up, tongue inside.
-    hide_sphere("JawMesh", (0, -2.05, 8.55), (0.58, 1.05, 0.34), hide_dark,
-                "Jaw", seg=16, rings=12, rough=0.02)
-    P.append(box("MouthCavity", (0, -2.20, 8.86), (0.86, 1.55, 0.22),
+    # Hinged lower jaw, narrower than the skull, teeth up, tongue in.
+    loft("JawLoft", [((0, -1.45, 8.62), 0.62, 0.36, "y"),
+                     ((0, -2.20, 8.58), 0.56, 0.34, "y"),
+                     ((0, -3.00, 8.60), 0.46, 0.30, "y"),
+                     ((0, -3.70, 8.66), 0.34, 0.25, "y"),
+                     ((0, -4.02, 8.70), 0.22, 0.19, "y")],
+         hide_dark, "Jaw", sides=14, flat=0.78)
+    P.append(box("MouthCavity", (0, -2.78, 8.90), (0.84, 2.25, 0.20),
                  mouth_mat, group="Jaw"))
-    hide_sphere("Tongue", (0, -2.35, 8.78), (0.34, 0.72, 0.14),
+    hide_sphere("Tongue", (0, -2.88, 8.86), (0.32, 0.88, 0.13),
                 tongue_mat, "Jaw", seg=12, rings=9, rough=0.0)
     for s in (1, -1):
-        for j in range(6):
-            ty = -2.95 + j * 0.28
-            P.append(spike("LowerTooth", (0.36*s, ty, 8.78),
-                           (0.37*s, ty - 0.03, 9.10 - abs(j - 2) * 0.03),
-                           0.065, bone_mat, group="Jaw", verts=6))
+        hide_sphere("JawMuscle", (0.58*s, -1.62, 8.66), (0.34, 0.52, 0.42),
+                    hide, "Jaw")
+        for j in range(7):
+            ty = -3.80 + j * 0.30
+            P.append(spike("LowerTooth", (0.30*s, ty, 8.84),
+                           (0.31*s, ty - 0.03, 9.16 - abs(j - 1) * 0.035),
+                           0.068, bone_mat, group="Jaw", verts=6))
 
     for side, s in (("L", 1), ("R", -1)):
-        # Arms: shorter than the old titan, thick, two big claws.
-        shoulder = (1.95*s, -0.70, 7.95)
-        elbow = (2.55*s, -0.35, 6.15)
-        wrist = (2.35*s, -1.05, 4.85)
-        hide_sphere("Deltoid", shoulder, (0.88, 0.85, 0.92), hide,
+        # Arms with real Hand bones and four grabbing claws per hand.
+        shoulder = (1.95*s, -0.85, 7.95)
+        elbow = (2.60*s, -0.35, 6.05)
+        wrist = (2.45*s, -1.30, 4.75)
+        hide_sphere("Deltoid", shoulder, (0.90, 0.86, 0.94), hide,
                     "UpperArm." + side)
-        P.append(segment("UpperArmMesh", shoulder, elbow, 0.66, 0.52, hide,
+        P.append(segment("UpperArmMesh", shoulder, elbow, 0.68, 0.54, hide,
                          group="UpperArm." + side, verts=13))
-        hide_sphere("Bicep", (2.42*s, -0.66, 7.05), (0.50, 0.46, 0.84),
+        hide_sphere("Bicep", (2.46*s, -0.72, 7.02), (0.52, 0.48, 0.86),
                     hide, "UpperArm." + side)
-        hide_sphere("Elbow", elbow, (0.52, 0.52, 0.52), hide_dark,
+        hide_sphere("Elbow", elbow, (0.54, 0.54, 0.54), hide_dark,
                     "Forearm." + side, seg=12, rings=10)
-        P.append(spike("ElbowThorn", elbow, (3.05*s, 0.35, 6.45), 0.20,
+        P.append(spike("ElbowThorn", elbow, (3.12*s, 0.32, 6.42), 0.20,
                        thorn_mat, group="Forearm." + side, verts=6))
-        P.append(segment("ForearmMesh", elbow, wrist, 0.58, 0.44, hide,
+        P.append(segment("ForearmMesh", elbow, wrist, 0.60, 0.46, hide,
                          group="Forearm." + side, verts=13))
-        hide_sphere("ForearmBulge", (2.55*s, -0.62, 5.45),
-                    (0.46, 0.44, 0.78), hide, "Forearm." + side)
-        hide_sphere("Fist", (2.32*s, -1.18, 4.45), (0.56, 0.60, 0.62),
-                    hide_dark, "Forearm." + side)
-        for f in range(3):
-            fx = 2.32*s + (f - 1) * 0.36
-            P.append(segment("Finger", (fx, -1.42, 4.15),
-                             (fx, -1.68, 3.68), 0.15, 0.12, hide_dark,
-                             group="Forearm." + side, verts=8))
-            P.append(spike("Claw", (fx, -1.68, 3.70), (fx, -2.02, 3.28),
-                           0.12, bone_mat, group="Forearm." + side,
-                           verts=6))
-        # Legs: massive thigh, knee and shin weak points, three toe claws.
-        hip = (1.12*s, 0.05, 5.0)
-        knee = (1.35*s, -0.15, 2.75)
-        ankle = (1.45*s, 0.05, 0.70)
-        P.append(segment("ThighMesh", hip, knee, 1.02, 0.76, hide,
-                         group="Thigh." + side, verts=14))
-        hide_sphere("Quad", (1.30*s, -0.62, 4.05), (0.70, 0.48, 1.12),
+        hide_sphere("ForearmBulge", (2.58*s, -0.78, 5.42),
+                    (0.48, 0.46, 0.80), hide, "Forearm." + side)
+        hide_sphere("Palm", (2.42*s, -1.58, 4.42), (0.52, 0.64, 0.56),
+                    hide_dark, "Hand." + side)
+        for f in range(4):
+            fx = 2.42*s + (f - 1.5) * 0.30
+            P.append(segment("Finger", (fx, -1.98, 4.16),
+                             (fx, -2.40, 3.70), 0.145, 0.11, hide_dark,
+                             group="Hand." + side, verts=8))
+            P.append(spike("Claw", (fx, -2.40, 3.72), (fx, -2.82, 3.28),
+                           0.115, bone_mat, group="Hand." + side, verts=6))
+        # Massive thighs, digitigrade shin and metatarsal, wide
+        # semi plantigrade foot with four splayed toe claws, sole at
+        # z 0.01 so grounded clips start clear of the floor.
+        hip = (1.15*s, 0.05, 5.00)
+        knee = (1.42*s, -0.38, 2.85)
+        ankle = (1.50*s, 0.38, 1.18)
+        P.append(segment("ThighMesh", hip, knee, 1.08, 0.78, hide,
+                         group="Thigh." + side, verts=15))
+        hide_sphere("Quad", (1.34*s, -0.72, 4.02), (0.72, 0.50, 1.16),
                     hide, "Thigh." + side)
-        hide_sphere("Hamstring", (1.30*s, 0.58, 4.10), (0.58, 0.42, 0.98),
+        hide_sphere("Hamstring", (1.34*s, 0.62, 4.08), (0.60, 0.44, 1.00),
                     hide_dark, "Thigh." + side)
-        hide_sphere("KneeMesh", knee, (0.70, 0.66, 0.70), hide_dark,
+        hide_sphere("KneeMesh", knee, (0.72, 0.68, 0.72), hide_dark,
                     "Shin." + side, seg=14, rings=11)
-        P.append(segment("ShinMesh", knee, ankle, 0.68, 0.50, hide,
+        P.append(segment("ShinMesh", knee, ankle, 0.66, 0.46, hide,
                          group="Shin." + side, verts=13))
-        hide_sphere("Calf", (1.48*s, 0.52, 1.90), (0.60, 0.52, 0.85),
+        hide_sphere("Calf", (1.52*s, 0.64, 1.98), (0.58, 0.52, 0.84),
                     hide_dark, "Shin." + side)
-        hide_sphere("KneeWeakPoint", (1.35*s, -0.76, 2.78),
-                    (0.30, 0.15, 0.34), weak, "Shin." + side, seg=12,
+        hide_sphere("KneeWeakPoint", (1.42*s, -1.00, 2.88),
+                    (0.26, 0.13, 0.30), weak, "Shin." + side, seg=12,
                     rings=10, rough=0.0)
-        hide_sphere("ShinWeakPoint", (1.42*s, -0.60, 1.55),
-                    (0.25, 0.13, 0.30), weak, "Shin." + side, seg=12,
+        hide_sphere("ShinWeakPoint", (1.48*s, -0.42, 1.74),
+                    (0.21, 0.11, 0.26), weak, "Shin." + side, seg=12,
                     rings=10, rough=0.0)
         for j in range(6):
             a = j * math.pi / 3 + 0.3
             P.append(spike("WeakRimShard",
-                           (1.35*s + 0.38*math.cos(a), -0.82,
-                            2.78 + 0.38*math.sin(a)),
-                           (1.35*s + 0.52*math.cos(a), -0.95,
-                            2.78 + 0.52*math.sin(a)),
+                           (1.42*s + 0.38*math.cos(a), -1.08,
+                            2.88 + 0.38*math.sin(a)),
+                           (1.42*s + 0.52*math.cos(a), -1.20,
+                            2.88 + 0.52*math.sin(a)),
                            0.07, thorn_mat, group="Shin." + side, verts=5))
         for j in range(3):
-            P.append(spike("ShinThorn", (1.45*s, 0.55, 2.35 - j*0.62),
-                           (1.45*s, 1.02, 2.62 - j*0.62), 0.17, thorn_mat,
+            P.append(spike("ShinThorn", (1.50*s, 0.72, 2.42 - j*0.58),
+                           (1.50*s, 1.18, 2.68 - j*0.58), 0.17, thorn_mat,
                            group="Shin." + side, verts=6))
-        P.append(box("FootMesh", (1.45*s, -0.45, 0.32), (1.18, 1.95, 0.62),
-                     hide_dark, group="Foot." + side, bevel=0.16))
-        for f in range(3):
-            fx = 1.45*s + (f - 1) * 0.42
-            hide_sphere("Toe", (fx, -1.28, 0.30), (0.24, 0.34, 0.24),
+        P.append(segment("Metatarsal", ankle, (1.50*s, -0.75, 0.38),
+                         0.44, 0.36, hide_dark, group="Foot." + side,
+                         verts=12))
+        hide_sphere("Heel", (1.50*s, 0.44, 0.44), (0.50, 0.42, 0.40),
+                    hide_dark, "Foot." + side)
+        P.append(box("FootMesh", (1.50*s, -0.55, 0.17), (1.24, 1.88, 0.32),
+                     hide_dark, group="Foot." + side, bevel=0.13))
+        for f in range(4):
+            fx = 1.50*s + (f - 1.5) * 0.34
+            hide_sphere("Toe", (fx, -1.42, 0.24), (0.19, 0.34, 0.20),
                         hide_dark, "Toe." + side, seg=10, rings=8)
-            P.append(spike("ToeClaw", (fx, -1.52, 0.30), (fx, -2.12, 0.10),
-                           0.16, bone_mat, group="Toe." + side, verts=6))
-        P.append(spike("DewClaw", (1.05*s, 0.42, 0.55), (0.82*s, 0.78, 0.30),
+            P.append(spike("ToeClaw", (fx, -1.68, 0.22),
+                           (fx + (f - 1.5) * 0.09, -2.24, 0.07), 0.13,
+                           bone_mat, group="Toe." + side, verts=6))
+        P.append(spike("DewClaw", (1.08*s, 0.52, 0.58), (0.84*s, 0.88, 0.32),
                        0.11, bone_mat, group="Foot." + side, verts=6))
-        # Pale scars on thigh and forearm.
-        P.append(segment("ThighScar", (0.95*s, -1.30, 4.55),
-                         (1.45*s, -1.34, 3.85), 0.06, 0.045, scar,
+        P.append(segment("ThighScar", (0.98*s, -1.38, 4.52),
+                         (1.48*s, -1.42, 3.82), 0.06, 0.045, scar,
                          group="Thigh." + side, verts=6))
-        P.append(segment("ArmScar", (2.85*s, -1.05, 5.85),
-                         (2.62*s, -1.18, 5.20), 0.05, 0.04, scar,
+        P.append(segment("ArmScar", (2.92*s, -1.12, 5.82),
+                         (2.68*s, -1.28, 5.18), 0.05, 0.04, scar,
                          group="Forearm." + side, verts=6))
 
-    # Tail: thick base tapering to a thorned tip, three bones for lag.
+    # Heavy four bone tail, curve length close to body height,
+    # tapering to a bladed whip tip.
     tail_runs = [
-        ([(0, 0.85, 5.15), (0, 1.95, 4.70), (0, 2.75, 4.35)], "Tail",
-         (0.92, 0.74, 0.60)),
-        ([(0, 2.75, 4.35), (0, 3.85, 3.72), (0, 4.85, 3.15)], "TailMid",
-         (0.60, 0.47, 0.37)),
-        ([(0, 4.85, 3.15), (0, 5.95, 2.55), (0, 6.95, 2.05)], "TailTip",
-         (0.37, 0.26, 0.16)),
+        ([(0, 0.85, 5.15), (0, 1.95, 4.82), (0, 3.00, 4.45)], "Tail",
+         (0.95, 0.80, 0.66)),
+        ([(0, 3.00, 4.45), (0, 4.20, 3.95), (0, 5.40, 3.50)], "TailMid",
+         (0.66, 0.55, 0.45)),
+        ([(0, 5.40, 3.50), (0, 6.60, 3.00), (0, 7.80, 2.55)], "TailMid2",
+         (0.45, 0.36, 0.28)),
+        ([(0, 7.80, 2.55), (0, 9.05, 2.18), (0, 10.30, 1.85)], "TailTip",
+         (0.28, 0.20, 0.12)),
     ]
     for pts, group, radii in tail_runs:
         for i in range(len(pts) - 1):
             P.append(segment("TailMesh", pts[i], pts[i + 1], radii[i],
-                             radii[i + 1], hide, group=group, verts=12))
-    P.append(spike("TailBlade", (0, 6.90, 2.05), (0, 7.85, 2.45), 0.22,
+                             radii[i + 1], hide, group=group, verts=13))
+    P.append(spike("TailBlade", (0, 10.28, 1.85), (0, 11.28, 2.18), 0.16,
                    thorn_mat, group="TailTip", verts=6))
 
-    # Scale the whole head and jaw up around the neck pivot so the skull
-    # reads at gameplay distance against the massive torso.
-    bpy.context.view_layer.update()
-    pivot = Vector((0, -1.30, 9.05))
-    from mathutils import Matrix
-    head_scale = (Matrix.Translation(pivot) @
-                  Matrix.Diagonal((1.20, 1.14, 1.18, 1.0)) @
-                  Matrix.Translation(-pivot))
-    for part in P:
-        groups = [vg.name for vg in part.vertex_groups]
-        if groups and groups[0] in ("Head", "Jaw", "Ear.L", "Ear.R"):
-            part.matrix_world = head_scale @ part.matrix_world
-    bpy.context.view_layer.update()
     body = join_parts(P, "GiantMonster")
-    smooth_skin(body, arm, blend_scale=0.68, min_radius=0.22,
-                max_radius=1.38)
+    smooth_skin(body, arm, blend_scale=0.88, min_radius=0.26,
+                max_radius=1.75)
     mod = body.modifiers.new("Armature", "ARMATURE")
     mod.object = arm
     body.parent = arm
 
-    # Heavy walk with weight: hip drop on each plant, spine roll, head
-    # counter bob, jaw breathing, tail lag through three bones.
+    # Heavy 2.2 s walk with weight: hip drop on each plant, spine
+    # roll, head counter bob, jaw breathing, tail lag through four
+    # bones. A small root lift keeps planted soles clear of z 0.
     walk = []
     for frame, pose, offset in gait_keys(
-            48, thigh_amp=14, shin_bend=20, arm_amp=15, arm_bend=16,
-            lean=9, bob=0.17, roll=4.6, sway=0.17):
-        t = (frame - 1) / 48
+            53, thigh_amp=13, shin_bend=19, arm_amp=15, arm_bend=16,
+            lean=9, bob=0.13, roll=4.6, sway=0.17):
+        t = (frame - 1) / 53
         swing = math.sin(2 * math.pi * t)
         lag = math.sin(2 * math.pi * t - 0.85)
         pose["Jaw"] = (6 + 3.5 * math.cos(4 * math.pi * t), 0, 0)
@@ -2135,8 +2350,18 @@ def build_monster():
                         2.5 * swing)
         pose["Tail"] = (2 * math.cos(4 * math.pi * t), 0, 8 * swing)
         pose["TailMid"] = (0, 0, 11 * lag)
-        pose["TailTip"] = (0, 0, 14 * math.sin(2 * math.pi * t - 1.6))
-        walk.append((frame, pose, offset))
+        pose["TailMid2"] = (0, 0, 13 * math.sin(2 * math.pi * t - 1.25))
+        pose["TailTip"] = (0, 0, 16 * math.sin(2 * math.pi * t - 1.6))
+        # Flatten the long metatarsal foot against the ground: cancel
+        # most of the compounded hip, thigh and shin pitch, keeping a
+        # quarter of the gait foot roll for heel to toe motion.
+        for side in ("L", "R"):
+            leg_pitch = (pose["Hips"][0] + pose["Thigh." + side][0]
+                         + pose["Shin." + side][0])
+            pose["Foot." + side] = (-leg_pitch * 0.86
+                                    + pose["Foot." + side][0] * 0.25, 0, 0)
+        walk.append((frame, pose,
+                     (offset[0], offset[1], offset[2] + 0.25)))
 
     def with_tail(keys):
         out = []
@@ -2144,97 +2369,86 @@ def build_monster():
             pose = dict(pose)
             rz = pose.get("Tail", (0, 0, 0))[2]
             pose.setdefault("TailMid", (0, 0, rz * 1.35))
-            pose.setdefault("TailTip", (0, 0, rz * 1.7))
+            pose.setdefault("TailMid2", (0, 0, rz * 1.55))
+            pose.setdefault("TailTip", (0, 0, rz * 1.8))
             pose.setdefault("Neck", (pose.get("Head", (0, 0, 0))[0] * 0.45,
                                      0, pose.get("Head", (0, 0, 0))[2]
                                      * 0.5))
+            # Keep soles grounded in crouches and lunges: cancel most
+            # compounded leg pitch at the foot unless a clip keys the
+            # foot itself, as Kneel does.
+            for side in ("L", "R"):
+                if "Foot." + side not in pose and (
+                        "Thigh." + side in pose or "Shin." + side in pose
+                        or "Hips" in pose):
+                    leg_pitch = (pose.get("Hips", (0, 0, 0))[0]
+                                 + pose.get("Thigh." + side, (0, 0, 0))[0]
+                                 + pose.get("Shin." + side, (0, 0, 0))[0])
+                    pose["Foot." + side] = (-leg_pitch * 0.72, 0, 0)
+            # Toe claws fold with the foot instead of spearing the
+            # ground when the foot counter rotation is large.
+            for side in ("L", "R"):
+                if "Toe." + side not in pose and "Foot." + side in pose:
+                    pose["Toe." + side] = (
+                        pose["Foot." + side][0] * 0.45, 0, 0)
             out.append((frame, pose, offset))
         return out
 
-    # Attack is a roar windup into a bite lunge and claw smash.
-    attack = with_tail([
-        (1, {"Chest": (7, 0, 0), "Head": (-8, 0, 0), "Jaw": (8, 0, 0)},
-         (0, 0, 0)),
-        (10, {"Hips": (-7, 0, -7), "Spine": (-8, 0, -5),
-              "Chest": (-13, 0, -11), "Head": (-26, 0, 8), "Jaw": (42, 0, 0),
-              "Tail": (-6, 0, -13),
-              "Thigh.L": (-30, 0, 5), "Shin.L": (36, 0, 0),
-              "Thigh.R": (24, 0, -6), "Shin.R": (20, 0, 0),
-              "UpperArm.R": (-150, 24, 0), "Forearm.R": (-38, 0, 0),
-              "UpperArm.L": (40, -28, 0), "Forearm.L": (-30, 0, 0)},
-         (-0.25, 0.32, 0.30)),
-        (16, {"Hips": (17, 0, 6), "Spine": (14, 0, 5),
-              "Chest": (21, 0, 10), "Head": (18, 0, -7), "Jaw": (30, 0, 0),
-              "Tail": (8, 0, 12),
-              "Thigh.L": (-44, 0, 6), "Shin.L": (54, 0, 0),
-              "Thigh.R": (18, 0, -7), "Shin.R": (34, 0, 0),
-              "UpperArm.R": (-40, 8, 0), "Forearm.R": (-8, 0, 0),
-              "UpperArm.L": (-54, -34, 0), "Forearm.L": (-44, 0, 0)},
-         (0.30, -0.90, -0.74)),
-        (22, {"Hips": (20, 0, 7), "Spine": (16, 0, 6),
-              "Chest": (25, 0, 11), "Head": (24, 0, -8), "Jaw": (12, 0, 0),
-              "Tail": (10, 0, 15),
-              "Thigh.L": (-48, 0, 6), "Shin.L": (60, 0, 0),
-              "Thigh.R": (22, 0, -7), "Shin.R": (40, 0, 0),
-              "UpperArm.R": (-26, 6, 0), "Forearm.R": (-4, 0, 0),
-              "UpperArm.L": (-66, -38, 0), "Forearm.L": (-50, 0, 0)},
-         (0.34, -1.05, -0.90)),
-        (32, {"Hips": (9, 0, 3), "Chest": (13, 0, 5),
-              "Head": (2, 0, -3), "Jaw": (20, 0, 0), "Tail": (4, 0, 7),
-              "Thigh.L": (-34, 0, 4), "Shin.L": (42, 0, 0),
-              "UpperArm.R": (-58, 14, 0), "Forearm.R": (-26, 0, 0),
-              "UpperArm.L": (-32, -22, 0), "Forearm.L": (-32, 0, 0)},
-         (0.12, -0.58, -0.40)),
-        (43, {"Chest": (7, 0, 0), "Head": (-8, 0, 0), "Jaw": (9, 0, 0)},
-         (0, -0.25, -0.05))])
+    # Death: recoil, knee buckle, then a grounded roll onto one side.
+    # Hips drop is matched to the rolled pelvis radius so the body
+    # settles on the ground instead of sinking through it, and the
+    # foot counter rotation in with_tail keeps soles from digging in.
     death = with_tail([
         (1, {"Chest": (7, 0, 0), "Head": (-8, 0, 0), "Jaw": (10, 0, 0)},
-         (0, 0, 0)),
-        (12, {"Hips": (-9, 0, 8), "Spine": (-9, 0, 6),
-              "Chest": (-15, 0, 10), "Head": (-30, 0, -11),
-              "Jaw": (44, 0, 0), "Tail": (-8, 0, -16),
-              "Thigh.L": (-26, 0, 7), "Shin.L": (44, 0, 0),
-              "Thigh.R": (28, 0, -8), "Shin.R": (30, 0, 0),
-              "UpperArm.L": (-88, -40, 0), "Forearm.L": (-38, 0, 0),
-              "UpperArm.R": (-70, 44, 0), "Forearm.R": (-50, 0, 0)},
-         (-0.4, 0.75, 0.10)),
-        (26, {"Hips": (24, 0, -6), "Spine": (16, 0, -4),
-              "Chest": (22, 0, -8), "Head": (22, 0, 7), "Jaw": (32, 0, 0),
-              "Tail": (6, 0, 13),
-              "Thigh.L": (-64, 0, 8), "Shin.L": (86, 0, 0),
-              "Thigh.R": (-38, 0, -9), "Shin.R": (104, 0, 0),
-              "Foot.R": (48, 0, 0),
-              "UpperArm.L": (-56, -32, 0), "Forearm.L": (-24, 0, 0),
-              "UpperArm.R": (34, 36, 0), "Forearm.R": (-32, 0, 0)},
-         (0.3, 0.35, -1.85)),
-        (40, {"Hips": (66, 0, -4), "Spine": (14, 0, -3),
-              "Chest": (18, 0, -6), "Head": (30, 0, 6), "Jaw": (38, 0, 0),
-              "Tail": (-20, 0, 9),
-              "Thigh.L": (-42, 0, 9), "Shin.L": (34, 0, 0),
-              "Thigh.R": (-30, 0, -10), "Shin.R": (44, 0, 0),
-              "UpperArm.L": (-86, -46, 0), "Forearm.L": (-20, 0, 0),
-              "UpperArm.R": (-94, 50, 0), "Forearm.R": (-26, 0, 0)},
-         (0.2, -1.15, -3.20)),
-        (54, {"Hips": (76, 0, -3), "Spine": (10, 0, -2),
-              "Chest": (12, 0, -5), "Head": (36, 0, 8), "Jaw": (30, 0, 0),
-              "Tail": (-26, 0, 6),
-              "Thigh.L": (-62, 0, 10), "Shin.L": (28, 0, 0),
-              "Foot.L": (36, 0, 0),
-              "Thigh.R": (-54, 0, -11), "Shin.R": (38, 0, 0),
-              "Foot.R": (42, 0, 0),
-              "UpperArm.L": (-100, -52, 0), "Forearm.L": (-14, 0, 0),
-              "UpperArm.R": (-106, 56, 0), "Forearm.R": (-18, 0, 0)},
-         (0.15, -1.55, -3.95)),
-        (68, {"Hips": (78, 0, -3), "Spine": (9, 0, -2),
-              "Chest": (11, 0, -5), "Head": (39, 0, 9), "Jaw": (26, 0, 0),
-              "Tail": (-28, 0, 5),
-              "Thigh.L": (-70, 0, 10), "Shin.L": (26, 0, 0),
-              "Foot.L": (38, 0, 0),
-              "Thigh.R": (-62, 0, -11), "Shin.R": (36, 0, 0),
-              "Foot.R": (44, 0, 0),
-              "UpperArm.L": (-102, -53, 0), "Forearm.L": (-12, 0, 0),
-              "UpperArm.R": (-108, 57, 0), "Forearm.R": (-16, 0, 0)},
-         (0.15, -1.60, -4.12))])
+         (0, 0, 0.06)),
+        (12, {"Hips": (-6, 0, 6), "Spine": (-6, 0, 4),
+              "Chest": (-10, 0, 8), "Head": (-22, 0, -9),
+              "Jaw": (44, 0, 0), "Tail": (-7, 0, -14),
+              "Thigh.L": (-22, 0, 7), "Shin.L": (34, 0, 0),
+              "Thigh.R": (22, 0, -8), "Shin.R": (24, 0, 0),
+              "UpperArm.L": (-84, -42, 0), "Forearm.L": (-38, 0, 0),
+              "UpperArm.R": (-66, 46, 0), "Forearm.R": (-48, 0, 0)},
+         (-0.30, 0.55, 0.22)),
+        (26, {"Hips": (16, 10, -5), "Spine": (8, 6, -3),
+              "Chest": (11, 9, -6), "Head": (14, 4, 6),
+              "Jaw": (32, 0, 0), "Tail": (5, 0, 12),
+              "Thigh.L": (-52, 0, 8), "Shin.L": (72, 0, 0),
+              "Foot.L": (-34, 0, 0),
+              "Thigh.R": (-30, 0, -9), "Shin.R": (84, 0, 0),
+              "Foot.R": (-26, 0, 0),
+              "UpperArm.L": (-58, -38, 0), "Forearm.L": (-26, 0, 0),
+              "UpperArm.R": (26, 40, 0), "Forearm.R": (-34, 0, 0)},
+         (0.25, 0.10, -1.02)),
+        (40, {"Hips": (26, 34, -8), "Spine": (7, 16, -4),
+              "Chest": (9, 20, -7), "Head": (16, 10, 8),
+              "Jaw": (34, 0, 0), "Tail": (-8, 0, 16),
+              "Thigh.L": (-74, 0, 38), "Shin.L": (102, 0, 0),
+              "Foot.L": (-86, -30, 0), "Toe.L": (-58, 0, 0),
+              "Thigh.R": (-46, 0, -27), "Shin.R": (64, 0, 0),
+              "Foot.R": (-48, -24, 0), "Toe.R": (-36, 0, 0),
+              "UpperArm.L": (-82, -48, 0), "Forearm.L": (-22, 0, 0),
+              "UpperArm.R": (-88, 54, 0), "Forearm.R": (-28, 0, 0)},
+         (0.55, -0.45, -1.60)),
+        (54, {"Hips": (28, 38, -10), "Spine": (8, 17, -5),
+              "Chest": (10, 20, -8), "Head": (18, 12, 10),
+              "Jaw": (28, 0, 0), "Tail": (-12, 0, 14),
+              "Thigh.L": (-80, 0, 52), "Shin.L": (108, 0, 0),
+              "Foot.L": (-92, -36, 0), "Toe.L": (-66, 0, 0),
+              "Thigh.R": (-48, 0, -30), "Shin.R": (66, 0, 0),
+              "Foot.R": (-52, -28, 0), "Toe.R": (-40, 0, 0),
+              "UpperArm.L": (-94, -52, 0), "Forearm.L": (-18, 0, 0),
+              "UpperArm.R": (-98, 58, 0), "Forearm.R": (-24, 0, 0)},
+         (0.68, -0.60, -1.64)),
+        (68, {"Hips": (29, 40, -10), "Spine": (8, 18, -5),
+              "Chest": (10, 21, -8), "Head": (19, 13, 10),
+              "Jaw": (25, 0, 0), "Tail": (-13, 0, 13),
+              "Thigh.L": (-81, 0, 54), "Shin.L": (106, 0, 0),
+              "Foot.L": (-94, -38, 0), "Toe.L": (-72, 0, 0),
+              "Thigh.R": (-49, 0, -31), "Shin.R": (64, 0, 0),
+              "Foot.R": (-54, -30, 0), "Toe.R": (-42, 0, 0),
+              "UpperArm.L": (-96, -53, 0), "Forearm.L": (-17, 0, 0),
+              "UpperArm.R": (-100, 59, 0), "Forearm.R": (-23, 0, 0)},
+         (0.70, -0.62, -1.66))])
     stagger = with_tail([
         (1, {"Chest": (7, 0, 0), "Head": (-7, 0, 0)}, (0, 0, 0)),
         (9, {"Hips": (-8, 0, 6), "Spine": (-8, 0, 4),
@@ -2406,33 +2620,243 @@ def build_monster():
         (40, {"Chest": (7, 0, 0), "Head": (-10, 0, 0), "Jaw": (14, 0, 0),
               "Ear.L": (-8, -14, 0), "Ear.R": (-8, 14, 0)},
          (0, -0.25, -0.1))])
+    def swipe(sign, active, passive):
+        """Building swipe. Impact at frame 17 drives the real Hand
+        bone ahead of the snout while the head pulls back, so claws
+        contact the facade and the jaw stays clear of it."""
+        return with_tail([
+            (1, {"Chest": (7, 0, 0), "Head": (-8, 0, 0), "Jaw": (8, 0, 0)},
+             (0, 0, 0.04)),
+            (10, {"Hips": (-5, 0, -8 * -sign), "Spine": (-5, 0, -7 * -sign),
+                  "Chest": (-8, 0, -12 * -sign), "Head": (-16, 0, 7 * -sign),
+                  "Jaw": (34, 0, 0), "Tail": (-6, 0, -16 * -sign),
+                  "Thigh." + active: (-26, 0, 6 * -sign),
+                  "Shin." + active: (34, 0, 0),
+                  "Thigh." + passive: (22, 0, -6 * -sign),
+                  "Shin." + passive: (20, 0, 0),
+                  "UpperArm." + active: (-146, -32 * -sign, 0),
+                  "Forearm." + active: (-50, 0, 0),
+                  "Hand." + active: (-24, 0, 0),
+                  "UpperArm." + passive: (42, 30 * -sign, 0),
+                  "Forearm." + passive: (-30, 0, 0)},
+             (-0.22 * -sign, 0.30, 0.30)),
+            (17, {"Hips": (6, 0, 8 * -sign), "Spine": (5, 0, 7 * -sign),
+                  "Chest": (8, 0, 11 * -sign), "Neck": (-15, 0, -4 * -sign),
+                  "Head": (-24, 0, -6 * -sign), "Jaw": (17, 0, 0),
+                  "Tail": (7, 0, 15 * -sign),
+                  "Thigh." + active: (-36, 0, 6 * -sign),
+                  "Shin." + active: (44, 0, 0),
+                  "Thigh." + passive: (20, 0, -7 * -sign),
+                  "Shin." + passive: (28, 0, 0),
+                  "UpperArm." + active: (-86, -14 * -sign, 0),
+                  "Forearm." + active: (-8, 0, 0),
+                  "Hand." + active: (-28, 0, 0),
+                  "UpperArm." + passive: (38, 34 * -sign, 0),
+                  "Forearm." + passive: (-42, 0, 0)},
+             (0.20 * -sign, -0.58, -0.40)),
+            (23, {"Hips": (10, 0, 12 * -sign), "Chest": (13, 0, 15 * -sign),
+                  "Head": (-15, 0, -8 * -sign), "Jaw": (22, 0, 0),
+                  "Tail": (9, 0, 19 * -sign),
+                  "Thigh." + active: (-40, 0, 6 * -sign),
+                  "Shin." + active: (48, 0, 0),
+                  "Thigh." + passive: (18, 0, -7 * -sign),
+                  "Shin." + passive: (26, 0, 0),
+                  "UpperArm." + active: (-52, -30 * -sign, 0),
+                  "Forearm." + active: (-16, 0, 0),
+                  "Hand." + active: (-26, 0, 0),
+                  "UpperArm." + passive: (30, 30 * -sign, 0),
+                  "Forearm." + passive: (-36, 0, 0)},
+             (0.26 * -sign, -0.66, -0.50)),
+            (31, {"Hips": (8, 0, 5 * -sign), "Chest": (12, 0, 7 * -sign),
+                  "Head": (-4, 0, -4 * -sign), "Jaw": (14, 0, 0),
+                  "Tail": (3, 0, 7 * -sign),
+                  "Thigh." + active: (-20, 0, 6 * -sign),
+                  "Shin." + active: (28, 0, 0),
+                  "Thigh." + passive: (12, 0, -6 * -sign),
+                  "Shin." + passive: (18, 0, 0),
+                  "UpperArm." + active: (-62, -18 * -sign, 0),
+                  "Forearm." + active: (-30, 0, 0),
+                  "UpperArm." + passive: (8, 16 * -sign, 0),
+                  "Forearm." + passive: (-26, 0, 0)},
+             (0.08 * -sign, -0.30, -0.18)),
+            (39, {"Chest": (7, 0, 0), "Head": (-8, 0, 0), "Jaw": (8, 0, 0)},
+             (0, -0.08, 0.02))])
+
+    swipe_l = swipe(1, "L", "R")
+    swipe_r = swipe(-1, "R", "L")
+    stomp = with_tail([
+        (1, {"Chest": (7, 0, 0), "Head": (-8, 0, 0), "Jaw": (8, 0, 0)},
+         (0, 0, 0.04)),
+        (12, {"Hips": (-6, 0, -6), "Chest": (-10, 0, -9),
+              "Head": (-18, 0, 6), "Jaw": (30, 0, 0),
+              "Tail": (-8, 0, -12),
+              "Thigh.R": (-64, 0, -8), "Shin.R": (82, 0, 0),
+              "Foot.R": (26, 0, 0),
+              "Thigh.L": (-14, 0, 6), "Shin.L": (22, 0, 0),
+              "UpperArm.L": (-72, -42, 0), "Forearm.L": (-36, 0, 0),
+              "UpperArm.R": (-48, 48, 0), "Forearm.R": (-44, 0, 0)},
+         (-0.18, 0.18, 0.34)),
+        (18, {"Hips": (16, 0, 5), "Chest": (20, 0, 8),
+              "Head": (14, 0, -6), "Jaw": (26, 0, 0),
+              "Tail": (8, 0, 13),
+              "Thigh.R": (-16, 0, -6), "Shin.R": (12, 0, 0),
+              "Foot.R": (-8, 0, 0),
+              "Thigh.L": (-30, 0, 6), "Shin.L": (40, 0, 0),
+              "UpperArm.L": (-38, -30, 0), "Forearm.L": (-24, 0, 0),
+              "UpperArm.R": (-58, 26, 0), "Forearm.R": (-20, 0, 0)},
+         (0.16, -0.42, -0.34)),
+        (24, {"Hips": (13, 0, 4), "Chest": (16, 0, 6),
+              "Head": (8, 0, -4), "Jaw": (20, 0, 0), "Tail": (6, 0, 10),
+              "Thigh.R": (-20, 0, -6), "Shin.R": (18, 0, 0),
+              "UpperArm.L": (-44, -32, 0), "UpperArm.R": (-50, 30, 0)},
+         (0.12, -0.36, -0.26)),
+        (34, {"Chest": (7, 0, 0), "Head": (-8, 0, 0), "Jaw": (8, 0, 0)},
+         (0, -0.10, 0.02))])
+    bite = with_tail([
+        (1, {"Chest": (7, 0, 0), "Head": (-8, 0, 0), "Jaw": (10, 0, 0)},
+         (0, 0, 0.04)),
+        (10, {"Hips": (-8, 0, 0), "Spine": (-9, 0, 0), "Chest": (-14, 0, 0),
+              "Neck": (-16, 0, 0), "Head": (-30, 0, 0), "Jaw": (52, 0, 0),
+              "Tail": (-8, 0, 0),
+              "Thigh.L": (-24, 0, 6), "Shin.L": (32, 0, 0),
+              "Thigh.R": (20, 0, -6), "Shin.R": (22, 0, 0),
+              "UpperArm.L": (36, -30, 0), "Forearm.L": (-34, 0, 0),
+              "UpperArm.R": (36, 30, 0), "Forearm.R": (-34, 0, 0)},
+         (0, 0.42, 0.34)),
+        (17, {"Hips": (10, 0, 0), "Spine": (8, 0, 0), "Chest": (12, 0, 0),
+              "Neck": (8, 0, 0), "Head": (12, 0, 0), "Jaw": (7, 0, 0),
+              "Tail": (9, 0, 0),
+              "Thigh.L": (-44, 0, 6), "Shin.L": (54, 0, 0),
+              "Thigh.R": (18, 0, -7), "Shin.R": (34, 0, 0),
+              "UpperArm.L": (-52, -36, 0), "Forearm.L": (-44, 0, 0),
+              "UpperArm.R": (-52, 36, 0), "Forearm.R": (-44, 0, 0)},
+         (0, -1.02, -0.58)),
+        (21, {"Hips": (12, 0, 0), "Chest": (14, 0, 0), "Head": (16, 0, 0),
+              "Jaw": (2, 0, 0), "Tail": (10, 0, 0),
+              "UpperArm.L": (-60, -38, 0), "UpperArm.R": (-60, 38, 0)},
+         (0, -1.10, -0.64)),
+        (32, {"Chest": (7, 0, 0), "Head": (-8, 0, 0), "Jaw": (10, 0, 0)},
+         (0, -0.24, 0.0))])
+    tail_sweep = with_tail([
+        (1, {"Chest": (7, 0, 0), "Head": (-8, 0, 0), "Jaw": (8, 0, 0)},
+         (0, 0, 0.04)),
+        (12, {"Hips": (-5, 0, -38), "Spine": (-6, 0, -28),
+              "Chest": (-10, 0, -24), "Head": (-16, 0, 22),
+              "Jaw": (26, 0, 0), "Tail": (-6, 0, -34),
+              "TailMid": (0, 0, -40), "TailMid2": (0, 0, -44),
+              "TailTip": (0, 0, -48),
+              "Thigh.L": (-30, 0, 10), "Shin.L": (38, 0, 0),
+              "Thigh.R": (24, 0, -12), "Shin.R": (26, 0, 0),
+              "UpperArm.L": (-66, -48, 0), "Forearm.L": (-38, 0, 0),
+              "UpperArm.R": (34, 42, 0), "Forearm.R": (-30, 0, 0)},
+         (-0.30, 0.22, 0.22)),
+        (24, {"Hips": (10, 0, 52), "Spine": (8, 0, 38),
+              "Chest": (13, 0, 32), "Head": (-10, 0, -30),
+              "Jaw": (30, 0, 0), "Tail": (5, 0, 46),
+              "TailMid": (0, 0, 56), "TailMid2": (0, 0, 62),
+              "TailTip": (0, 0, 68),
+              "Thigh.L": (22, 0, 12), "Shin.L": (28, 0, 0),
+              "Thigh.R": (-38, 0, -12), "Shin.R": (46, 0, 0),
+              "UpperArm.L": (30, -44, 0), "Forearm.L": (-32, 0, 0),
+              "UpperArm.R": (-78, 50, 0), "Forearm.R": (-40, 0, 0)},
+         (0.34, -0.30, -0.30)),
+        (33, {"Hips": (7, 0, 30), "Chest": (11, 0, 18),
+              "Head": (-8, 0, -16), "Jaw": (20, 0, 0),
+              "Tail": (4, 0, 28), "TailMid": (0, 0, 36),
+              "TailMid2": (0, 0, 42), "TailTip": (0, 0, 48),
+              "UpperArm.L": (-20, -36, 0), "UpperArm.R": (-52, 40, 0)},
+         (0.20, -0.22, -0.18)),
+        (44, {"Chest": (7, 0, 0), "Head": (-8, 0, 0), "Jaw": (8, 0, 0)},
+         (0, -0.06, 0.02))])
+    roar = with_tail([
+        (1, {"Chest": (7, 0, 0), "Head": (-8, 0, 0), "Jaw": (10, 0, 0)},
+         (0, 0, 0.04)),
+        (14, {"Hips": (-7, 0, 0), "Spine": (-7, 0, 0),
+              "Chest": (-10, 0, 0), "Neck": (-10, 0, 0),
+              "Head": (-22, 0, 0), "Jaw": (56, 0, 0),
+              "Tail": (-11, 0, 0),
+              "Ear.L": (-34, -42, 0), "Ear.R": (-34, 42, 0),
+              "Thigh.L": (-24, 0, 9), "Shin.L": (34, 0, 0),
+              "Thigh.R": (-24, 0, -9), "Shin.R": (34, 0, 0),
+              "UpperArm.L": (-98, 80, 0), "Forearm.L": (-46, 0, 0),
+              "Hand.L": (-30, 0, 0),
+              "UpperArm.R": (-98, -80, 0), "Forearm.R": (-46, 0, 0),
+              "Hand.R": (-30, 0, 0)},
+         (0, 0.40, 0.52)),
+        (27, {"Hips": (-6, 0, 6), "Chest": (-10, 0, 8),
+              "Head": (-20, 0, -14), "Jaw": (50, 0, 0),
+              "Tail": (-8, 0, -14),
+              "Ear.L": (-38, -46, 0), "Ear.R": (-30, 46, 0),
+              "UpperArm.L": (-118, 84, 0), "Forearm.L": (-34, 0, 0),
+              "UpperArm.R": (-76, -84, 0), "Forearm.R": (-58, 0, 0)},
+         (-0.24, 0.34, 0.44)),
+        (40, {"Hips": (10, 0, 0), "Chest": (15, 0, 0), "Head": (-6, 0, 0),
+              "Jaw": (28, 0, 0), "Tail": (6, 0, 0),
+              "UpperArm.L": (-56, 52, 0), "Forearm.L": (-24, 0, 0),
+              "UpperArm.R": (-56, -52, 0), "Forearm.R": (-24, 0, 0)},
+         (0, -0.30, -0.30)),
+        (54, {"Chest": (7, 0, 0), "Head": (-8, 0, 0), "Jaw": (10, 0, 0)},
+         (0, -0.08, 0.02))])
+    # Attack stays as a compatibility alias of the right swipe.
+    attack = [(frame, dict(pose), offset) for frame, pose, offset in swipe_r]
     idle = with_tail([
         (1, {"Hips": (0, 0, 1), "Spine": (2, 0, 0), "Chest": (4, 0, 1),
-             "Head": (-5, 0, 2), "Jaw": (7, 0, 0), "Tail": (-4, 0, -5),
+             "Neck": (-3, 0, 3), "Head": (-5, 0, 7), "Jaw": (6, 0, 0),
+             "Tail": (-4, 0, -7), "TailMid": (0, 0, -9),
+             "TailMid2": (0, 0, -11), "TailTip": (0, 0, -13),
              "UpperArm.L": (7, -13, 0), "Forearm.L": (-24, 0, 0),
              "UpperArm.R": (-5, 13, 0), "Forearm.R": (-18, 0, 0),
-             "Thigh.L": (-5, 0, 6), "Shin.L": (9, 0, 0),
-             "Thigh.R": (4, 0, -6), "Shin.R": (8, 0, 0)}, (0, 0, 0)),
-        (18, {"Hips": (1, 0, -1), "Spine": (4, 0, 0), "Chest": (7, 0, -2),
-              "Head": (-8, 0, -3), "Jaw": (13, 0, 0), "Tail": (-7, 0, 6),
+             "Thigh.L": (-3, 0, 6), "Shin.L": (6, 0, 0),
+             "Thigh.R": (3, 0, -6), "Shin.R": (5, 0, 0)}, (0, 0, 0.02)),
+        (22, {"Hips": (1, 0, -1), "Spine": (4, 0, -1), "Chest": (8, 0, -2),
+              "Neck": (-5, 0, -4), "Head": (-8, 0, -9), "Jaw": (14, 0, 0),
+              "Tail": (-7, 0, 6), "TailMid": (0, 0, 9),
+              "TailMid2": (0, 0, 12), "TailTip": (0, 0, 15),
               "UpperArm.L": (-4, -16, 0), "Forearm.L": (-31, 0, 0),
               "UpperArm.R": (6, 16, 0), "Forearm.R": (-25, 0, 0),
-              "Thigh.L": (-4, 0, 6), "Shin.L": (10, 0, 0),
-              "Thigh.R": (5, 0, -6), "Shin.R": (9, 0, 0)}, (0.04, 0.05, 0.02)),
-        (36, {"Hips": (0, 0, 1), "Spine": (2, 0, 0), "Chest": (4, 0, 1),
-              "Head": (-5, 0, 2), "Jaw": (7, 0, 0), "Tail": (-4, 0, -5),
+              "Thigh.L": (-2, 0, 6), "Shin.L": (6, 0, 0),
+              "Thigh.R": (3, 0, -6), "Shin.R": (5, 0, 0)},
+         (0.07, 0.04, 0.04)),
+        (43, {"Hips": (0, 0, 2), "Spine": (3, 0, 1), "Chest": (6, 0, 2),
+              "Neck": (-4, 0, 6), "Head": (-6, 0, 12), "Jaw": (9, 0, 0),
+              "Tail": (-5, 0, -10), "TailMid": (0, 0, -13),
+              "TailMid2": (0, 0, -16), "TailTip": (0, 0, -19),
+              "UpperArm.L": (10, -14, 0), "Forearm.L": (-21, 0, 0),
+              "UpperArm.R": (-8, 14, 0), "Forearm.R": (-27, 0, 0),
+              "Thigh.L": (-3, 0, 6), "Shin.L": (6, 0, 0),
+              "Thigh.R": (2, 0, -6), "Shin.R": (5, 0, 0)},
+         (-0.07, 0.02, 0.03)),
+        (64, {"Hips": (1, 0, -1), "Spine": (4, 0, -1), "Chest": (8, 0, -2),
+              "Neck": (-5, 0, -3), "Head": (-9, 0, -6), "Jaw": (15, 0, 0),
+              "Tail": (-7, 0, 8), "TailMid": (0, 0, 11),
+              "TailMid2": (0, 0, 14), "TailTip": (0, 0, 17),
+              "UpperArm.L": (-6, -17, 0), "Forearm.L": (-33, 0, 0),
+              "UpperArm.R": (8, 17, 0), "Forearm.R": (-23, 0, 0),
+              "Thigh.L": (-2, 0, 6), "Shin.L": (6, 0, 0),
+              "Thigh.R": (3, 0, -6), "Shin.R": (5, 0, 0)},
+         (0.06, 0.05, 0.04)),
+        (85, {"Hips": (0, 0, 1), "Spine": (2, 0, 0), "Chest": (4, 0, 1),
+              "Neck": (-3, 0, 3), "Head": (-5, 0, 7), "Jaw": (6, 0, 0),
+              "Tail": (-4, 0, -7), "TailMid": (0, 0, -9),
+              "TailMid2": (0, 0, -11), "TailTip": (0, 0, -13),
               "UpperArm.L": (7, -13, 0), "Forearm.L": (-24, 0, 0),
               "UpperArm.R": (-5, 13, 0), "Forearm.R": (-18, 0, 0),
-              "Thigh.L": (-5, 0, 6), "Shin.L": (9, 0, 0),
-              "Thigh.R": (4, 0, -6), "Shin.R": (8, 0, 0)}, (0, 0, 0))])
-    monster_clips = {"Idle": idle, "Walk": walk, "Stagger": stagger, "Kneel": kneel,
-                     "Hurt": hurt, "Attack": attack, "Death": death,
-                     "Throw": throw, "Climb": climb, "Enrage": enrage}
+              "Thigh.L": (-3, 0, 6), "Shin.L": (6, 0, 0),
+              "Thigh.R": (3, 0, -6), "Shin.R": (5, 0, 0)}, (0, 0, 0.02))])
+    monster_clips = {"Idle": idle, "Walk": walk, "Stagger": stagger,
+                     "Kneel": kneel, "Hurt": hurt, "Attack": attack,
+                     "Attack_Swipe_L": swipe_l, "Attack_Swipe_R": swipe_r,
+                     "Attack_Stomp": stomp, "Attack_Bite": bite,
+                     "Attack_TailSweep": tail_sweep, "Roar": roar,
+                     "Death": death, "Throw": throw, "Climb": climb,
+                     "Enrage": enrage}
     with_secondary(monster_clips, {
         "Ear.L": ("Head", -0.8, -1.1, 3.0, 0.22, -6.0, 0.0),
         "Ear.R": ("Head", -0.8, -1.1, 3.0, 0.22, -6.0, 0.0),
         "Toe.L": ("Foot.L", -0.4, -0.3, 1.5, 0.3, 0.0, 0.0),
         "Toe.R": ("Foot.R", -0.4, -0.3, 1.5, 0.3, 0.0, 0.0),
+        "Hand.L": ("Forearm.L", -0.30, -0.35, 1.4, 0.28, 0.0, 0.0),
+        "Hand.R": ("Forearm.R", -0.30, -0.35, 1.4, 0.28, 0.0, 0.0),
     }, [b.name for b in arm.data.bones])
     clips = add_clips(arm, monster_clips)
     arm.animation_data.action = bpy.data.actions["Walk"]
@@ -3266,7 +3690,29 @@ def city_materials():
         "leaves_palm",
         [(0.16, 0.52, 0.24), (0.26, 0.64, 0.28), (0.12, 0.42, 0.20),
          (0.44, 0.70, 0.30)], seed=383, count=420, needle=True)
+    panel_paint = vehicle_paint_textures("vehicle_panel_paint",
+                                         (1.0, 1.0, 1.0), seed=401)
+
+    def paint_mat(name, prefix, tint, seed):
+        albedo = vehicle_paint_textures(prefix, tint, seed=seed)["albedo"]
+        return tex_mat(name, albedo, 0.28, metallic=0.45,
+                       normal=panel_paint["normal"],
+                       rough_image=panel_paint["rough"],
+                       normal_strength=0.40, clearcoat=0.7,
+                       clearcoat_roughness=0.12)
+
     return {
+        "car_paint": paint_mat("CarPaint", "vehicle_car_paint",
+                               (0.88, 0.30, 0.20), 401),
+        "taxi_paint": paint_mat("TaxiPaint", "vehicle_taxi_paint",
+                                (0.96, 0.62, 0.06), 409),
+        "van_paint": paint_mat("VanPaint", "vehicle_van_paint",
+                               (0.90, 0.91, 0.92), 419),
+        "bus_paint": paint_mat("BusPaint", "vehicle_bus_paint",
+                               (0.10, 0.42, 0.80), 431),
+        "tire": mat("TireRubber", (0.030, 0.030, 0.035), 0.94),
+        "rim": mat("WheelMetal", (0.55, 0.58, 0.62), 0.32, metallic=0.85),
+        "well": mat("WheelWellDark", (0.018, 0.018, 0.022), 0.96),
         "concrete": tex_mat("Concrete", concrete["albedo"], 0.9,
                             normal=concrete["normal"]),
         "concrete_dark": tex_mat("ConcreteDark", concrete_dark["albedo"],
@@ -3679,13 +4125,116 @@ def building_f(m):
     return join_parts(P, "Building_F_Cafe")
 
 
+def _fender_band(radius, width, x_center, material):
+    """Thin top half fender flare, local origin at the axle hub.
+
+    Radial thickness is 0.025 m and the band covers only the top
+    180 degrees, so it never reads as a second black tire ring.
+    """
+    inner = radius + 0.055
+    outer = inner + 0.025
+    segments = 10
+    verts = []
+    for i in range(segments + 1):
+        a = math.pi * i / segments
+        cy, cz = -math.cos(a), math.sin(a)
+        for x, r in ((x_center - width / 2, inner),
+                     (x_center + width / 2, inner),
+                     (x_center + width / 2, outer),
+                     (x_center - width / 2, outer)):
+            verts.append((x, cy * r, cz * r))
+    faces = []
+    for i in range(segments):
+        a, b = i * 4, (i + 1) * 4
+        faces.append((a + 3, a + 2, b + 2, b + 3))  # outer skin
+        faces.append((a + 1, a + 0, b + 0, b + 1))  # inner skin
+        faces.append((a + 0, a + 3, b + 3, b + 0))  # inboard edge
+        faces.append((a + 2, a + 1, b + 1, b + 2))  # outboard edge
+    faces.append((0, 1, 2, 3))
+    last = segments * 4
+    faces.append((last + 3, last + 2, last + 1, last + 0))
+    return custom_mesh("FenderBand", verts, faces, material, smooth=True)
+
+
+def _wheel_node(name, m, radius, width):
+    """One complete wheel as a single mesh, origin on the axle hub.
+
+    Local axes in Blender: X is the axle, the wheel rolls in the YZ
+    plane. In Godot that becomes X axle, Y up, Z forward, so runtime
+    spin is rotation around local X and steering yaw is around the
+    vehicle Y axis applied by a parent pivot or composed rotation.
+    """
+    parts = [
+        cyl_x("Tire", (0, 0, 0), radius, width, m["tire"], verts=20),
+        cyl_x("Sidewall", (0, 0, 0), radius * 0.84, width * 0.94,
+              m["tire"], verts=20),
+        cyl_x("Rim", (0, 0, 0), radius * 0.57, width + 0.015, m["rim"],
+              verts=16),
+        cyl_x("Hub", (0, 0, 0), radius * 0.20, width + 0.05, m["dark"],
+              verts=10),
+    ]
+    for i in range(5):
+        a = i * 2 * math.pi / 5
+        parts.append(box("Spoke", (0, 0, 0),
+                         (width + 0.03, radius * 1.02, radius * 0.20),
+                         m["rim"], rot=(a, 0, 0)))
+    for i in range(12):
+        a = i * 2 * math.pi / 12
+        parts.append(box(
+            "TreadBlock",
+            (0, -math.cos(a) * radius * 0.99, math.sin(a) * radius * 0.99),
+            (width * 0.92, radius * 0.20, radius * 0.10), m["tire"],
+            rot=(a + math.pi / 2, 0, 0)))
+    return join_parts(parts, name)
+
+
+def _attach_wheels(body, m, xs, ys, radius, paint, width=0.26):
+    """Parent exactly four named wheel nodes plus fender nodes to body.
+
+    Blender front is -Y and left is +X, which exports to Godot front
+    +Z and left +X. Wheel_FL is therefore (+xs, -ys) in Blender and
+    (+xs, radius, +ys) in Godot local space. Origins sit on the axle
+    hubs at ground contact height radius. Extraction by duplicate()
+    in Godot keeps these children under the extracted piece.
+    """
+    corners = (("FL", 1, -1), ("FR", -1, -1), ("RL", 1, 1), ("RR", -1, 1))
+    for label, sx, sy in corners:
+        wheel = _wheel_node("Wheel_" + label, m, radius, width)
+        wheel.location = (xs * sx, ys * sy, radius)
+        wheel.parent = body
+        well = cyl_x("WheelWell", (-sx * (width / 2 + 0.05), 0, 0),
+                     radius + 0.06, 0.08, m["well"], verts=16)
+        band = _fender_band(radius, 0.12, sx * (width / 2 - 0.02), paint)
+        fender = join_parts([well, band], "Fender_" + label)
+        fender.location = (xs * sx, ys * sy, radius)
+        fender.parent = body
+    return body
+
+
+def _door_seams(P, m, x, seams_y, z0, z1, handles_y):
+    """Geometric panel seams and handles on both vehicle sides."""
+    for s in (1, -1):
+        for y in seams_y:
+            P.append(box("DoorSeam", (x * s, y, (z0 + z1) / 2),
+                         (0.025, 0.035, z1 - z0), m["dark"]))
+        P.append(box("SillSeam", (x * s, sum(seams_y) / len(seams_y), z0),
+                     (0.025, max(seams_y) - min(seams_y), 0.035),
+                     m["dark"]))
+        P.append(box("CreaseLine", (x * s, 0, z1 - 0.10),
+                     (0.02, max(seams_y) - min(seams_y) + 0.9, 0.03),
+                     m["dark"]))
+        for y in handles_y:
+            P.append(box("DoorHandle", ((x + 0.01) * s, y, z1 - 0.04),
+                         (0.04, 0.30, 0.07), m["dark"]))
+
+
 def car(m):
     P = []
     # Locked sedan proportions: 4.62 m long, 1.86 m wide, 1.46 m tall,
     # 2.84 m wheelbase. Side profile first, detail after silhouette.
     P.append(profile_prism("CarBody", [(-2.31, 0.30), (-2.34, 0.58),
         (-2.08, 0.82), (-1.25, 0.92), (1.55, 0.94), (2.18, 0.88),
-        (2.31, 0.62), (2.28, 0.30)], 1.86, m["coral"], bevel=0.055))
+        (2.31, 0.62), (2.28, 0.30)], 1.86, m["car_paint"], bevel=0.055))
     P.append(box("CarInterior", (0, 0.18, 1.02), (1.48, 2.0, 0.42),
                  m["dark"], bevel=0.08))
     for sx in (1, -1):
@@ -3698,115 +4247,137 @@ def car(m):
     P.append(profile_prism("CarCabin", [(-1.12, 0.90), (-0.48, 1.42),
         (0.72, 1.46), (1.38, 0.92)], 1.64, m["vehicle_glass"], bevel=0.045))
     P.append(profile_prism("CarRoof", [(-0.52, 1.40), (0.76, 1.44),
-        (0.82, 1.50), (-0.42, 1.50)], 1.54, m["coral"], bevel=0.035))
+        (0.82, 1.50), (-0.42, 1.50)], 1.54, m["car_paint"], bevel=0.035))
     for sx in (1, -1):
         P.append(segment("APillar", (0.80*sx, -1.08, 0.92),
-                         (0.76*sx, -0.50, 1.43), 0.045, 0.040, m["coral"], verts=7))
+                         (0.76*sx, -0.50, 1.43), 0.045, 0.040,
+                         m["car_paint"], verts=7))
         P.append(segment("BPillar", (0.82*sx, 0.18, 0.92),
-                         (0.80*sx, 0.18, 1.44), 0.040, 0.038, m["dark"], verts=7))
+                         (0.80*sx, 0.18, 1.44), 0.040, 0.038, m["dark"],
+                         verts=7))
         P.append(segment("CPillar", (0.80*sx, 1.34, 0.94),
-                         (0.76*sx, 0.78, 1.44), 0.055, 0.045, m["coral"], verts=7))
-    for sx in (1, -1):
-        for sy in (1, -1):
-            P.append(cyl_x("Wheel", (0.88*sx, 1.42*sy, 0.36), 0.36, 0.24,
-                           m["dark"], verts=18))
-            P.append(cyl_x("Hubcap", (1.01*sx, 1.42*sy, 0.36), 0.17, 0.03,
-                           m["white"], verts=10))
-        P.append(sphere("Headlight", (0.58*sx, -2.28, 0.62),
+                         (0.76*sx, 0.78, 1.44), 0.055, 0.045,
+                         m["car_paint"], verts=7))
+        P.append(box("HeadlightHousing", (0.58*sx, -2.30, 0.62),
+                     (0.42, 0.08, 0.24), m["dark"]))
+        P.append(sphere("Headlight", (0.58*sx, -2.33, 0.62),
                         (0.17, 0.07, 0.13), m["lamp_glow"], seg=10, rings=8))
-        P.append(box("TailLight", (0.58*sx, 2.14, 0.68), (0.36, 0.06, 0.14),
+        P.append(box("TailLight", (0.58*sx, 2.28, 0.68), (0.38, 0.07, 0.15),
                      m["red_light"]))
-        P.append(box("Mirror", (1.0*sx, -0.72, 1.12), (0.2, 0.08, 0.14),
+        P.append(segment("MirrorStalk", (0.86*sx, -0.74, 1.08),
+                         (1.00*sx, -0.74, 1.14), 0.03, 0.03, m["dark"],
+                         verts=6))
+        P.append(box("Mirror", (1.03*sx, -0.72, 1.14), (0.16, 0.10, 0.16),
                      m["dark"]))
-    P.append(box("Grille", (0, -2.3, 0.42), (0.95, 0.06, 0.22), m["dark"]))
-    P.append(box("Plate", (0, -2.32, 0.24), (0.52, 0.04, 0.16), m["white"]))
-    # Detail: door lines, handles, spoiler, exhaust, wheel arches.
+        P.append(box("MirrorGlass", (1.03*sx, -0.66, 1.14),
+                     (0.13, 0.03, 0.13), m["vehicle_glass"]))
+        P.append(box("SideSkirt", (0.92*sx, 0, 0.22), (0.06, 1.9, 0.18),
+                     m["dark"]))
+    P.append(box("FrontBumper", (0, -2.32, 0.34), (1.84, 0.18, 0.30),
+                 m["car_paint"], bevel=0.05))
+    P.append(box("RearBumper", (0, 2.30, 0.36), (1.84, 0.18, 0.32),
+                 m["car_paint"], bevel=0.05))
+    P.append(box("Grille", (0, -2.38, 0.52), (0.98, 0.06, 0.20), m["dark"]))
+    for i in range(3):
+        P.append(box("GrilleSlat", (0, -2.42, 0.45 + i * 0.07),
+                     (0.90, 0.03, 0.03), m["metal"]))
+    P.append(box("Plate", (0, -2.42, 0.24), (0.52, 0.04, 0.16), m["white"]))
+    P.append(box("RearPlate", (0, 2.41, 0.42), (0.52, 0.04, 0.16),
+                 m["white"]))
+    _door_seams(P, m, 0.935, (-0.82, 0.16, 1.10), 0.42, 0.90,
+                (-0.30, 0.62))
     for s in (1, -1):
-        P.append(box("DoorLine", (0.925*s, 0.15, 0.72), (0.03, 0.05, 0.62),
+        P.append(box("HoodSeam", (0.64*s, -1.68, 0.90), (0.035, 1.15, 0.03),
+                     m["dark"], rot=(D(4), 0, 0)))
+        P.append(box("TrunkSeam", (0.64*s, 1.82, 0.92), (0.035, 0.85, 0.03),
                      m["dark"]))
-        P.append(box("DoorHandle", (0.93*s, -0.28, 0.92), (0.04, 0.30, 0.07),
-                     m["dark"]))
-        P.append(box("SideSkirt", (0.92*s, 0, 0.24), (0.06, 2.5, 0.20),
-                     m["dark"]))
-        for sy in (1, -1):
-            P.append(torus("WheelArch", (0.92*s, 1.42*sy, 0.38), 0.43, 0.055,
-                           m["dark"], rot=(0, D(90), 0)))
+    P.append(cyl_x("FuelFlap", (0.94, 1.62, 0.80), 0.09, 0.025,
+                   m["car_paint"], verts=12))
     P.append(box("Spoiler", (0, 2.02, 1.28), (1.65, 0.42, 0.09), m["dark"],
                  rot=(D(10), 0, 0), bevel=0.03))
     for s in (1, -1):
         P.append(box("SpoilerPost", (0.62*s, 1.95, 1.08), (0.09, 0.12, 0.34),
                      m["dark"]))
-        P.append(cyl_y("Exhaust", (0.58*s, 2.22, 0.22), 0.065, 0.22,
+        P.append(cyl_y("Exhaust", (0.58*s, 2.34, 0.20), 0.065, 0.22,
                        m["metal"], verts=10))
     P.append(box("WindshieldBanner", (0, -0.92, 1.28), (1.45, 0.05, 0.20),
                  m["teal"], rot=(D(-24), 0, 0)))
-    return join_parts(P, "Car")
-
-
-def car_wheels(P, m, xs, ys, radius=0.36):
-    for sx in (1, -1):
-        for sy in (1, -1):
-            P.append(cyl_x("Wheel", (xs*sx, ys*sy, radius), radius, 0.26,
-                           m["dark"], verts=18))
-            P.append(cyl_x("Hubcap", ((xs+0.14)*sx, ys*sy, radius),
-                           radius*0.48, 0.04, m["metal"], verts=10))
-            P.append(torus("WheelArch", ((xs+0.04)*sx, ys*sy, radius+0.02),
-                           radius+0.08, 0.05, m["dark"], rot=(0, D(90), 0)))
+    body = join_parts(P, "Car")
+    return _attach_wheels(body, m, 0.88, 1.42, 0.36, m["car_paint"])
 
 
 def taxi(m):
     P = [profile_prism("TaxiBody", [(-2.36, 0.30), (-2.38, 0.60),
              (-2.12, 0.84), (-1.30, 0.94), (1.62, 0.96), (2.24, 0.90),
-             (2.36, 0.62), (2.32, 0.30)], 1.88, m["taxi"], bevel=0.055),
+             (2.36, 0.62), (2.32, 0.30)], 1.88, m["taxi_paint"],
+             bevel=0.055),
          box("TaxiInterior", (0, 0.22, 1.04), (1.50, 2.1, 0.42),
              m["dark"], bevel=0.08),
          profile_prism("TaxiCabin", [(-1.16, 0.92), (-0.52, 1.46),
-             (0.80, 1.50), (1.46, 0.94)], 1.66, m["vehicle_glass"], bevel=0.045),
+             (0.80, 1.50), (1.46, 0.94)], 1.66, m["vehicle_glass"],
+             bevel=0.045),
          profile_prism("TaxiRoof", [(-0.56, 1.44), (0.84, 1.48),
-             (0.90, 1.55), (-0.46, 1.55)], 1.56, m["taxi"], bevel=0.035),
+             (0.90, 1.55), (-0.46, 1.55)], 1.56, m["taxi_paint"],
+             bevel=0.035),
          box("TaxiSignBase", (0, 0.22, 1.66), (0.85, 0.42, 0.10), m["dark"]),
          box("TaxiSign", (0, 0.22, 1.80), (0.72, 0.28, 0.22),
              m["lamp_glow"], bevel=0.04)]
-    car_wheels(P, m, 0.90, 1.52)
     for sx in (1, -1):
         P.append(box("TaxiFrontSeat", (0.42*sx, -0.12, 1.10),
                      (0.52, 0.18, 0.62), m["dark"], bevel=0.06))
         P.append(segment("TaxiAPillar", (0.81*sx, -1.12, 0.94),
-                         (0.77*sx, -0.54, 1.47), 0.045, 0.040, m["taxi"], verts=7))
+                         (0.77*sx, -0.54, 1.47), 0.045, 0.040,
+                         m["taxi_paint"], verts=7))
         P.append(segment("TaxiBPillar", (0.83*sx, 0.22, 0.94),
-                         (0.81*sx, 0.22, 1.48), 0.040, 0.038, m["dark"], verts=7))
+                         (0.81*sx, 0.22, 1.48), 0.040, 0.038, m["dark"],
+                         verts=7))
         P.append(segment("TaxiCPillar", (0.81*sx, 1.42, 0.96),
-                         (0.77*sx, 0.86, 1.48), 0.055, 0.045, m["taxi"], verts=7))
+                         (0.77*sx, 0.86, 1.48), 0.055, 0.045,
+                         m["taxi_paint"], verts=7))
     for s in (1, -1):
         for i in range(7):
             P.append(box("Checker", (0.945*s, -1.55 + i*0.46, 0.52),
                          (0.03, 0.24, 0.20),
                          m["dark"] if i % 2 == 0 else m["white"]))
-        P.append(sphere("TaxiHeadlight", (0.60*s, -2.30, 0.66),
+        P.append(box("TaxiHeadlightHousing", (0.60*s, -2.34, 0.66),
+                     (0.44, 0.08, 0.26), m["dark"]))
+        P.append(sphere("TaxiHeadlight", (0.60*s, -2.37, 0.66),
                         (0.18, 0.07, 0.13), m["lamp_glow"], seg=10, rings=8))
-        P.append(box("TaxiTail", (0.60*s, 2.30, 0.70), (0.38, 0.06, 0.15),
+        P.append(box("TaxiTail", (0.60*s, 2.34, 0.70), (0.38, 0.07, 0.15),
                      m["red_light"]))
-        P.append(box("TaxiMirror", (1.02*s, -0.78, 1.18), (0.20, 0.08, 0.15),
+        P.append(segment("TaxiMirrorStalk", (0.88*s, -0.80, 1.12),
+                         (1.01*s, -0.80, 1.18), 0.03, 0.03, m["dark"],
+                         verts=6))
+        P.append(box("TaxiMirror", (1.04*s, -0.78, 1.18), (0.16, 0.10, 0.16),
                      m["dark"]))
-        P.append(box("TaxiHandle", (0.95*s, -0.25, 0.95), (0.04, 0.30, 0.07),
+        P.append(box("TaxiSideSkirt", (0.93*s, 0, 0.22), (0.06, 2.0, 0.18),
                      m["dark"]))
-    P.append(box("TaxiGrille", (0, -2.31, 0.42), (1.0, 0.06, 0.24),
+    P.append(box("TaxiFrontBumper", (0, -2.36, 0.34), (1.86, 0.18, 0.30),
+                 m["taxi_paint"], bevel=0.05))
+    P.append(box("TaxiRearBumper", (0, 2.34, 0.36), (1.86, 0.18, 0.32),
+                 m["taxi_paint"], bevel=0.05))
+    P.append(box("TaxiGrille", (0, -2.42, 0.52), (1.0, 0.06, 0.22),
                  m["dark"]))
-    P.append(box("TaxiPlate", (0, 2.32, 0.38), (0.55, 0.04, 0.18),
+    for i in range(3):
+        P.append(box("TaxiGrilleSlat", (0, -2.46, 0.45 + i * 0.07),
+                     (0.92, 0.03, 0.03), m["metal"]))
+    P.append(box("TaxiPlate", (0, 2.45, 0.42), (0.55, 0.04, 0.18),
                  m["white"]))
-    return join_parts(P, "Car_B_Taxi")
+    _door_seams(P, m, 0.945, (-0.86, 0.20, 1.14), 0.42, 0.92,
+                (-0.32, 0.66))
+    body = join_parts(P, "Car_B_Taxi")
+    return _attach_wheels(body, m, 0.90, 1.52, 0.36, m["taxi_paint"])
 
 
 def van(m):
     P = [profile_prism("VanBody", [(-2.72, 0.32), (-2.76, 0.78),
              (-2.42, 1.08), (-1.92, 1.96), (-1.62, 2.12), (2.48, 2.12),
-             (2.68, 1.92), (2.68, 0.32)], 2.0, m["van"], bevel=0.06),
+             (2.68, 1.92), (2.68, 0.32)], 2.0, m["van_paint"], bevel=0.06),
          box("VanInterior", (0, -1.55, 1.48), (1.66, 1.15, 0.85),
              m["dark"], bevel=0.08),
          box("VanWindshield", (0, -2.08, 1.58), (1.72, 0.10, 0.92),
              m["vehicle_glass"], rot=(D(-24), 0, 0)),
          box("VanRoofRack", (0, 0.45, 2.20), (1.65, 3.2, 0.10), m["dark"])]
-    car_wheels(P, m, 0.94, 1.68, radius=0.40)
     for s in (1, -1):
         P.append(box("VanSideWindow", (1.015*s, -1.55, 1.68),
                      (0.04, 1.15, 0.72), m["vehicle_glass"]))
@@ -3816,26 +4387,120 @@ def van(m):
                      (0.035, 2.35, 0.055), m["dark"]))
         P.append(box("VanCargoWindow", (1.02*s, 0.65, 1.68),
                      (0.04, 2.3, 0.72), m["vehicle_glass"]))
-        P.append(box("VanDoorLine", (1.02*s, -0.55, 1.05),
-                     (0.04, 0.05, 1.85), m["dark"]))
         P.append(box("VanHandle", (1.03*s, -0.85, 1.12), (0.04, 0.30, 0.07),
                      m["dark"]))
-        P.append(sphere("VanHeadlight", (0.64*s, -2.74, 0.78),
+        P.append(box("VanHeadlightHousing", (0.64*s, -2.76, 0.78),
+                     (0.46, 0.08, 0.30), m["dark"]))
+        P.append(sphere("VanHeadlight", (0.64*s, -2.80, 0.78),
                         (0.19, 0.07, 0.14), m["lamp_glow"], seg=10, rings=8))
         P.append(box("VanTail", (0.78*s, 2.73, 1.05), (0.24, 0.06, 0.62),
                      m["red_light"]))
-        P.append(box("VanMirror", (1.10*s, -1.95, 1.55), (0.12, 0.22, 0.34),
+        P.append(segment("VanMirrorArm", (0.98*s, -1.95, 1.62),
+                         (1.12*s, -1.95, 1.62), 0.03, 0.03, m["dark"],
+                         verts=6))
+        P.append(box("VanMirror", (1.14*s, -1.95, 1.55), (0.12, 0.22, 0.34),
                      m["dark"]))
-    P.append(box("VanGrille", (0, -2.75, 0.48), (1.15, 0.06, 0.30),
+        P.append(box("VanSideSkirt", (0.99*s, 0, 0.24), (0.06, 2.2, 0.20),
+                     m["dark"]))
+    P.append(box("VanFrontBumper", (0, -2.78, 0.36), (1.98, 0.18, 0.34),
+                 m["van_paint"], bevel=0.05))
+    P.append(box("VanRearBumper", (0, 2.72, 0.38), (1.98, 0.18, 0.36),
+                 m["van_paint"], bevel=0.05))
+    P.append(box("VanGrille", (0, -2.84, 0.58), (1.15, 0.06, 0.28),
                  m["dark"]))
-    P.append(box("VanPlate", (0, -2.77, 0.24), (0.58, 0.04, 0.18),
+    for i in range(3):
+        P.append(box("VanGrilleSlat", (0, -2.88, 0.50 + i * 0.08),
+                     (1.05, 0.03, 0.03), m["metal"]))
+    P.append(box("VanPlate", (0, -2.88, 0.30), (0.58, 0.04, 0.18),
                  m["white"]))
     P.append(box("VanRearWindow", (0, 2.72, 1.72), (1.45, 0.06, 0.78),
                  m["vehicle_glass"]))
+    P.append(box("VanRearDoorSeam", (0, 2.73, 1.05), (0.04, 0.05, 1.9),
+                 m["dark"]))
+    _door_seams(P, m, 1.015, (-2.05, -0.95, 0.55, 1.85), 0.45, 1.95,
+                (-1.25, -0.65))
     for i in range(4):
         P.append(box("RoofRackBar", (0, -0.95 + i*0.95, 2.30),
                      (1.72, 0.09, 0.07), m["metal"]))
-    return join_parts(P, "Car_C_Van")
+    body = join_parts(P, "Car_C_Van")
+    return _attach_wheels(body, m, 0.94, 1.68, 0.40, m["van_paint"],
+                          width=0.28)
+
+
+def evacuation_bus(m):
+    """Dedicated boxy shuttle bus, 8.8 m long, four wheels.
+
+    Replaces scaling the van for the evacuation bus event. Front is
+    Blender -Y, Godot +Z, origin at ground center, same contract as
+    the other vehicles.
+    """
+    P = [profile_prism("BusBody", [(-4.40, 0.38), (-4.46, 1.05),
+             (-4.30, 2.72), (-4.02, 3.08), (4.18, 3.08), (4.40, 2.86),
+             (4.40, 0.38)], 2.55, m["bus_paint"], bevel=0.07),
+         box("BusRoofBand", (0, 0.05, 3.02), (2.58, 8.30, 0.34),
+             m["white"], bevel=0.06),
+         box("BusRoofPod", (0, 0.55, 3.28), (1.55, 3.40, 0.22),
+             m["white"], bevel=0.06),
+         box("BusWindshield", (0, -4.42, 2.12), (2.24, 0.10, 1.28),
+             m["vehicle_glass"], rot=(D(-7), 0, 0)),
+         box("BusDestinationSign", (0, -4.48, 2.92), (1.85, 0.08, 0.34),
+             m["dark"]),
+         box("BusDestinationGlow", (0, -4.54, 2.92), (1.62, 0.04, 0.20),
+             m["sign_cyan"]),
+         box("BusFrontBumper", (0, -4.50, 0.48), (2.52, 0.22, 0.44),
+             m["dark"], bevel=0.06),
+         box("BusRearBumper", (0, 4.46, 0.50), (2.52, 0.22, 0.46),
+             m["dark"], bevel=0.06),
+         box("BusGrille", (0, -4.52, 1.02), (1.35, 0.07, 0.42), m["dark"]),
+         box("BusRearWindow", (0, 4.44, 2.28), (1.85, 0.07, 0.92),
+             m["vehicle_glass"])]
+    for i in range(4):
+        P.append(box("BusGrilleSlat", (0, -4.57, 0.88 + i * 0.10),
+                     (1.24, 0.03, 0.04), m["metal"]))
+    for s in (1, -1):
+        # Window band with pillars, stripe, skirt and marker lights.
+        for i in range(6):
+            y = -3.05 + i * 1.22
+            P.append(box("BusWindow", (1.29*s, y, 2.18),
+                         (0.05, 1.02, 0.92), m["vehicle_glass"]))
+            P.append(box("BusWindowPillar", (1.30*s, y + 0.58, 2.18),
+                         (0.05, 0.14, 1.02), m["bus_paint"]))
+        P.append(box("BusStripe", (1.29*s, 0.10, 1.34),
+                     (0.05, 8.45, 0.34), m["white"]))
+        P.append(box("BusSkirt", (1.26*s, 0, 0.42), (0.08, 4.15, 0.34),
+                     m["dark"]))
+        P.append(box("BusHeadlightHousing", (0.86*s, -4.50, 1.10),
+                     (0.52, 0.09, 0.34), m["dark"]))
+        P.append(sphere("BusHeadlight", (0.86*s, -4.55, 1.10),
+                        (0.20, 0.07, 0.15), m["lamp_glow"], seg=10, rings=8))
+        P.append(box("BusTailLight", (1.02*s, 4.47, 1.25),
+                     (0.26, 0.07, 0.72), m["red_light"]))
+        P.append(segment("BusMirrorArm", (1.24*s, -4.18, 2.52),
+                         (1.46*s, -4.30, 2.52), 0.035, 0.035, m["dark"],
+                         verts=6))
+        P.append(box("BusMirror", (1.48*s, -4.32, 2.34), (0.12, 0.20, 0.48),
+                     m["dark"]))
+        for y, mat_key in ((-3.95, "amber_light"), (3.95, "red_light")):
+            P.append(box("BusMarkerLight", (1.31*s, y, 0.92),
+                         (0.05, 0.20, 0.12), m[mat_key]))
+        for sy in (1, -1):
+            P.append(box("BusMudflap", (1.10*s, 2.85*sy + 0.62*sy, 0.30),
+                         (0.38, 0.07, 0.52), m["dark"]))
+    # Double entry doors on the left side near the front, glass panels
+    # with a center seam and step well.
+    for dy in (-0.34, 0.34):
+        P.append(box("BusDoorGlass", (1.30, -3.62 + dy, 1.72),
+                     (0.05, 0.62, 1.95), m["vehicle_glass"]))
+    P.append(box("BusDoorSeam", (1.32, -3.62, 1.62), (0.05, 0.06, 2.15),
+                 m["dark"]))
+    P.append(box("BusDoorStep", (1.34, -3.62, 0.30), (0.30, 1.30, 0.16),
+                 m["dark"]))
+    P.append(box("BusPlate", (0, -4.63, 0.48), (0.62, 0.04, 0.20),
+                 m["white"]))
+    _door_seams(P, m, 1.29, (-2.55, 0.65, 3.55), 0.62, 1.58, (-2.85,))
+    body = join_parts(P, "EvacuationBus")
+    return _attach_wheels(body, m, 1.08, 2.85, 0.48, m["bus_paint"],
+                          width=0.34)
 
 
 def npc(m, name, skin_key, shirt, pants, hair_style):
@@ -4391,6 +5056,7 @@ def build_city():
     pants_b = mat("NpcPantsB", (0.25, 0.45, 0.30), 0.85)
     pieces = [building_a(m), building_b(m), building_c(m), building_d(m),
               building_e(m), building_f(m), car(m), taxi(m), van(m),
+              evacuation_bus(m),
               npc(m, "NPC_A", "skin_a", shirt_a, pants_a, "cap"),
               npc(m, "NPC_B", "skin_b", shirt_b, pants_b, "bun"),
               tree(m), tree_b(m), tree_c(m), tree_d(m), lamp(m), sign(m),
@@ -4407,7 +5073,8 @@ def build_city():
         "WaterTower": (28, 15),
         "Building_C_Shop": (-27, -2), "Building_F_Cafe": (-13, -2),
         "RoadSegment": (2, -2), "Car": (12.5, -4), "Car_B_Taxi": (17, -4),
-        "Car_C_Van": (22.5, -4), "Tree": (28.5, -3),
+        "Car_C_Van": (22.5, -4), "EvacuationBus": (34, -11),
+        "Tree": (28.5, -3),
         "Tree_B_Blossom": (-33, -13), "Tree_C_Pine": (33, -3),
         "Tree_D_Palm": (-28.5, -3), "BusStop": (-26, -13),
         "StreetLamp": (-20, -13), "TrafficLight": (-15.5, -13),
@@ -4457,7 +5124,13 @@ def main():
         "translation to zero, then place the piece; every origin is its "
         "ground center. Buildings cars and props face +Z in Godot: east "
         "side of a Z avenue yaw -PI/2, west side yaw +PI/2. NPC_A and "
-        "NPC_B face +Z, child yaw PI. Loading shows the preview grid.")
+        "NPC_B face +Z, child yaw PI. Car, Car_B_Taxi, Car_C_Van and "
+        "EvacuationBus each carry exactly four wheel child nodes "
+        "Wheel_FL, Wheel_FR, Wheel_RL, Wheel_RR with origins on the "
+        "axle hubs, front +Z and left +X in Godot local space, plus "
+        "thin top half Fender_FL, Fender_FR, Fender_RL, Fender_RR "
+        "nodes. Spin wheels around local X, steer around vehicle Y. "
+        "Loading the whole kit shows the preview grid.")
     METRICS["orientation"] = {
         "starboy_npc_weapons": "face +Z in Godot, gameplay child yaw PI, "
                                "do not flip the GLB",
@@ -4465,6 +5138,10 @@ def main():
         "city_buildings_cars_props": "face +Z in Godot, east yaw -PI/2, "
                                      "west yaw +PI/2 on a Z avenue",
         "road_segment": "length along Godot Z, 9 m carriageway along X",
+        "vehicle_wheels": "Wheel_FL front left, Wheel_FR front right, "
+                          "Wheel_RL rear left, Wheel_RR rear right in "
+                          "Godot local space: front +Z, left +X, up +Y, "
+                          "axle along X, spin around local X",
     }
     METRICS["tree_wind"] = (
         "COLOR_0 red channel is wind sway weight, 0 at trunk and roots, "
@@ -4485,8 +5162,9 @@ def main():
         "toward +Z in Godot; gameplay child yaw PI turns them to aim.",
         "City kit pieces arrive in a preview grid; extract, reset node "
         "translation, and reposition the named nodes when building.",
-        "Monster Death is a forward collapse keyed on the hips with "
-        "raised settle and bent knees so feet clear the ground.",
+        "Monster Death is a grounded collapse keyed on the hips; "
+        "verify_assets.py samples Idle, Walk and Death foot vertices "
+        "and fails below z -0.06 m in native scale.",
         "Leaf cards are alpha MASK planes with COLOR_0 red wind weights; "
         "the Godot foliage wind shader reads them at runtime.",
     ]

@@ -251,6 +251,41 @@ static func _add_damage_overlays(holder: Node3D, rng: RandomNumberGenerator,
 	# Ruined shell revealed during late collapse: pancaked floor slabs,
 	# exposed columns, bent rebar and a rubble skirt at the base. This
 	# replaces visible Y squash and hides the sink seam.
+	# Interior breach revealed at structural damage: charred room
+	# volume behind the facade line, flickering fire windows and
+	# bent rebar stubs. Hidden until the destruction manager crosses
+	# the breach stage, then it reads as exposed interior instead of
+	# a flat cracked texture.
+	var breach := Node3D.new()
+	breach.name = "InteriorBreach"
+	breach.visible = false
+	holder.add_child(breach)
+	var charred := MF.material(Color(0.05, 0.04, 0.04), 0.98)
+	var breach_y := clampf(height * 0.34, 3.2, 9.0)
+	var room := MF.box_mat(breach, Vector3(1.6, 5.2, width * 0.52),
+		Vector3(front + side * 0.55, breach_y, 0.0), charred)
+	room.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var fire_mat := MF.unique_material(Color(1.0, 0.42, 0.10), 0.6, 2.2)
+	for fire_i in 3:
+		var fire_window := MF.box_mat(breach,
+			Vector3(0.18, rng.randf_range(1.2, 2.2),
+				rng.randf_range(1.4, 2.6)),
+			Vector3(front - side * 0.18,
+				breach_y + rng.randf_range(-1.4, 1.4),
+				lerpf(-width * 0.18, width * 0.18, float(fire_i) / 2.0)),
+			fire_mat)
+		fire_window.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var breach_rebar_mat := MF.material(Color(0.24, 0.16, 0.11), 0.52, 0.72)
+	for rebar_i in 6:
+		var stub := MF.cylinder(breach, 0.03, 0.04,
+			rng.randf_range(0.9, 2.0),
+			Vector3(front - side * rng.randf_range(0.1, 0.7),
+				breach_y + rng.randf_range(-2.2, 2.2),
+				rng.randf_range(-width * 0.24, width * 0.24)),
+			Color(0.24, 0.16, 0.11), 6)
+		stub.material_override = breach_rebar_mat
+		stub.rotation = Vector3(rng.randf_range(-1.0, 1.0), 0.0,
+			rng.randf_range(-1.2, 1.2))
 	var shell := Node3D.new()
 	shell.name = "RuinedShell"
 	shell.visible = false

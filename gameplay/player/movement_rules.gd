@@ -189,8 +189,29 @@ static func blend_step(current: float, target: float, delta: float,
 ## but bounded so a bad ray cannot launch or bury the actor.
 static func foot_plant_offset(ground_y: float, lowest_sole_y: float,
 		plant_scale: float) -> float:
-	var limit := 0.34 * maxf(plant_scale, 0.2)
+	var limit := 0.42 * maxf(plant_scale, 0.2)
 	return clampf(ground_y - lowest_sole_y, -limit, limit)
+
+
+## Authored walkable surface heights, matching the road generator
+## colliders. Pure data so acceptance tests can assert the hero root
+## and foot bones rest on the surface the eye sees.
+const SURFACE_HEIGHTS := {
+	"asphalt": 0.03, "sidewalk": 0.10, "curb": 0.15,
+	"cross_sidewalk": 0.095, "alley": 0.065, "alley_edge": 0.14,
+	"plaza_disc": 0.14, "plaza_lawn": 0.19, "plaza_path": 0.21,
+}
+
+
+static func surface_height(surface: String) -> float:
+	return float(SURFACE_HEIGHTS.get(surface, 0.0))
+
+
+## Foot plant ray start height above the sole probe. High enough to
+## see the tallest walkable step from a penetrated sole, low enough
+## to never start above a car roof or awning.
+static func foot_ray_start_offset(plant_scale: float) -> float:
+	return 0.55 * maxf(plant_scale, 1.0)
 
 
 ## True when a target point sits inside the attack cone in front of the

@@ -1,4 +1,4 @@
-# Starboy Assets 0.7.0
+# Starboy Assets 0.8.0
 
 Original Blender assets for the Godot game. Everything is modelled from
 primitives in `blender/build_starboy_assets.py` and every texture is
@@ -9,14 +9,56 @@ only. Units are meters. Armatures export with pose_position POSE, which
 is required for the glTF exporter to keep action motion instead of the
 frozen bind pose.
 
-Total budget: 112,738 triangles across every GLB below, verified by reimport.
-Embedded textures total about 2.4 MiB of that. The largest texture is
+Total budget: 123,690 triangles across every GLB below, verified by reimport.
+Embedded textures total about 2.5 MiB of that. The largest texture is
 1024 px, opaque textures embed as JPEG, and alpha leaf cards embed as
 PNG, so the set stays light on a mid range Android phone while the
 Windows build has plenty of headroom. Exact sizes, bones, per node
 triangles, texture inventory, and clip frame ranges live in
 `docs/asset_metrics.json`. Blender sources are saved next to the build
 script as `.blend` files.
+
+## 0.8.0 asset pass
+
+Vehicles carry exactly four separate wheel child nodes each, named
+`Wheel_FL`, `Wheel_FR`, `Wheel_RL` and `Wheel_RR`, with origins on the
+axle hubs. In Godot local space front is +Z, left is +X and up is +Y,
+so `Wheel_FL` sits at positive X and positive Z. The axle runs along
+local X: spin a wheel around its local X axis and steer around the
+vehicle Y axis. The old full black wheel arch torus is gone, replaced
+by a recessed dark wheel well and a thin body color fender band that
+covers only the top half of the tire with 0.025 m radial thickness,
+exported as `Fender_FL`, `Fender_FR`, `Fender_RL` and `Fender_RR`
+child nodes. Runtime code must not add overlay wheels on top of these
+nodes. Paint materials `CarPaint`, `TaxiPaint`, `VanPaint` and
+`BusPaint` use procedural panel seam paint with a tinted albedo per
+vehicle and shared normal and roughness maps, metallic 0.45, and clearcoat 0.7 with
+clearcoat roughness 0.12 exported as `KHR_materials_clearcoat`.
+`EvacuationBus` is a dedicated 8.8 m boxy bus piece with four wheels,
+a window band, double entry doors and a destination sign, replacing
+the scaled van for the evacuation event. Extraction by duplicating a
+named piece keeps the wheel and fender children under the piece.
+
+The monster is rebuilt as an original theropod kaiju hybrid: a long
+angular lofted skull with brow ridges over recessed amber eyes,
+flared nostrils, interlocking fangs and a hinged jaw, a continuous
+tapered loft torso leaning forward from the hips, segmented scute
+belly plates, jagged leaf shaped dorsal plates with ember edges from
+the skull to the tail tip, massive thighs with digitigrade shins and
+four clawed toes per foot, four clawed hands on real `Hand.L` and
+`Hand.R` bones, and a four bone tail `Tail`, `TailMid`, `TailMid2`,
+`TailTip` with a bone curve length of 10.01 m against a native height
+of 10.82 m. Smooth skinning reaches 74.1 percent multi influence
+vertices in the build and 71.0 percent in the exported GLB, average
+about 2.2 influences, max four. New clips are `Idle` at 3.5 s,
+`Attack_Swipe_L`, `Attack_Swipe_R`, `Attack_Stomp`, `Attack_Bite`,
+`Attack_TailSweep` and `Roar`, with `Attack` kept as an alias of the
+right swipe. At the swipe impact key the claw geometry sits 1.71 m
+ahead of the snout in native scale with 1.85 m of jaw clearance,
+measured from evaluated vertices by `verify_assets.py`, which also
+samples foot vertices through `Idle`, `Walk` and `Death` and fails
+below z -0.06 m. Measured minima are Idle +0.065 m, Walk -0.007 m and
+Death -0.050 m in native scale.
 
 ## 0.7.0 asset pass
 
@@ -80,7 +122,7 @@ bounds and fails if a model gets flipped.
 | File | Contents | Triangles | Size |
 | --- | --- | --- | --- |
 | `assets/models/starboy.glb` | Rigged kid hero, 22 bones, 17 clips, smooth skinning | 10,596 | 864 KiB |
-| `assets/models/giant_monster.glb` | Rigged kaiju, 23 bones, 10 clips, skin PBR, smooth skinning | 28,776 | 2,333 KiB |
+| `assets/models/giant_monster.glb` | Rigged kaiju, 26 bones, 16 clips, skin PBR, smooth skinning | 30,720 | 2,530 KiB |
 | `assets/models/npc_a.glb` | Rigged civilian, cap and messenger bag | 2,660 | 278 KiB |
 | `assets/models/npc_b.glb` | Rigged civilian, bun, skirt, scarf | 2,900 | 281 KiB |
 | `assets/models/npc_c.glb` | Rigged teen, headphones, backpack | 3,276 | 297 KiB |
@@ -93,7 +135,7 @@ bounds and fails if a model gets flipped.
 | `assets/models/weapons/shotgun.glb` | Pump shotgun with shells | 1,736 | 55 KiB |
 | `assets/models/weapons/bow.glb` | Recurve bow with nocked arrow | 552 | 30 KiB |
 | `assets/models/weapons/sword.glb` | Star pommel sword, glowing fuller | 1,014 | 34 KiB |
-| `assets/models/city_kit.glb` | 29 modular city nodes, PBR textures | 42,720 | 3,402 KiB |
+| `assets/models/city_kit.glb` | 30 modular city pieces plus vehicle wheel and fender child nodes, PBR textures | 51,728 | 4,154 KiB |
 
 ## Hero
 
@@ -119,53 +161,73 @@ phases, hip roll and bob, counter rotating chest, and a steadier head.
 
 ## Monster
 
-The giant monster is a total remodel: an original kaiju with a T rex
-body plan, not a robot and not a copied design. The torso leans forward
-from the hips and a long three bone tail counterbalances it. It has a
-long skull with an angled brow ridge over amber eyes, nostrils with
-raised rims, a full row of upper and lower teeth, a tongue, cheek and
-crest thorns, irregular curved dorsal thorns down the neck, back and
-tail, thick arms with three claws, massive thighs, and three toe claws
-with a dewclaw per foot. There are no armor plates, horns, rib arcs, or
-magma seams.
+The giant monster is an original theropod kaiju hybrid, not a robot
+and not a copied design. A continuous tapered loft torso leans
+forward about 25 degrees from the hips and a heavy four bone tail
+counterbalances it. The long angular skull has squared off loft
+sections, a brow ridge over recessed amber eyes in dark sockets,
+flared nostrils with raised rims, interlocking upper and lower fangs
+with longer front fangs, a tongue, cheek and brow thorns, and a
+hinged jaw that opens past 50 degrees in the Roar, Bite and Enrage
+clips. Jagged leaf shaped dorsal plates with ember rear edges run
+from the skull over the neck and mid back, tallest at the mid back,
+then taper down the tail to a bladed tip. Segmented scute plates wrap
+the sternum and abdomen. Arms end in real `Hand.L` and `Hand.R`
+bones with four grabbing claws each. Legs have massive thighs,
+digitigrade shins and metatarsals, and wide semi plantigrade feet
+with four splayed toe claws plus a dewclaw, soles resting at z 0.01 m
+in native scale.
 
 Skin is a procedural PBR set embedded in the GLB: a 1024 px cracked
-scale albedo with matching normal and roughness maps, a darker variant
-for the back and limbs, and a segmented pale belly set. Muscle masses
-include traps, lats, pecs, biceps, forearm bulges, quads, hamstrings,
-and calves, with pale scars on the face, chest, thighs, and arms.
+scale albedo with matching normal and roughness maps in the 0.72 to
+0.90 roughness band, a darker variant for the back and limbs, and a
+segmented pale belly set. Flattened muscle ridges sit inside the loft
+silhouette instead of stacked sphere lobes, with pale scars on the
+face, chest, thighs, and arms.
 
-Weak points read in amber: a chest core in a ring of bone shards, plus
-ringed knee and shin points on both legs. Native height is 10.93 m.
-When the game scales the model to 27 m tall, the scale factor is about
-2.47 and the weak point centers land near these Godot positions in
-monster local space, front at +Z:
+Weak points read in amber: a recessed chest core in a ring of bone
+shards seated in the sternum scutes, plus rimmed knee and shin points
+on both legs. Native height is 10.82 m including dorsal plates, and
+the snout tip reaches 4.21 m ahead of the origin with the tail blade
+11.28 m behind it. Scaling the model to 27 m tall gives a factor of
+about 2.50 and puts the weak point centers near these Godot positions
+in monster local space, front at +Z:
 
-- Chest core: `(0, 18.1, 4.7)`
-- Knee weak points: `(+-3.3, 6.9, 2.0)`
-- Shin weak points: `(+-3.5, 3.8, 1.6)`
-- Eyes: height about 24.0 m
+- Chest core: `(0, 18.7, 5.2)`
+- Knee weak points: `(+-3.5, 7.2, 2.5)`
+- Shin weak points: `(+-3.7, 4.3, 1.1)`
+- Eyes: height about 24.2 m
 
 Gameplay weak point markers should sit on those centers so the glowing
-mesh and the hit sphere agree.
+mesh and the hit sphere agree. Swipe contact math should use the
+`Hand.L` and `Hand.R` bones: at the frame 17 impact key of
+`Attack_Swipe_L` and `Attack_Swipe_R` the claw tips reach 1.71 m
+ahead of the snout tip in native scale, about 4.3 m at game scale,
+while the jaw tip stays 1.85 m behind the claws.
 
-Bones keep the old names `Hips`, `Spine`, `Chest`, `Head`, `Jaw`,
-`UpperArm.L/R`, `Forearm.L/R`, `Thigh.L/R`, `Shin.L/R`, `Foot.L/R`,
-`Tail`, and add `Neck`, `TailMid`, and `TailTip` for head and tail lag.
-Clips at 24 fps:
+Bones are `Hips`, `Spine`, `Chest`, `Neck`, `Head`, `Jaw`,
+`UpperArm.L/R`, `Forearm.L/R`, `Hand.L/R`, `Thigh.L/R`, `Shin.L/R`,
+`Foot.L/R`, `Toe.L/R`, `Ear.L/R`, `Tail`, `TailMid`, `TailMid2` and
+`TailTip`, 26 in total. Clips at 24 fps:
 
-- Loop: `Walk` (2.0 s), heavy sampled gait with hip drop on each foot
-  plant, spine roll, head counter bob, jaw breathing, and tail lag
-  through three bones.
-- One shot: `Stagger` (1.5 s), `Kneel` (2.0 s, head bowed, core
-  exposed), `Hurt` (1.0 s), `Attack` (1.75 s, roar windup into a bite
-  lunge and claw smash), `Death` (2.79 s, recoil, knee buckle, forward
-  collapse).
+- Loop: `Idle` (3.5 s, breathing, head scanning, tail S curve),
+  `Walk` (2.21 s, heavy gait with hip drop, counter rotating chest,
+  jaw breathing and four bone tail lag).
+- One shot: `Attack_Swipe_L` and `Attack_Swipe_R` (1.58 s, windup,
+  frame 17 impact with the hand ahead of the snout, follow through),
+  `Attack` (alias of `Attack_Swipe_R`), `Attack_Stomp` (1.38 s),
+  `Attack_Bite` (1.29 s, neck lunge and jaw snap),
+  `Attack_TailSweep` (1.79 s, body pivot and tail whip), `Roar`
+  (2.21 s, head back, jaw wide, ear frills flared), `Stagger`
+  (1.5 s), `Kneel` (2.0 s, head bowed, core exposed), `Hurt` (1.0 s),
+  `Throw` (1.75 s), `Climb` (2.0 s), `Enrage` (1.63 s), `Death`
+  (2.79 s, recoil, knee buckle, grounded roll onto one side).
 
-Skinning is rigid per body part, which keeps the stylized look and
-stays cheap on mobile, at the cost of smooth joint deformation. Death
-is keyed on the hips, so feet can clip the ground briefly at the end
-of the fall.
+Skinning blends two to four influences across the major joints:
+74.1 percent of build vertices and 71.0 percent of exported vertices
+carry multiple influences, average about 2.2, max four. Foot vertices
+stay at or above z -0.06 m through Idle, Walk and Death in native
+scale, verified by sampling every frame on reimport.
 
 ## NPCs
 
@@ -194,7 +256,7 @@ posed for a two handed hold in front.
 
 ## City kit
 
-`city_kit.glb` holds 29 separate named nodes. How code should use it:
+`city_kit.glb` holds 30 separate named pieces, with wheel and fender child nodes under the four vehicles. How code should use it:
 instance the kit once, extract or duplicate the named child nodes,
 reset each node translation to zero because the kit ships in a preview
 grid, then place the piece. Every origin is the ground center of the
@@ -249,8 +311,19 @@ green bike lane or green road material. Tile segments end to end along
 Z; scale X by 2 for an 18 m carriageway.
 
 Vehicles face +Z with the origin at ground center: `Car` (coral
-hatchback, spoiler), `Car_B_Taxi` (checker stripe, roof sign),
-`Car_C_Van` (teal stripe, roof rack). Street props: `StreetLamp`
+sedan, spoiler), `Car_B_Taxi` (checker stripe, roof sign),
+`Car_C_Van` (teal stripe, roof rack), `EvacuationBus` (dedicated
+8.8 m bus, window band, double entry doors, destination sign). Each
+vehicle carries exactly four wheel child nodes `Wheel_FL`,
+`Wheel_FR`, `Wheel_RL`, `Wheel_RR` with origins on the axle hubs,
+front +Z and left +X in Godot local space, spin around local X and
+steer around vehicle Y, plus four thin top half `Fender_FL`,
+`Fender_FR`, `Fender_RL`, `Fender_RR` nodes over recessed wheel
+wells. Wheel positions in Godot local space are Car (+-0.88, 0.36,
++-1.42), Taxi (+-0.90, 0.36, +-1.52), Van (+-0.94, 0.40, +-1.68) and
+Bus (+-1.08, 0.48, +-2.85), with the sign of X giving left or right
+and the sign of Z giving front or rear. Paint is clearcoat panel seam
+texture, described in the 0.8.0 pass above. Street props: `StreetLamp`
 (banner), `CitySign`, `TrafficLight` (pedestrian signal),
 `CrosswalkSign`, `BusStop`, `Bench`, `PlanterBox`, `RoadBarrier`,
 `TrafficCone`, `FireHydrant`, `TrashBin`, `WaterTower`, `ACUnit`.
@@ -270,10 +343,11 @@ alpha leaf cards embed as PNG.
 | Asphalt | 1024 | albedo, normal, roughness 512 |
 | Stone, brick, concrete, sidewalk, bark | 512 | albedo, normal |
 | Leaf cards, five species sets | 512 | albedo with alpha |
+| Vehicle panel paint, tinted albedo per vehicle, shared normal and roughness | 512 | albedo, normal, roughness |
 | Leaf clump | 256 | albedo |
 
-Texture memory stays bounded for Android: 38 embedded images, the
-largest 1024 px, about 3.3 MiB embedded in total. Godot import
+Texture memory stays bounded for Android: 44 embedded images across
+the set, the largest 1024 px, about 2.5 MiB embedded in total. Godot import
 compression still applies on export.
 
 ## Poster and icon
@@ -295,6 +369,12 @@ python3 blender/render_poster.py
 
 `verify_assets.py` reimports every GLB and fails if any clip is frozen,
 if the orientation contract breaks, if leaf materials lose alpha MASK,
-or if embedded textures go missing. The contact sheet and poster render
+if embedded textures go missing, if a vehicle does not have exactly
+four named wheel nodes and thin top half fenders, if paint clearcoat
+or panel textures are missing, if the monster lacks its clips, Hand
+bones, four bone tail or 65 percent smooth skinning, if feet sink
+below z -0.06 m in Idle, Walk or Death, if a swipe hand does not
+reach ahead of the snout with jaw clearance, or if
+`docs/asset_metrics.json` is not at version 0.8.0. The contact sheet and poster render
 from the exported GLBs, so they double as import checks. Both are
 software render staging, not captures from a Windows PC or phone.

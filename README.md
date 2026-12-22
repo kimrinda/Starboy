@@ -132,8 +132,9 @@ Android, landscape:
 - Hold WEAPON: radial weapon wheel. Drag to a weapon, release to equip
 - Pause button top right, or the Android back button
 
-Settings cover master, music, SFX and ambience volume, camera
-sensitivity, quality, a performance overlay, and fullscreen on PC.
+Settings cover master, music, SFX and ambience volume, an Ambient
+Only / Music Off toggle, camera sensitivity, quality, a performance
+overlay, and fullscreen on PC.
 They persist between launches. Android starts on Low quality on first
 run; raise it if your phone stays smooth.
 
@@ -163,7 +164,7 @@ preset targets arm64, immersive landscape, package name
 `com.starboy.citydefense`, with internet permission only for the update
 check and install permission only for update installs.
 
-Tagged releases are built by GitHub Actions. Pushing a tag like `v0.7.0`
+Tagged releases are built by GitHub Actions. Pushing a tag like `v0.8.0`
 builds the Android APK and the single Windows exe, then publishes them
 on the Releases page with notes from the matching CHANGELOG section.
 Linux is not part of releases.
@@ -215,20 +216,22 @@ shaped procedural meshes and simpler clips, so the project always runs.
 
 ## Prototype status
 
-Version 0.7.0 is the realism pass. Roads, sidewalks and plaza use PBR
-asphalt, concrete and stone maps with worn paint, tire wear and
-puddles. A procedural sky shader draws gradient, sun and drifting
-clouds, depth fog and AgX tonemapping keep the avenue readable, and
-light warms across the seven acts. Leaves move in a wind shader,
-contact shadows are soft, and smoke, fire, dust, blood and sparks are
-billboard flipbooks instead of solid primitives. Weak points are
-glowing fissure crystals, buildings collapse into ruined shells of
-slabs, rebar and rubble behind dust plumes instead of squashing, the
-camera pulls back to frame the monster head, and audio runs through a
-master limiter, urban reverb, distance and occlusion lowpass and
-Doppler. Contact destruction, sole planted locomotion, eleven
-weapons, the seven act run, checkpoints, district city and atomic
-checksum saves remain.
+Version 0.8.0 rebuilds the monster as an original forward leaning
+theropod kaiju with a long angular skull, dorsal plates, real hand
+bones, a four bone tail and a full clip set led by a real Idle.
+Building attacks land with the hand at measured stance distance, the
+jaw stays clear of the facade, whiffed targets are blacklisted and
+repicked, and attack clips do not repeat back to back. Vehicles have
+exactly four exported wheel nodes with clearcoat panel seam paint and
+a dedicated evacuation bus, wrecked cars rest on the asphalt and stay
+solid, and raised sidewalks, curbs, plaza and alleys have matching
+colliders so feet step up cleanly. Music is long warm stems under a
+state driven lowpass with an Ambient Only toggle, every weapon has
+four visual layers and four stage synthesized audio, and destruction
+runs through fracture, breach and collapse for buildings and steam,
+fire and explosion for vehicles. The 0.7.0 realism pass remains:
+PBR roads, procedural sky, depth fog, AgX, foliage wind, billboard
+VFX, reflection probes, occluders and audio bus DSP.
 
 Known limits: real clear time, balance, phone frame rate, touch feel,
 motion feel, collision feel and final sound still need Poco, Infinix

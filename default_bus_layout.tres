@@ -19,8 +19,8 @@ ratio = 2.0
 gain = 1.0
 
 [sub_resource type="AudioEffectLowPassFilter" id="AudioEffectLowPassFilter_5t1r3"]
-cutoff_hz = 18000.0
-resonance = 0.2
+cutoff_hz = 2800.0
+resonance = 0.1
 
 [sub_resource type="AudioEffectCompressor" id="AudioEffectCompressor_cenje"]
 threshold = -14.0

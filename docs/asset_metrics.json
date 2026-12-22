@@ -1,6 +1,6 @@
 {
   "generator": "blender/build_starboy_assets.py",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "units": "meters",
   "fps": 24,
   "assets": {
@@ -234,24 +234,28 @@
         "GiantMonsterRig",
         "GiantMonster"
       ],
+      "nodes": [
+        "GiantMonsterRig",
+        "GiantMonster"
+      ],
       "object_triangles": {
-        "GiantMonster": 29664
+        "GiantMonster": 30720
       },
-      "triangles": 28776,
+      "triangles": 30720,
       "bbox_min": [
-        -3.121,
-        -3.577,
+        -3.181,
+        -4.214,
         0.01
       ],
       "bbox_max": [
-        3.121,
-        7.853,
-        11.281
+        3.181,
+        11.283,
+        10.825
       ],
       "size_m": [
-        6.242,
-        11.43,
-        11.271
+        6.362,
+        15.497,
+        10.815
       ],
       "bones": [
         "Hips",
@@ -264,10 +268,13 @@
         "Ear.R",
         "UpperArm.L",
         "Forearm.L",
+        "Hand.L",
         "UpperArm.R",
         "Forearm.R",
+        "Hand.R",
         "Tail",
         "TailMid",
+        "TailMid2",
         "TailTip",
         "Thigh.L",
         "Shin.L",
@@ -279,12 +286,19 @@
         "Toe.R"
       ],
       "clips": {
+        "Idle": {
+          "frames": [
+            1,
+            85
+          ],
+          "seconds": 3.5
+        },
         "Walk": {
           "frames": [
             1,
-            49
+            54
           ],
-          "seconds": 2.0
+          "seconds": 2.208
         },
         "Stagger": {
           "frames": [
@@ -310,9 +324,51 @@
         "Attack": {
           "frames": [
             1,
-            43
+            39
           ],
-          "seconds": 1.75
+          "seconds": 1.583
+        },
+        "Attack_Swipe_L": {
+          "frames": [
+            1,
+            39
+          ],
+          "seconds": 1.583
+        },
+        "Attack_Swipe_R": {
+          "frames": [
+            1,
+            39
+          ],
+          "seconds": 1.583
+        },
+        "Attack_Stomp": {
+          "frames": [
+            1,
+            34
+          ],
+          "seconds": 1.375
+        },
+        "Attack_Bite": {
+          "frames": [
+            1,
+            32
+          ],
+          "seconds": 1.292
+        },
+        "Attack_TailSweep": {
+          "frames": [
+            1,
+            44
+          ],
+          "seconds": 1.792
+        },
+        "Roar": {
+          "frames": [
+            1,
+            54
+          ],
+          "seconds": 2.208
         },
         "Death": {
           "frames": [
@@ -344,13 +400,13 @@
         }
       },
       "skinning": {
-        "vertices": 14796,
-        "multi_influence_vertices": 6988,
-        "multi_influence_fraction": 0.4723,
-        "average_influences": 1.668,
+        "vertices": 15820,
+        "multi_influence_vertices": 11721,
+        "multi_influence_fraction": 0.7409,
+        "average_influences": 2.252,
         "max_influences": 4
       },
-      "bytes": 2388592,
+      "bytes": 2590344,
       "forward_godot": "+Z",
       "child_yaw_rad": 0.0,
       "images": [
@@ -361,7 +417,7 @@
           "format": "JPEG",
           "name": "monster_skin_normal",
           "mime": "image/jpeg",
-          "embedded_bytes": 64857
+          "embedded_bytes": 52672
         },
         {
           "width": 1024,
@@ -370,7 +426,7 @@
           "format": "JPEG",
           "name": "monster_skin_albedo",
           "mime": "image/jpeg",
-          "embedded_bytes": 109973
+          "embedded_bytes": 102550
         },
         {
           "width": 512,
@@ -379,26 +435,7 @@
           "format": "JPEG",
           "name": "monster_skin_rough",
           "mime": "image/png",
-          "embedded_bytes": 147982
-        },
-        {
-          "name": "belly_scale_tmp_normal",
-          "mime": "image/jpeg",
-          "embedded_bytes": 28478
-        },
-        {
-          "width": 512,
-          "height": 512,
-          "colorspace": "sRGB",
-          "format": "JPEG",
-          "name": "monster_belly_albedo",
-          "mime": "image/jpeg",
-          "embedded_bytes": 45604
-        },
-        {
-          "name": "belly_scale_tmp_rough",
-          "mime": "image/png",
-          "embedded_bytes": 141747
+          "embedded_bytes": 116901
         },
         {
           "width": 1024,
@@ -407,7 +444,7 @@
           "format": "JPEG",
           "name": "monster_skin_dark_normal",
           "mime": "image/jpeg",
-          "embedded_bytes": 63218
+          "embedded_bytes": 50862
         },
         {
           "width": 1024,
@@ -416,7 +453,7 @@
           "format": "JPEG",
           "name": "monster_skin_dark_albedo",
           "mime": "image/jpeg",
-          "embedded_bytes": 120929
+          "embedded_bytes": 115923
         },
         {
           "width": 512,
@@ -425,36 +462,43 @@
           "format": "JPEG",
           "name": "monster_skin_dark_rough",
           "mime": "image/png",
-          "embedded_bytes": 144811
+          "embedded_bytes": 113647
+        },
+        {
+          "name": "belly_scale_tmp_normal",
+          "mime": "image/jpeg",
+          "embedded_bytes": 22306
+        },
+        {
+          "width": 512,
+          "height": 512,
+          "colorspace": "sRGB",
+          "format": "JPEG",
+          "name": "monster_belly_albedo",
+          "mime": "image/jpeg",
+          "embedded_bytes": 41668
+        },
+        {
+          "name": "belly_scale_tmp_rough",
+          "mime": "image/png",
+          "embedded_bytes": 115725
         }
       ],
-      "embedded_texture_bytes": 867599,
+      "embedded_texture_bytes": 732254,
       "materials": [
         "MonsterHide",
-        "MonsterBelly",
         "MonsterHideDark",
         "MonsterThorn",
+        "MonsterBelly",
         "ChestCore",
-        "MonsterBone",
         "MonsterScar",
-        "MonsterEye",
+        "DorsalEmber",
         "MonsterMouth",
+        "MonsterEye",
+        "MonsterBone",
         "MonsterTongue",
         "WeakPoint"
-      ],
-      "animation_names": [
-        "Attack",
-        "Climb",
-        "Death",
-        "Enrage",
-        "Hurt",
-        "Idle",
-        "Kneel",
-        "Stagger",
-        "Throw",
-        "Walk"
-      ],
-      "embedded_images": 9
+      ]
     },
     "npc_a": {
       "file": "assets/models/npc_a.glb",
@@ -1436,6 +1480,7 @@
         "Car",
         "Car_B_Taxi",
         "Car_C_Van",
+        "EvacuationBus",
         "NPC_A",
         "NPC_B",
         "Tree",
@@ -1457,6 +1502,70 @@
         "ACUnit",
         "TrafficCone"
       ],
+      "nodes": [
+        "Building_A_Tower",
+        "Building_B_Midrise",
+        "Building_C_Shop",
+        "Building_D_GlassTower",
+        "Building_E_BrickWalkup",
+        "Building_F_Cafe",
+        "Car",
+        "Car_B_Taxi",
+        "Car_C_Van",
+        "EvacuationBus",
+        "NPC_A",
+        "NPC_B",
+        "Tree",
+        "Tree_B_Blossom",
+        "Tree_C_Pine",
+        "Tree_D_Palm",
+        "StreetLamp",
+        "CitySign",
+        "TrafficLight",
+        "RoadSegment",
+        "BusStop",
+        "FireHydrant",
+        "TrashBin",
+        "RoadBarrier",
+        "Bench",
+        "PlanterBox",
+        "CrosswalkSign",
+        "WaterTower",
+        "ACUnit",
+        "TrafficCone",
+        "Fender_FL",
+        "Fender_FR",
+        "Fender_RL",
+        "Fender_RR",
+        "Wheel_FL",
+        "Wheel_FR",
+        "Wheel_RL",
+        "Wheel_RR",
+        "Fender_FL",
+        "Fender_FR",
+        "Fender_RL",
+        "Fender_RR",
+        "Wheel_FL",
+        "Wheel_FR",
+        "Wheel_RL",
+        "Wheel_RR",
+        "Fender_FL",
+        "Fender_FR",
+        "Fender_RL",
+        "Fender_RR",
+        "Wheel_FL",
+        "Wheel_FR",
+        "Wheel_RL",
+        "Wheel_RR",
+        "Fender_FL",
+        "Fender_FR",
+        "Fender_RL",
+        "Fender_RR",
+        "Wheel_FL",
+        "Wheel_FR",
+        "Wheel_RL",
+        "Wheel_RR"
+      ],
       "object_triangles": {
         "Building_A_Tower": 2318,
         "Building_B_Midrise": 3082,
@@ -1464,9 +1573,10 @@
         "Building_D_GlassTower": 1730,
         "Building_E_BrickWalkup": 3934,
         "Building_F_Cafe": 2366,
-        "Car": 3224,
-        "Car_B_Taxi": 2816,
-        "Car_C_Van": 2156,
+        "Car": 2508,
+        "Car_B_Taxi": 2020,
+        "Car_C_Van": 1396,
+        "EvacuationBus": 1744,
         "NPC_A": 1200,
         "NPC_B": 1328,
         "Tree": 1166,
@@ -1486,9 +1596,41 @@
         "CrosswalkSign": 500,
         "WaterTower": 1244,
         "ACUnit": 400,
-        "TrafficCone": 204
+        "TrafficCone": 204,
+        "Fender_FL": 144,
+        "Fender_FR": 144,
+        "Fender_RL": 144,
+        "Fender_RR": 144,
+        "Wheel_FL": 452,
+        "Wheel_FR": 452,
+        "Wheel_RL": 452,
+        "Wheel_RR": 452,
+        "Fender_FL.001": 144,
+        "Fender_FR.001": 144,
+        "Fender_RL.001": 144,
+        "Fender_RR.001": 144,
+        "Wheel_FL.001": 452,
+        "Wheel_FR.001": 452,
+        "Wheel_RL.001": 452,
+        "Wheel_RR.001": 452,
+        "Fender_FL.002": 144,
+        "Fender_FR.002": 144,
+        "Fender_RL.002": 144,
+        "Fender_RR.002": 144,
+        "Wheel_FL.002": 452,
+        "Wheel_FR.002": 452,
+        "Wheel_RL.002": 452,
+        "Wheel_RR.002": 452,
+        "Fender_FL.003": 144,
+        "Fender_FR.003": 144,
+        "Fender_RL.003": 144,
+        "Fender_RR.003": 144,
+        "Wheel_FL.003": 452,
+        "Wheel_FR.003": 452,
+        "Wheel_RL.003": 452,
+        "Wheel_RR.003": 452
       },
-      "triangles": 42720,
+      "triangles": 51728,
       "bbox_min": [
         -36.1,
         -16.532,
@@ -1504,7 +1646,7 @@
         38.632,
         31.01
       ],
-      "bytes": 3483200,
+      "bytes": 4254108,
       "forward_godot": "+Z all pieces, NPC_A NPC_B child yaw PI",
       "child_yaw_rad": 0.0,
       "images": [
@@ -1680,6 +1822,60 @@
           "embedded_bytes": 54652
         },
         {
+          "width": 512,
+          "height": 512,
+          "colorspace": "Non-Color",
+          "format": "JPEG",
+          "name": "vehicle_panel_paint_normal",
+          "mime": "image/jpeg",
+          "embedded_bytes": 21591
+        },
+        {
+          "width": 512,
+          "height": 512,
+          "colorspace": "sRGB",
+          "format": "JPEG",
+          "name": "vehicle_car_paint_albedo",
+          "mime": "image/jpeg",
+          "embedded_bytes": 40211
+        },
+        {
+          "width": 512,
+          "height": 512,
+          "colorspace": "Non-Color",
+          "format": "JPEG",
+          "name": "vehicle_panel_paint_rough",
+          "mime": "image/png",
+          "embedded_bytes": 38072
+        },
+        {
+          "width": 512,
+          "height": 512,
+          "colorspace": "sRGB",
+          "format": "JPEG",
+          "name": "vehicle_taxi_paint_albedo",
+          "mime": "image/jpeg",
+          "embedded_bytes": 47462
+        },
+        {
+          "width": 512,
+          "height": 512,
+          "colorspace": "sRGB",
+          "format": "JPEG",
+          "name": "vehicle_van_paint_albedo",
+          "mime": "image/jpeg",
+          "embedded_bytes": 37170
+        },
+        {
+          "width": 512,
+          "height": 512,
+          "colorspace": "sRGB",
+          "format": "JPEG",
+          "name": "vehicle_bus_paint_albedo",
+          "mime": "image/jpeg",
+          "embedded_bytes": 40357
+        },
+        {
           "width": 1024,
           "height": 1024,
           "colorspace": "Non-Color",
@@ -1770,7 +1966,7 @@
           "embedded_bytes": 91281
         }
       ],
-      "embedded_texture_bytes": 1677150,
+      "embedded_texture_bytes": 1902013,
       "materials": [
         "CityMetal",
         "CityDark",
@@ -1795,10 +1991,16 @@
         "BrickMuted",
         "BuildingGlass",
         "WindowCool",
+        "WheelWellDark",
+        "CarPaint",
+        "TireRubber",
+        "WheelMetal",
         "VehicleGlass",
         "LampGlow",
-        "TaxiYellow",
-        "VanWhite",
+        "TaxiPaint",
+        "VanPaint",
+        "BusPaint",
+        "TrafficAmber",
         "HydrantRed",
         "NpcPantsA",
         "NpcShirtA",
@@ -1809,7 +2011,6 @@
         "NpcSkinB",
         "Soil",
         "Flowers",
-        "TrafficAmber",
         "AsphaltBlack",
         "SidewalkConcrete",
         "RoadPaintWhite",
@@ -1819,8 +2020,7 @@
         "BlossomWindAlpha",
         "PineNeedlesWindAlpha",
         "PalmFrondsWindAlpha"
-      ],
-      "embedded_images": 29
+      ]
     },
     "weapon_minigun": {
       "file": "assets/models/weapons/minigun.glb",
@@ -1887,7 +2087,7 @@
       "format": "JPEG",
       "name": "monster_skin_normal",
       "mime": "image/jpeg",
-      "embedded_bytes": 64857
+      "embedded_bytes": 52672
     },
     "monster_skin_albedo": {
       "width": 1024,
@@ -1896,7 +2096,7 @@
       "format": "JPEG",
       "name": "monster_skin_albedo",
       "mime": "image/jpeg",
-      "embedded_bytes": 109973
+      "embedded_bytes": 102550
     },
     "monster_skin_rough": {
       "width": 512,
@@ -1905,26 +2105,7 @@
       "format": "JPEG",
       "name": "monster_skin_rough",
       "mime": "image/png",
-      "embedded_bytes": 147982
-    },
-    "belly_scale_tmp_normal": {
-      "name": "belly_scale_tmp_normal",
-      "mime": "image/jpeg",
-      "embedded_bytes": 28478
-    },
-    "monster_belly_albedo": {
-      "width": 512,
-      "height": 512,
-      "colorspace": "sRGB",
-      "format": "JPEG",
-      "name": "monster_belly_albedo",
-      "mime": "image/jpeg",
-      "embedded_bytes": 45604
-    },
-    "belly_scale_tmp_rough": {
-      "name": "belly_scale_tmp_rough",
-      "mime": "image/png",
-      "embedded_bytes": 141747
+      "embedded_bytes": 116901
     },
     "monster_skin_dark_normal": {
       "width": 1024,
@@ -1933,7 +2114,7 @@
       "format": "JPEG",
       "name": "monster_skin_dark_normal",
       "mime": "image/jpeg",
-      "embedded_bytes": 63218
+      "embedded_bytes": 50862
     },
     "monster_skin_dark_albedo": {
       "width": 1024,
@@ -1942,7 +2123,7 @@
       "format": "JPEG",
       "name": "monster_skin_dark_albedo",
       "mime": "image/jpeg",
-      "embedded_bytes": 120929
+      "embedded_bytes": 115923
     },
     "monster_skin_dark_rough": {
       "width": 512,
@@ -1951,7 +2132,26 @@
       "format": "JPEG",
       "name": "monster_skin_dark_rough",
       "mime": "image/png",
-      "embedded_bytes": 144811
+      "embedded_bytes": 113647
+    },
+    "belly_scale_tmp_normal": {
+      "name": "belly_scale_tmp_normal",
+      "mime": "image/jpeg",
+      "embedded_bytes": 22306
+    },
+    "monster_belly_albedo": {
+      "width": 512,
+      "height": 512,
+      "colorspace": "sRGB",
+      "format": "JPEG",
+      "name": "monster_belly_albedo",
+      "mime": "image/jpeg",
+      "embedded_bytes": 41668
+    },
+    "belly_scale_tmp_rough": {
+      "name": "belly_scale_tmp_rough",
+      "mime": "image/png",
+      "embedded_bytes": 115725
     },
     "concrete_dark_normal": {
       "width": 512,
@@ -2124,6 +2324,60 @@
       "mime": "image/jpeg",
       "embedded_bytes": 54652
     },
+    "vehicle_panel_paint_normal": {
+      "width": 512,
+      "height": 512,
+      "colorspace": "Non-Color",
+      "format": "JPEG",
+      "name": "vehicle_panel_paint_normal",
+      "mime": "image/jpeg",
+      "embedded_bytes": 21591
+    },
+    "vehicle_car_paint_albedo": {
+      "width": 512,
+      "height": 512,
+      "colorspace": "sRGB",
+      "format": "JPEG",
+      "name": "vehicle_car_paint_albedo",
+      "mime": "image/jpeg",
+      "embedded_bytes": 40211
+    },
+    "vehicle_panel_paint_rough": {
+      "width": 512,
+      "height": 512,
+      "colorspace": "Non-Color",
+      "format": "JPEG",
+      "name": "vehicle_panel_paint_rough",
+      "mime": "image/png",
+      "embedded_bytes": 38072
+    },
+    "vehicle_taxi_paint_albedo": {
+      "width": 512,
+      "height": 512,
+      "colorspace": "sRGB",
+      "format": "JPEG",
+      "name": "vehicle_taxi_paint_albedo",
+      "mime": "image/jpeg",
+      "embedded_bytes": 47462
+    },
+    "vehicle_van_paint_albedo": {
+      "width": 512,
+      "height": 512,
+      "colorspace": "sRGB",
+      "format": "JPEG",
+      "name": "vehicle_van_paint_albedo",
+      "mime": "image/jpeg",
+      "embedded_bytes": 37170
+    },
+    "vehicle_bus_paint_albedo": {
+      "width": 512,
+      "height": 512,
+      "colorspace": "sRGB",
+      "format": "JPEG",
+      "name": "vehicle_bus_paint_albedo",
+      "mime": "image/jpeg",
+      "embedded_bytes": 40357
+    },
     "asphalt_normal": {
       "width": 1024,
       "height": 1024,
@@ -2215,15 +2469,16 @@
       "embedded_bytes": 91281
     }
   },
-  "total_triangles": 112738,
-  "total_bytes": 8780216,
+  "total_triangles": 123690,
+  "total_bytes": 9752876,
   "npc_usage": "Load npc_a.glb through npc_e.glb per civilian; each has its own rig, secondary bones and Idle Walk Run Panic Fall Phone Chat Wave Point clips. NPC_A and NPC_B inside city_kit.glb stay as static backdrop figures for compatibility.",
-  "city_usage": "Extract city_kit.glb nodes by name, reset the preview grid node translation to zero, then place the piece; every origin is its ground center. Buildings cars and props face +Z in Godot: east side of a Z avenue yaw -PI/2, west side yaw +PI/2. NPC_A and NPC_B face +Z, child yaw PI. Loading shows the preview grid.",
+  "city_usage": "Extract city_kit.glb nodes by name, reset the preview grid node translation to zero, then place the piece; every origin is its ground center. Buildings cars and props face +Z in Godot: east side of a Z avenue yaw -PI/2, west side yaw +PI/2. NPC_A and NPC_B face +Z, child yaw PI. Car, Car_B_Taxi, Car_C_Van and EvacuationBus each carry exactly four wheel child nodes Wheel_FL, Wheel_FR, Wheel_RL, Wheel_RR with origins on the axle hubs, front +Z and left +X in Godot local space, plus thin top half Fender_FL, Fender_FR, Fender_RL, Fender_RR nodes. Spin wheels around local X, steer around vehicle Y. Loading the whole kit shows the preview grid.",
   "orientation": {
     "starboy_npc_weapons": "face +Z in Godot, gameplay child yaw PI, do not flip the GLB",
     "giant_monster": "faces +Z in Godot, child yaw 0, weak points +Z",
     "city_buildings_cars_props": "face +Z in Godot, east yaw -PI/2, west yaw +PI/2 on a Z avenue",
-    "road_segment": "length along Godot Z, 9 m carriageway along X"
+    "road_segment": "length along Godot Z, 9 m carriageway along X",
+    "vehicle_wheels": "Wheel_FL front left, Wheel_FR front right, Wheel_RL rear left, Wheel_RR rear right in Godot local space: front +Z, left +X, up +Y, axle along X, spin around local X"
   },
   "tree_wind": "COLOR_0 red channel is wind sway weight, 0 at trunk and roots, 1 at leaf card tips. The Godot foliage wind shader reads it at runtime with gust and flutter. Leaf materials are alpha MASK: LeavesWindAlpha, LeavesLightWindAlpha, BlossomWindAlpha, PineNeedlesWindAlpha, PalmFrondsWindAlpha.",
   "limitations": [
@@ -2232,7 +2487,7 @@
     "Monster and city textures are procedural and embedded in the GLB files; the largest texture is 1024 px, so Android VRAM stays bounded. Godot import compression still applies on export.",
     "Weapons are separate GLB files with grip origins and muzzles toward +Z in Godot; gameplay child yaw PI turns them to aim.",
     "City kit pieces arrive in a preview grid; extract, reset node translation, and reposition the named nodes when building.",
-    "Monster Death is a forward collapse keyed on the hips with raised settle and bent knees so feet clear the ground.",
-    "Leaf cards are alpha MASK planes with COLOR_0 red wind weights; the Godot foliage wind shader reads them at runtime."
+    "Leaf cards are alpha MASK planes with COLOR_0 red wind weights; the Godot foliage wind shader reads them at runtime.",
+    "Monster Death is a grounded collapse keyed on the hips; verify_assets.py samples Idle, Walk and Death foot vertices and fails below z -0.06 m in native scale."
   ]
 }

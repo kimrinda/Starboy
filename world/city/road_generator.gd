@@ -10,6 +10,34 @@ const MF := preload("res://factories/mesh_factory.gd")
 const RF := preload("res://factories/realism_factory.gd")
 
 
+## Walkable collider matching a raised visual slab. Layer 1, same as
+## every other city collider, so the hero capsule and the foot plant
+## ray both read the real surface height instead of the flat ground
+## slab under the sidewalk.
+static func _walkable(parent: Node3D, size: Vector3,
+		pos: Vector3) -> StaticBody3D:
+	return MF.static_box(parent, size, pos)
+
+
+## Sloped bevel strip that lets the capsule step from road height to
+## curb height without snagging on the vertical curb face. Axis "z"
+## runs the strip along Z with the slope across X, axis "x" runs it
+## along X with the slope across Z. Rise direction is the sign of the
+## uphill side on the slope axis.
+static func _bevel(parent: Node3D, center: Vector3, length: float,
+		axis: String, rise: float, run: float,
+		uphill_sign: float) -> StaticBody3D:
+	var angle := atan2(rise, run)
+	var slope_length := sqrt(run * run + rise * rise) + 0.08
+	if axis == "z":
+		return MF.static_box_rot(parent,
+			Vector3(slope_length, 0.05, length), center,
+			Vector3(0.0, 0.0, uphill_sign * angle))
+	return MF.static_box_rot(parent,
+		Vector3(length, 0.05, slope_length), center,
+		Vector3(-uphill_sign * angle, 0.0, 0.0))
+
+
 static func build_ground(city: Node3D, registry: Array) -> void:
 	# Urban concrete base, never a green field under the avenue.
 	var ground := MF.box_mat(city, Vector3(460.0, 0.2, 460.0), Vector3(0.0, -0.11, 0.0),
@@ -41,6 +69,11 @@ static func _build_avenue(city: Node3D, registry: Array,
 		var road_surface := MF.box_mat(holder, Vector3(CityBuilder.ROAD_HALF * 2.0, 0.06, segment_length + 0.05),
 			Vector3.ZERO, asphalt)
 		road_surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# Asphalt top collider. It rides in the segment holder, so a
+		# torn up segment settles with its visual instead of leaving
+		# an invisible flat floor over the crater.
+		_walkable(holder, Vector3(CityBuilder.ROAD_HALF * 2.0, 0.06,
+			segment_length + 0.05), Vector3.ZERO)
 		var crack_rng := RandomNumberGenerator.new()
 		crack_rng.seed = 7700 + i * 31
 		for c in 3:
@@ -101,21 +134,31 @@ static func _build_cross_streets(city: Node3D, registry: Array,
 			var strip := MF.box_mat(city, Vector3(62.0, 0.055, 14.0),
 				Vector3(side * 40.0, 0.012, cross_z), asphalt)
 			strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			# Cross street sidewalks and curbs.
+			_walkable(city, Vector3(62.0, 0.055, 14.0),
+				Vector3(side * 40.0, 0.012, cross_z))
+			# Cross street sidewalks and curbs, with matching walkable
+			# colliders and bevel ramps on the road side of each curb.
 			for edge in [-1.0, 1.0]:
 				MF.box_mat(city, Vector3(62.0, 0.13, 3.2),
 					Vector3(side * 40.0, 0.03, cross_z + edge * 8.6),
 					RF.sidewalk_material())
+				_walkable(city, Vector3(62.0, 0.13, 3.2),
+					Vector3(side * 40.0, 0.03, cross_z + edge * 8.6))
 				MF.box_mat(city, Vector3(62.0, 0.2, 0.4),
 					Vector3(side * 40.0, 0.05, cross_z + edge * 7.15),
 					RF.concrete_material("curb", Color(0.88, 0.88, 0.86),
 						2.6, 0.92))
+				_walkable(city, Vector3(62.0, 0.2, 0.4),
+					Vector3(side * 40.0, 0.05, cross_z + edge * 7.15))
+				_bevel(city, Vector3(side * 40.0, 0.09,
+					cross_z + edge * 6.62), 62.0, "x", 0.12, 0.65, edge)
 		var holder := Node3D.new()
 		holder.name = "CrossRoad_" + String(cross["name"]).replace(" ", "")
 		holder.position = Vector3(0.0, 0.018, cross_z)
 		city.add_child(holder)
 		var cross_surface := MF.box_mat(holder, Vector3(18.4, 0.06, 14.0), Vector3.ZERO, asphalt)
 		cross_surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_walkable(holder, Vector3(18.4, 0.06, 14.0), Vector3.ZERO)
 		var cracks := Node3D.new()
 		cracks.name = "Cracks"
 		cracks.visible = false
@@ -160,13 +203,23 @@ static func _build_side_roads(city: Node3D, asphalt: Material) -> void:
 	var east := MF.box_mat(city, Vector3(11.0, 0.055, 340.0),
 		Vector3(38.0, 0.012, 0.0), asphalt)
 	east.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_walkable(city, Vector3(11.0, 0.055, 340.0), Vector3(38.0, 0.012, 0.0))
 	var west := MF.box_mat(city, Vector3(7.0, 0.055, 340.0),
 		Vector3(-36.5, 0.012, 0.0), asphalt)
 	west.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for x in [32.2, 43.8, -39.8, -33.2]:
+	_walkable(city, Vector3(7.0, 0.055, 340.0), Vector3(-36.5, 0.012, 0.0))
+	# Curb x to road center x, so each bevel ramps up away from its road.
+	for curb_road in [[32.2, 38.0], [43.8, 38.0], [-39.8, -36.5],
+			[-33.2, -36.5]]:
+		var x := float(curb_road[0])
+		var road_x := float(curb_road[1])
 		MF.box_mat(city, Vector3(0.35, 0.18, 340.0), Vector3(x, 0.05, 0.0),
 			RF.concrete_material("curb", Color(0.88, 0.88, 0.86),
 				2.6, 0.92))
+		_walkable(city, Vector3(0.35, 0.18, 340.0), Vector3(x, 0.05, 0.0))
+		var uphill := signf(x - road_x)
+		_bevel(city, Vector3(x - uphill * 0.52, 0.085, 0.0), 340.0,
+			"z", 0.11, 0.65, uphill)
 	# Side road lane dashes as one MultiMesh batch.
 	var dashes: Array = []
 	var z := -166.0
@@ -188,11 +241,18 @@ static func _build_alleys(city: Node3D) -> void:
 		var floor := MF.box_mat(city, Vector3(24.0, 0.09, 4.6),
 			Vector3(side * 26.5, 0.02, float(alley["z"])), alley_mat)
 		floor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_walkable(city, Vector3(24.0, 0.09, 4.6),
+			Vector3(side * 26.5, 0.02, float(alley["z"])))
 		for edge in [-1.0, 1.0]:
 			MF.box_mat(city, Vector3(24.0, 0.16, 0.3),
 				Vector3(side * 26.5, 0.06, float(alley["z"]) + edge * 2.45),
 				RF.concrete_material("alley_edge",
 					Color(0.72, 0.74, 0.76), 2.4, 0.94))
+			_walkable(city, Vector3(24.0, 0.16, 0.3),
+				Vector3(side * 26.5, 0.06, float(alley["z"]) + edge * 2.45))
+			_bevel(city, Vector3(side * 26.5, 0.10,
+				float(alley["z"]) + edge * 2.02), 24.0, "x", 0.075, 0.55,
+				edge)
 
 
 static func _build_sidewalks_and_markings(city: Node3D) -> void:
@@ -213,8 +273,20 @@ static func _build_sidewalks_and_markings(city: Node3D) -> void:
 	for side in [-1.0, 1.0]:
 		MF.box_mat(city, Vector3(6.4, 0.14, CityBuilder.AVENUE_LENGTH),
 			Vector3(side * 12.2, 0.03, 0.0), sidewalk_mat)
+		# Sidewalk top at 0.10 and curb top at 0.15 are real floors
+		# now. Bevel strips on both curb faces turn the step into a
+		# short ramp the capsule climbs without snagging, and the
+		# foot plant ray lands on the same heights the eye sees.
+		_walkable(city, Vector3(6.4, 0.14, CityBuilder.AVENUE_LENGTH),
+			Vector3(side * 12.2, 0.03, 0.0))
 		MF.box_mat(city, Vector3(0.4, 0.2, CityBuilder.AVENUE_LENGTH),
 			Vector3(side * 9.15, 0.05, 0.0), curb_mat)
+		_walkable(city, Vector3(0.4, 0.2, CityBuilder.AVENUE_LENGTH),
+			Vector3(side * 9.15, 0.05, 0.0))
+		_bevel(city, Vector3(side * 8.62, 0.09, 0.0),
+			CityBuilder.AVENUE_LENGTH, "z", 0.12, 0.65, side)
+		_bevel(city, Vector3(side * 9.62, 0.125, 0.0),
+			CityBuilder.AVENUE_LENGTH, "z", 0.05, 0.55, -side)
 		# Wet gutter strip: same asphalt maps, much lower roughness, so
 		# the curb line catches sky and probe light after rain.
 		MF.box_mat(city, Vector3(0.7, 0.025, CityBuilder.AVENUE_LENGTH),
@@ -346,14 +418,26 @@ static func build_plaza(city: Node3D, registry: Array = []) -> void:
 		center + Vector3(0.0, 0.05, 0.0), EnvironmentData.PLAZA_COLOR, 40)
 	plaza.material_override = stone
 	plaza.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Plaza disc top 0.14, lawns 0.19, stone paths 0.21: all walkable
+	# at their visual heights, with bevels where the paths meet the
+	# disc edge so the step up reads as a ramp, not a wall.
+	MF.static_cylinder(city, 11.2, 0.18, center + Vector3(0.0, 0.05, 0.0))
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			var lawn := MF.box_mat(city, Vector3(6.4, 0.12, 6.4),
 				center + Vector3(sx * 6.1, 0.13, sz * 6.1), grass)
 			lawn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_walkable(city, Vector3(6.4, 0.12, 6.4),
+				center + Vector3(sx * 6.1, 0.13, sz * 6.1))
 	for path_size in [Vector3(3.2, 0.1, 22.4), Vector3(22.4, 0.1, 3.2)]:
 		var path := MF.box_mat(city, path_size, center + Vector3(0.0, 0.16, 0.0), stone)
 		path.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_walkable(city, path_size, center + Vector3(0.0, 0.16, 0.0))
+	for end_sign in [-1.0, 1.0]:
+		_bevel(city, center + Vector3(0.0, 0.12, end_sign * 11.65),
+			3.2, "x", 0.18, 0.9, -end_sign)
+		_bevel(city, center + Vector3(end_sign * 11.65, 0.12, 0.0),
+			3.2, "z", 0.18, 0.9, -end_sign)
 	var fountain := Node3D.new()
 	fountain.name = "CivicFountain"
 	fountain.position = center

@@ -29,6 +29,7 @@ const VISUAL_POOL_CAPS: Dictionary = {
 	"shockwave": 8, "sound_ring": 6, "scorch": 12, "blood_pool": 10,
 	"debris": 20, "shard": 12, "shell": 12, "blood": 16, "arc": 6,
 	"beam": 12, "directional": 8, "projectile": 24, "sparks": 10,
+	"tracer": 16, "charge_ring": 6,
 }
 const PARTICLE_KINDS: Array = ["fire", "dust", "blood", "sparks", "debris"]
 var flash_light: OmniLight3D
@@ -236,7 +237,7 @@ func _create_visual_node(kind: String) -> Node3D:
 		"shockwave":
 			instance.mesh = _shared_mesh("ring")
 			instance.rotation.x = -PI * 0.5
-		"sound_ring", "arc":
+		"sound_ring", "arc", "charge_ring":
 			instance.mesh = _shared_mesh("ring")
 		"scorch", "blood_pool":
 			instance.mesh = _shared_mesh("stain")
@@ -250,7 +251,7 @@ func _create_visual_node(kind: String) -> Node3D:
 		"shell":
 			instance.mesh = _shared_mesh("box")
 			instance.scale = Vector3(0.55, 1.15, 0.55)
-		"beam":
+		"beam", "tracer":
 			instance.mesh = _shared_mesh("beam")
 			var halo := MeshInstance3D.new()
 			halo.name = "BeamHalo"
@@ -396,7 +397,7 @@ func _style_visual(node: Node3D, kind: String, color: Color) -> StandardMaterial
 			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			emissive = kind != "blood"
 			emission_energy = 1.9
-		"shockwave", "sound_ring", "arc":
+		"shockwave", "sound_ring", "arc", "charge_ring":
 			texture = RF.ring_texture()
 			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			if kind != "shockwave":
@@ -422,7 +423,7 @@ func _style_visual(node: Node3D, kind: String, color: Color) -> StandardMaterial
 			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			emissive = true
 			emission_energy = 2.0
-		"beam":
+		"beam", "tracer":
 			emissive = true
 			emission_energy = 2.2
 			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -509,10 +510,121 @@ func _beam(from: Vector3, to: Vector3, color: Color, width: float, life: float) 
 	node.global_transform = Transform3D(
 		Basis(x_axis * width, dir * length, z_axis * width),
 		(from + to) * 0.5)
+	var halo := node.get_node_or_null("BeamHalo") as MeshInstance3D
+	if halo != null:
+		halo.scale = Vector3(1.85, 1.0, 1.85)
 	_register_effect(node, "beam", life, 1.0, Vector3.ZERO, 0.0, "beam")
 	var beam_entry: Dictionary = effects[effects.size() - 1]
 	beam_entry["fade_material"] = node.get_meta("fade_material")
 	beam_entry["base_alpha"] = color.a
+
+
+## Thin high velocity tracer: same pooled cylinder as a beam, slimmer
+## halo, longer readable life. Sniper, shotgun pellets and minigun
+## stream all share this so travel reads before impact lands.
+func spawn_tracer(from: Vector3, to: Vector3, color: Color,
+		width: float = 0.018, life: float = 0.18) -> void:
+	var node := _acquire_visual("tracer")
+	_style_visual(node, "tracer", color)
+	var length := from.distance_to(to)
+	var dir := (to - from).normalized()
+	var x_axis := Vector3.UP.cross(dir)
+	if x_axis.length() < 0.01:
+		x_axis = Vector3.RIGHT
+	x_axis = x_axis.normalized()
+	var z_axis := x_axis.cross(dir).normalized()
+	node.global_transform = Transform3D(
+		Basis(x_axis * width, dir * length, z_axis * width),
+		(from + to) * 0.5)
+	var halo := node.get_node_or_null("BeamHalo") as MeshInstance3D
+	if halo != null:
+		halo.scale = Vector3(2.6, 1.0, 2.6)
+	_register_effect(node, "tracer", life, 1.0, Vector3.ZERO, 0.0,
+		"tracer")
+	var entry: Dictionary = effects[effects.size() - 1]
+	entry["fade_material"] = node.get_meta("fade_material")
+	entry["base_alpha"] = color.a
+
+
+## Core plus glow sleeve plus optional helical spark points spiralling
+## around the beam axis. Laser and railgun travel layer.
+func spawn_beam_layers(from: Vector3, to: Vector3, color: Color,
+		core_width: float, glow_width: float, life: float,
+		helix_points: int = 0) -> void:
+	_beam(from, to, Color(0.94, 0.97, 1.0), core_width, life)
+	_beam(from, to, color, glow_width, life + 0.04)
+	if helix_points <= 0:
+		return
+	var dir := (to - from).normalized()
+	var side := Vector3.UP.cross(dir)
+	if side.length() < 0.01:
+		side = Vector3.RIGHT
+	side = side.normalized()
+	var up := side.cross(dir).normalized()
+	var budget := effect_budget_scale()
+	var points := maxi(int(float(helix_points) * budget), 2)
+	for i in points:
+		var t := float(i + 1) / float(points + 1)
+		var angle := t * TAU * 3.0
+		var offset := (side * cos(angle) + up * sin(angle)) * 0.34
+		_spawn_effect("sparks", from.lerp(to, t) + offset, color,
+			0.3, life + 0.1)
+
+
+## Tightening charge ring at the muzzle. Radius is set by charge
+## fraction at spawn time and shrinks a little more over its short
+## life, so holding a bow or railgun visibly winds up.
+func spawn_charge_ring(point: Vector3, color: Color, radius: float,
+		life: float = 0.22) -> void:
+	var node := _spawn_effect("charge_ring", point, color, radius, life)
+	node.rotation = Vector3.ZERO
+
+
+## Helical charge sparks orbiting the barrel axis before a railgun or
+## laser shot. Count scales with the quality particle budget.
+func spawn_helical_sparks(center: Vector3, dir: Vector3, color: Color,
+		count: int = 5, radius: float = 0.3) -> void:
+	var axis := dir.normalized() if dir.length() > 0.01 else Vector3.FORWARD
+	var side := Vector3.UP.cross(axis)
+	if side.length() < 0.01:
+		side = Vector3.RIGHT
+	side = side.normalized()
+	var up := side.cross(axis).normalized()
+	var points := maxi(int(float(count) * effect_budget_scale()), 2)
+	var phase: float = game_state.rng.randf() * TAU if game_state != null else 0.0
+	for i in points:
+		var angle := phase + TAU * float(i) / float(points)
+		var offset := (side * cos(angle) + up * sin(angle)) * radius \
+			+ axis * float(i) * 0.09
+		_spawn_effect("sparks", center + offset, color, 0.26, 0.24)
+
+
+## One segment of a curling smoke ribbon. World space velocity keeps
+## the ribbon hanging where the rocket actually flew.
+func spawn_smoke_ribbon(point: Vector3, velocity: Vector3,
+		color: Color, size: float, life: float) -> void:
+	_spawn_effect("smoke", point, color, size, life, Vector3.UP,
+		velocity)
+
+
+## Ejected brass with a real arc. The first ground bounce can clink
+## through AudioManager, capped by the caller for minigun streams.
+func spawn_shell_casing(point: Vector3, right: Vector3,
+		size: float = 0.15, clink: bool = true) -> void:
+	var velocity: Vector3 = right * game_state.rng.randf_range(1.7, 2.6) \
+		+ Vector3(0, game_state.rng.randf_range(2.2, 3.1), 0)
+	_spawn_effect("shell", point, Color(0.92, 0.72, 0.3), size, 0.85,
+		Vector3.UP, velocity)
+	var entry: Dictionary = effects[effects.size() - 1]
+	entry["clink_on_bounce"] = clink
+	entry["clinked"] = false
+
+
+## Quality particle budget as a 0.45 to 1.0 scale for trail density.
+func effect_budget_scale() -> float:
+	if game_state == null:
+		return 1.0
+	return clampf(float(game_state.particle_scale), 0.35, 1.0)
 
 
 ## Shaped flame billboard aimed along a direction, for muzzles and backblast.
@@ -708,6 +820,14 @@ func _update_effects(delta: float) -> void:
 						effect["rested"] = true
 						effect["timer"] = minf(float(effect["timer"]), 0.18)
 					elif absf(velocity.y) > 1.35:
+						if kind == "shell" \
+								and bool(effect.get("clink_on_bounce", false)) \
+								and not bool(effect.get("clinked", false)) \
+								and audio_manager != null \
+								and audio_manager.has_method("play_at"):
+							effect["clinked"] = true
+							audio_manager.play_at("shell_clink",
+								node.position, -16.0, 1.0, 0)
 						velocity.y = absf(velocity.y) * 0.32
 						velocity.x *= 0.68
 						velocity.z *= 0.68
@@ -726,6 +846,10 @@ func _update_effects(delta: float) -> void:
 			"arc":
 				node.scale = Vector3.ONE * lerpf(0.6, size, t)
 				node.rotation.z -= delta * 7.0
+			"charge_ring":
+				var ring := lerpf(size, size * 0.52, t)
+				node.scale = Vector3(ring, ring, ring)
+				node.rotation.z += delta * 5.0
 			"muzzle", "directional":
 				node.scale = Vector3.ONE * size * (1.0 + t * 0.55)
 		var fade_mat: StandardMaterial3D = effect.get("fade_material")
@@ -736,7 +860,7 @@ func _update_effects(delta: float) -> void:
 				fade = 1.0 - smoothstep(0.72, 1.0, t)
 			elif kind in ["debris", "shard", "shell"]:
 				fade = 1.0 - smoothstep(0.78, 1.0, t)
-			elif kind == "beam":
+			elif kind in ["beam", "tracer"]:
 				fade = 1.0 - t
 			else:
 				fade = 1.0 - t * t

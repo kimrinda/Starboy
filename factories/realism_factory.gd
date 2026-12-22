@@ -1,6 +1,6 @@
 class_name RealismFactory
 extends RefCounted
-## Shared realism materials and procedural textures for the 0.7.0 pass.
+## Shared realism materials and procedural textures for the 0.8.0 pass.
 ## Everything here is generated in code or loaded from the original city
 ## kit PBR maps already shipped with the game. No external assets, no
 ## renderer specific features, and every material is safe in the
@@ -699,6 +699,65 @@ static func stain_material(texture: Texture2D, color: Color,
 	mat.roughness = roughness
 	mat.metallic = 0.0
 	mat.metallic_specular = 0.35
+	mat.texture_filter = \
+		BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return mat
+
+
+## 512 panel seam normal map for vehicle paint. Door, hood and trunk
+## shut lines are shallow grooves in an otherwise flat normal field,
+## with a soft ambient occlusion style falloff baked into the groove
+## shoulders through the blue channel strength. Subtle on purpose:
+## the clearcoat highlight catches the seams, the paint color and the
+## authored UV layout stay in charge of the read.
+static func panel_seam_texture() -> ImageTexture:
+	var cache_key := "panel_seam_normal"
+	if _texture_cache.has(cache_key):
+		return _texture_cache[cache_key]
+	var size := 512
+	var image := Image.create(size, size, false, Image.FORMAT_RGB8)
+	var seams_x := [0.18, 0.42, 0.66, 0.88]
+	var seams_y := [0.30, 0.72]
+	for y in size:
+		var v := float(y) / float(size)
+		for x in size:
+			var u := float(x) / float(size)
+			var groove := 0.0
+			var slope_x := 0.0
+			var slope_y := 0.0
+			for seam in seams_x:
+				var d := (u - float(seam)) * float(size)
+				groove = maxf(groove, exp(-d * d / 18.0))
+				slope_x += clampf(d / 6.0, -1.0, 1.0) * exp(-d * d / 32.0)
+			for seam in seams_y:
+				var d := (v - float(seam)) * float(size)
+				groove = maxf(groove, exp(-d * d / 18.0))
+				slope_y += clampf(d / 6.0, -1.0, 1.0) * exp(-d * d / 32.0)
+			var nx := clampf(0.5 + slope_x * 0.16, 0.0, 1.0)
+			var ny := clampf(0.5 + slope_y * 0.16, 0.0, 1.0)
+			var nz := clampf(1.0 - groove * 0.22, 0.0, 1.0)
+			image.set_pixel(x, y, Color(nx, ny, nz))
+	image.generate_mipmaps()
+	var texture := ImageTexture.create_from_image(image)
+	_texture_cache[cache_key] = texture
+	return texture
+
+
+## Car paint response shared by every vehicle body material: metallic
+## flake under a clearcoat layer, panel seam normals, and enough
+## specular for the avenue reflection probes to draw a moving
+## highlight along the flank. Applied to a duplicate, never to the
+## shared kit material.
+static func apply_car_paint(mat: StandardMaterial3D) -> StandardMaterial3D:
+	mat.metallic = 0.45
+	mat.roughness = 0.28
+	mat.metallic_specular = 0.9
+	mat.clearcoat_enabled = true
+	mat.clearcoat = 0.7
+	mat.clearcoat_roughness = 0.12
+	mat.normal_enabled = true
+	mat.normal_texture = panel_seam_texture()
+	mat.normal_scale = 0.45
 	mat.texture_filter = \
 		BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return mat

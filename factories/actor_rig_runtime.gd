@@ -343,8 +343,13 @@ func _update_foot_plant(delta: float) -> void:
 		var ground_normal := Vector3.UP
 		for sole in _sole_points():
 			var sole_point: Vector3 = sole
+			# Ray starts 0.55 above the sole probe, scaled for the
+			# giant. That clears the tallest walkable step even when
+			# the sole starts inside a curb, without starting above
+			# car roofs the candidate filter would have to reject.
 			var from := Vector3(sole_point.x,
-				sole_point.y + 1.5 * plant_scale + 0.35, sole_point.z)
+				sole_point.y + MovementRules.foot_ray_start_offset(
+					plant_scale), sole_point.z)
 			var to := Vector3(sole_point.x,
 				sole_point.y - 1.2 * plant_scale - 0.35, sole_point.z)
 			var query := PhysicsRayQueryParameters3D.create(from, to, 1)
@@ -399,6 +404,11 @@ func _update_foot_plant(delta: float) -> void:
 					best_ground_y, best_sole_y, plant_scale)
 				correction_rate = 13.0
 			_align_feet(ground_normal)
+	if correction_rate >= 24.0 and target_offset - plant_offset > 0.06:
+		# Deep penetration, for example stepping onto a curb mid
+		# stride: snap most of the lift now so no rendered frame
+		# shows the shoe inside the concrete, then ease the rest.
+		plant_offset = lerpf(plant_offset, target_offset, 0.72)
 	plant_offset = lerpf(plant_offset, target_offset,
 		1.0 - exp(-correction_rate * delta))
 	parts["foot_plant_offset"] = plant_offset

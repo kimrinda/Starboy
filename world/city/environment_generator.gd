@@ -297,11 +297,30 @@ static func build_street_props(city: Node3D, rng: RandomNumberGenerator,
 	return result
 
 
+## Kit prop in a ground origin holder. When obstacles and a kind are
+## given, the obstacle dictionary carries the holder node and prop
+## height so destruction topples the actual mesh along the impact
+## vector instead of spawning a fake copy beside a standing prop.
 static func _kit_prop(city: Node3D, piece_name: String, pos: Vector3,
 		yaw: float, scale_factor: float = 1.0,
-		visibility_end: float = 170.0) -> Node3D:
-	return MF.city_kit_piece(city, piece_name, pos, yaw, scale_factor,
-		visibility_end, true)
+		visibility_end: float = 170.0, obstacles: Array = [],
+		kind: String = "", radius: float = 0.4,
+		height: float = 1.0) -> Node3D:
+	var holder := Node3D.new()
+	holder.name = piece_name + "Prop"
+	holder.position = pos
+	holder.rotation.y = yaw
+	city.add_child(holder)
+	var piece := MF.city_kit_piece(holder, piece_name, Vector3.ZERO,
+		0.0, scale_factor, visibility_end, true)
+	if piece == null:
+		# Procedural stand in so the prop still exists to topple.
+		MF.cylinder(holder, radius * 0.55, radius * 0.7, height,
+			Vector3(0.0, height * 0.5, 0.0), Color(0.35, 0.38, 0.42), 8)
+	if kind != "":
+		obstacles.append({"position": pos, "radius": radius,
+			"kind": kind, "node": holder, "height": height})
+	return holder
 
 
 static func _build_trees(city: Node3D, rng: RandomNumberGenerator,
@@ -340,9 +359,23 @@ static func _build_trees(city: Node3D, rng: RandomNumberGenerator,
 						EnvironmentData.tree_species(tree_index))
 				var tree_collider := MF.static_cylinder(holder, 0.52, 4.2,
 					Vector3(0.0, 2.1, 0.0))
+				# Snapped trunk stub and soil mound, revealed when
+				# the tree breaks. Parented to the city, not the
+				# falling holder, so the stub stays standing.
+				var stub := Node3D.new()
+				stub.name = "SnapStub"
+				stub.position = holder.position
+				stub.visible = false
+				city.add_child(stub)
+				var stub_trunk := MF.cylinder(stub, 0.20, 0.34, 1.15,
+					Vector3(0.0, 0.57, 0.0), Color(0.36, 0.26, 0.18), 9)
+				stub_trunk.rotation.z = 0.14
+				MF.cylinder(stub, 0.85, 1.05, 0.22,
+					Vector3(0.0, 0.10, 0.0), Color(0.24, 0.18, 0.12), 12)
 				registry.append({
 					"id": "tree_%d" % tree_index, "kind": "tree",
 					"node": holder, "collider": tree_collider, "weight": 3.0, "hp": 120.0,
+					"stub_node": stub, "piece": piece,
 					"position": holder.position, "radius": 1.7,
 					"species": piece_name,
 					"zone_id": String(zone["id"]),
@@ -358,20 +391,31 @@ static func _build_lamps(city: Node3D, obstacles: Array) -> void:
 	var lamp_poles: Array = []
 	var lamp_heads: Array = []
 	var dark_heads: Array = []
+	var lamp_obstacles: Array = []
 	var z := -160.0
 	while z <= 160.0:
 		for side in [-1.0, 1.0]:
+			var pole_index := lamp_poles.size()
 			lamp_poles.append(Transform3D(Basis.IDENTITY,
 				Vector3(side * 10.1, 3.4, z)))
 			var head := Transform3D(Basis.IDENTITY,
 				Vector3(side * 9.4, 6.9, z))
 			# Power outage event: downtown east lamps stay dark.
-			if side > 0.0 and z < -105.0:
+			var head_dark: bool = side > 0.0 and z < -105.0
+			var head_index := dark_heads.size() if head_dark \
+				else lamp_heads.size()
+			if head_dark:
 				dark_heads.append(head)
 			else:
 				lamp_heads.append(head)
-			obstacles.append({"position": Vector3(side * 10.1, 0.0, z),
-				"radius": 0.35, "kind": "lamp"})
+			var obstacle := {"position": Vector3(side * 10.1, 0.0, z),
+				"radius": 0.35, "kind": "lamp", "height": 6.8,
+				"mm_pole_index": pole_index,
+				"mm_head_index": head_index,
+				"mm_head_dark": head_dark,
+				"head_position": Vector3(side * 9.4, 6.9, z)}
+			obstacles.append(obstacle)
+			lamp_obstacles.append(obstacle)
 		z += 20.0
 	# Cross street lamps.
 	for cross in EnvironmentData.CROSS_STREETS:
@@ -388,22 +432,29 @@ static func _build_lamps(city: Node3D, obstacles: Array) -> void:
 	pole_mesh.height = 6.8
 	pole_mesh.radial_segments = 8
 	pole_mesh.material = MF.material(Color(0.25, 0.27, 0.3), 0.6, 0.4)
-	MF.multimesh(city, pole_mesh, lamp_poles, true, 210.0)
-	MF.multimesh(city,
+	var pole_mm := MF.multimesh(city, pole_mesh, lamp_poles, true, 210.0)
+	var head_mm := MF.multimesh(city,
 		MF.box_mesh(Vector3(1.5, 0.18, 0.45), Color(1.0, 0.9, 0.6), 1.2),
 		lamp_heads, false, 210.0)
+	var dark_head_mm: MultiMeshInstance3D = null
 	if not dark_heads.is_empty():
-		MF.multimesh(city,
+		dark_head_mm = MF.multimesh(city,
 			MF.box_mesh(Vector3(1.5, 0.18, 0.45), Color(0.16, 0.17, 0.2)),
 			dark_heads, false, 210.0)
+	# Toppling a batched lamp hides its two instances and drops the
+	# same pole and head as a fallen mesh, so the standing lamp is
+	# gone from its spot rather than duplicated beside the wreck.
+	for obstacle in lamp_obstacles:
+		obstacle["mm_pole"] = pole_mm
+		obstacle["mm_head"] = dark_head_mm \
+			if bool(obstacle["mm_head_dark"]) else head_mm
 	# Plaza and shelter kit lamps as hero props.
 	for pos_yaw in [[Vector3(-11.5, 0, 38.0), PI * 0.5],
 			[Vector3(11.5, 0, 58.0), -PI * 0.5],
 			[Vector3(13.2, 0, -80.0), -PI * 0.5],
 			[Vector3(-13.2, 0, 156.0), PI * 0.5]]:
-		_kit_prop(city, "StreetLamp", pos_yaw[0], float(pos_yaw[1]), 1.0, 190.0)
-		obstacles.append({"position": pos_yaw[0], "radius": 0.38,
-			"kind": "lamp"})
+		_kit_prop(city, "StreetLamp", pos_yaw[0], float(pos_yaw[1]),
+			1.0, 190.0, obstacles, "lamp", 0.38, 6.8)
 
 
 static func _build_traffic_lights(city: Node3D, obstacles: Array,
@@ -448,7 +499,8 @@ static func _build_traffic_lights(city: Node3D, obstacles: Array,
 				result["traffic_lights"].append({
 					"position": pos, "cross_z": cross_z, "axis": axis})
 				obstacles.append({"position": pos, "radius": 0.4,
-					"kind": "traffic_light"})
+					"kind": "traffic_light", "node": holder,
+					"height": 5.6})
 
 
 static func _build_district_props(city: Node3D, rng: RandomNumberGenerator,
@@ -459,38 +511,35 @@ static func _build_district_props(city: Node3D, rng: RandomNumberGenerator,
 		if z < -165.0:
 			continue
 		for side in [-1.0, 1.0]:
-			_kit_prop(city, "CitySign", Vector3(side * 11.6, 0.0, z),
-				-side * PI * 0.5, 1.0, 180.0)
-			obstacles.append({"position": Vector3(side * 11.6, 0.0, z),
-				"radius": 0.42, "kind": "sign"})
-			var zone_board := MF.box(city, Vector3(0.18, 1.05, 5.8),
-				Vector3(side * 11.45, 4.1, z), Color(0.08, 0.12, 0.2), 0.55, 0.25)
+			var sign_holder := _kit_prop(city, "CitySign",
+				Vector3(side * 11.6, 0.0, z), -side * PI * 0.5, 1.0,
+				180.0, obstacles, "sign", 0.42, 4.8)
+			# Board and label ride the sign holder so the whole
+			# assembly topples together, nothing floats behind.
+			var zone_board := MF.box(sign_holder, Vector3(5.8, 1.05, 0.18),
+				Vector3(0.0, 4.1, 0.15), Color(0.08, 0.12, 0.2), 0.55, 0.25)
 			zone_board.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			MF.sign_label(city, String(zone["display_name"]).to_upper(),
-				Vector3(side * 11.2, 4.1, z), -side * PI * 0.5,
+			MF.sign_label(sign_holder, String(zone["display_name"]).to_upper(),
+				Vector3(0.0, 4.1, 0.4), PI,
 				(zone["accent"] as Color).lightened(0.3), 0.0085, 96)
 	# Cross street name signs.
 	for cross in EnvironmentData.CROSS_STREETS:
 		var cross_z := float(cross["z"])
 		for side in [-1.0, 1.0]:
-			_kit_prop(city, "CrosswalkSign",
+			var cross_holder := _kit_prop(city, "CrosswalkSign",
 				Vector3(side * 11.4, 0.0, cross_z - 10.5),
-				-side * PI * 0.5, 1.0, 170.0)
-			obstacles.append({"position": Vector3(side * 11.4, 0.0,
-				cross_z - 10.5), "radius": 0.38, "kind": "sign"})
-			MF.box(city, Vector3(0.16, 0.82, 4.6),
-				Vector3(side * 11.25, 3.6, cross_z - 10.5),
-				Color(0.08, 0.12, 0.2), 0.55, 0.2)
-			MF.sign_label(city, String(cross["name"]).to_upper(),
-				Vector3(side * 11.0, 3.6, cross_z - 10.5),
-				-side * PI * 0.5, Color.WHITE, 0.0075, 96)
+				-side * PI * 0.5, 1.0, 170.0, obstacles, "sign",
+				0.38, 4.2)
+			MF.box(cross_holder, Vector3(4.6, 0.82, 0.16),
+				Vector3(0.0, 3.6, 0.15), Color(0.08, 0.12, 0.2), 0.55, 0.2)
+			MF.sign_label(cross_holder, String(cross["name"]).to_upper(),
+				Vector3(0.0, 3.6, 0.4), PI, Color.WHITE, 0.0075, 96)
 	# Transit: bus stops, taxi rank sign, benches, bins.
 	for pos_yaw in [[Vector3(12.6, 0, -98.0), -PI * 0.5],
 			[Vector3(-12.6, 0, -80.0), PI * 0.5],
 			[Vector3(12.6, 0, 98.0), -PI * 0.5]]:
-		_kit_prop(city, "BusStop", pos_yaw[0], float(pos_yaw[1]), 1.0, 180.0)
-		obstacles.append({"position": pos_yaw[0], "radius": 1.4,
-			"kind": "bus_stop"})
+		_kit_prop(city, "BusStop", pos_yaw[0], float(pos_yaw[1]),
+			1.0, 180.0, obstacles, "bus_stop", 1.4, 2.6)
 	# Market stalls with striped canopies and crate stacks.
 	var crate_transforms: Array = []
 	var stall_colors := [Color(0.95, 0.4, 0.3), Color(0.2, 0.65, 0.75),
@@ -519,7 +568,7 @@ static func _build_district_props(city: Node3D, rng: RandomNumberGenerator,
 				Vector3(side * 11.4, 0.32 + float(c / 2) * 0.62,
 					z - 1.1 + float(c % 2) * 1.15)))
 		obstacles.append({"position": stall.position, "radius": 1.5,
-			"kind": "market_stall"})
+			"kind": "market_stall", "node": stall, "height": 2.6})
 	MF.multimesh(city, MF.box_mesh(Vector3(0.62, 0.6, 0.62),
 		Color(0.62, 0.46, 0.28)), crate_transforms, true, 170.0)
 	for crate_transform in crate_transforms:
@@ -535,25 +584,21 @@ static func _build_district_props(city: Node3D, rng: RandomNumberGenerator,
 		Vector3(20.0, 0, -79.0), Vector3(-20.0, 0, 39.0)]
 	for pos in bench_spots:
 		_kit_prop(city, "Bench", pos,
-			-PI * 0.5 if pos.x > 0.0 else PI * 0.5, 1.0, 160.0)
-		obstacles.append({"position": pos, "radius": 0.9, "kind": "bench"})
+			-PI * 0.5 if pos.x > 0.0 else PI * 0.5, 1.0, 160.0,
+			obstacles, "bench", 0.9, 1.0)
 	for pos in [Vector3(12.8, 0, -24.0), Vector3(-12.8, 0, 2.0),
 			Vector3(12.8, 0, 56.0), Vector3(-12.8, 0, 118.0),
 			Vector3(12.8, 0, 146.0), Vector3(-12.8, 0, -142.0)]:
 		_kit_prop(city, "PlanterBox", pos,
-			-PI * 0.5 if pos.x > 0.0 else PI * 0.5, 1.0, 160.0)
-		obstacles.append({"position": pos, "radius": 1.0, "kind": "planter"})
+			-PI * 0.5 if pos.x > 0.0 else PI * 0.5, 1.0, 160.0,
+			obstacles, "planter", 1.0, 0.8)
 	for i in 8:
 		var side := 1.0 if i % 2 == 0 else -1.0
 		var z := -140.0 + float(i) * 38.0
 		_kit_prop(city, "FireHydrant", Vector3(side * 10.8, 0.0, z),
-			0.0, 1.0, 140.0)
-		obstacles.append({"position": Vector3(side * 10.8, 0.0, z),
-			"radius": 0.34, "kind": "hydrant"})
+			0.0, 1.0, 140.0, obstacles, "hydrant", 0.34, 0.9)
 		_kit_prop(city, "TrashBin", Vector3(-side * 11.2, 0.0, z + 9.0),
-			0.0, 1.0, 140.0)
-		obstacles.append({"position": Vector3(-side * 11.2, 0.0, z + 9.0),
-			"radius": 0.42, "kind": "bin"})
+			0.0, 1.0, 140.0, obstacles, "bin", 0.42, 1.0)
 	# Alley dressing: dumpsters, barriers, crates and route signs.
 	for alley in EnvironmentData.ALLEYS:
 		var side := float(alley["side"])
@@ -565,68 +610,89 @@ static func _build_district_props(city: Node3D, rng: RandomNumberGenerator,
 				Color(0.18, 0.38, 0.3), 0.8)
 			dumpster.rotation.y = rng.randf_range(-0.15, 0.15)
 			obstacles.append({"position": dumpster.position,
-				"radius": 1.1, "kind": "dumpster"})
+				"radius": 1.1, "kind": "dumpster", "node": dumpster,
+				"height": 1.25, "pivot_y": 0.65})
 		_kit_prop(city, "RoadBarrier", Vector3(side * 15.8, 0.0, z + 2.9),
-			PI * 0.5, 1.0, 150.0)
-		obstacles.append({"position": Vector3(side * 15.8, 0.0, z + 2.9),
-			"radius": 1.15, "kind": "barrier_z"})
-		obstacles.append({"position": Vector3(side * 12.55, 0.0, z),
-			"radius": 0.32, "kind": "sign"})
-		MF.box(city, Vector3(0.16, 0.78, 3.8),
-			Vector3(side * 12.45, 3.1, z), Color(0.08, 0.12, 0.2), 0.55, 0.2)
-		MF.cylinder(city, 0.06, 0.08, 3.1, Vector3(side * 12.55, 1.55, z),
+			PI * 0.5, 1.0, 150.0, obstacles, "barrier_z", 1.15, 1.05)
+		var alley_sign := Node3D.new()
+		alley_sign.name = "AlleyRouteSign"
+		alley_sign.position = Vector3(side * 12.55, 0.0, z)
+		alley_sign.rotation.y = -side * PI * 0.5
+		city.add_child(alley_sign)
+		obstacles.append({"position": alley_sign.position,
+			"radius": 0.32, "kind": "sign", "node": alley_sign,
+			"height": 3.5})
+		MF.box(alley_sign, Vector3(3.8, 0.78, 0.16),
+			Vector3(0.0, 3.1, 0.1), Color(0.08, 0.12, 0.2), 0.55, 0.2)
+		MF.cylinder(alley_sign, 0.06, 0.08, 3.1, Vector3(0.0, 1.55, 0.0),
 			Color(0.35, 0.38, 0.42), 8)
-		MF.sign_label(city, "ALLEY ROUTE",
-			Vector3(side * 12.2, 3.1, z), -side * PI * 0.5,
+		MF.sign_label(alley_sign, "ALLEY ROUTE",
+			Vector3(0.0, 3.1, 0.35), PI,
 			Color(1.0, 0.85, 0.4), 0.0075, 96)
 	# School yard fence and hospital queue barriers.
+	var fence := Node3D.new()
+	fence.name = "SchoolFence"
+	fence.position = Vector3(-13.4, 0.0, 109.6)
+	city.add_child(fence)
 	for i in 7:
-		MF.box(city, Vector3(0.12, 1.15, 0.12),
-			Vector3(-13.4, 0.58, 100.0 + float(i) * 3.2),
+		MF.box(fence, Vector3(0.12, 1.15, 0.12),
+			Vector3(0.0, 0.58, -9.6 + float(i) * 3.2),
 			Color(0.55, 0.58, 0.62), 0.6)
-	MF.box(city, Vector3(0.08, 0.1, 20.0), Vector3(-13.4, 1.12, 109.6),
+	MF.box(fence, Vector3(0.08, 0.1, 20.0), Vector3(0.0, 1.12, 0.0),
 		Color(0.55, 0.58, 0.62), 0.6)
-	obstacles.append({"position": Vector3(-13.4, 0.0, 109.6),
-		"radius": 1.0, "kind": "fence_z"})
+	obstacles.append({"position": fence.position,
+		"radius": 1.0, "kind": "fence_z", "node": fence,
+		"height": 1.15})
 	for i in 4:
 		_kit_prop(city, "RoadBarrier",
 			Vector3(12.9, 0.0, 103.0 + float(i) * 4.2), -PI * 0.5,
-			1.0, 150.0)
-		obstacles.append({"position": Vector3(12.9, 0.0,
-			103.0 + float(i) * 4.2), "radius": 1.15, "kind": "barrier_z"})
+			1.0, 150.0, obstacles, "barrier_z", 1.15, 1.05)
 
 
 static func _build_event_props(city: Node3D, rng: RandomNumberGenerator,
 		obstacles: Array, result: Dictionary) -> void:
 	var events: Dictionary = result["event_props"]
 	# Evacuation bus on Station Row, doors facing the sidewalk queue.
+	# Dedicated bus piece when the kit provides one, otherwise the
+	# van at a sane uniform scale. Exactly four wheels either way,
+	# and no runtime overlay wheel geometry.
 	var bus := Node3D.new()
 	bus.name = "EvacuationBus"
 	bus.position = Vector3(24.0, 0.05, -85.6)
 	bus.rotation.y = PI * 0.5
 	city.add_child(bus)
-	MF.city_kit_piece(bus, "Car_C_Van", Vector3.ZERO, 0.0, 1.55, 210.0, true)
-	MF.box(bus, Vector3(2.6, 0.7, 0.18), Vector3(0.0, 2.85, 2.6),
+	var bus_info := VehicleController.build_bus(bus)
+	var bus_size: Vector3 = bus_info.get("size",
+		Vector3(2.05, 1.55, 5.1))
+	var sign_y := bus_size.y + 0.55
+	MF.box(bus, Vector3(2.6, 0.7, 0.18),
+		Vector3(0.0, sign_y, bus_size.z * 0.5 + 0.05),
 		Color(0.1, 0.45, 0.95), 0.4, 0.8)
-	MF.sign_label(bus, "EVAC BUS", Vector3(0.0, 2.85, 2.75), PI,
+	MF.sign_label(bus, "EVAC BUS",
+		Vector3(0.0, sign_y, bus_size.z * 0.5 + 0.2), PI,
 		Color.WHITE, 0.01, 128)
-	MF.box(bus, Vector3(0.14, 1.9, 1.1), Vector3(1.62, 1.15, 1.4),
+	MF.box(bus, Vector3(0.14, 1.9, 1.1),
+		Vector3(bus_size.x * 0.5 + 0.04, 1.15, 1.4),
 		Color(0.75, 0.82, 0.9), 0.4)
 	events["evacuation_bus"] = {
 		"node": bus, "position": bus.position, "zone_id": "transit",
-		"door": Vector3(24.0, 0.1, -82.6)}
+		"door": Vector3(24.0, 0.1, -82.6),
+		"wheel_count": int(bus_info.get("wheel_count", 4)),
+		"variant": String(bus_info.get("variant", ""))}
 	obstacles.append({"position": bus.position, "radius": 3.2,
-		"kind": "evac_bus"})
+		"kind": "evac_bus", "size": bus_size})
 	for i in 4:
 		_kit_prop(city, "RoadBarrier",
-			Vector3(17.0 + float(i) * 4.6, 0.0, -79.8), 0.0, 1.0, 160.0)
-		obstacles.append({"position": Vector3(17.0 + float(i) * 4.6,
-			0.0, -79.8), "radius": 1.15, "kind": "barrier_x"})
+			Vector3(17.0 + float(i) * 4.6, 0.0, -79.8), 0.0, 1.0,
+			160.0, obstacles, "barrier_x", 1.15, 1.05)
 	# Blocked road on Market Street: wrecked car, barriers and cones.
 	var wreck := Node3D.new()
 	wreck.name = "BlockedRoadWreck"
-	wreck.position = Vector3(21.0, 0.35, -25.4)
 	wreck.rotation = Vector3(0.12, 0.7, 0.38)
+	# Rest height from the tilted box so the low corner sits on the
+	# asphalt instead of sinking through it.
+	wreck.position = Vector3(21.0, VehicleController.tilted_rest_y(
+		wreck.rotation, Vector3(1.95, 1.35, 4.65), 0.75), -25.4)
 	city.add_child(wreck)
 	MF.city_kit_piece(wreck, "Car", Vector3.ZERO, 0.0, 1.0, 190.0, true)
 	events["blocked_road"] = {
@@ -635,40 +701,50 @@ static func _build_event_props(city: Node3D, rng: RandomNumberGenerator,
 	obstacles.append({"position": wreck.position, "radius": 2.6,
 		"kind": "wreck"})
 	var cone_transforms: Array = []
+	var cone_obstacles: Array = []
 	for i in 7:
 		cone_transforms.append(Transform3D(Basis.IDENTITY,
 			Vector3(14.0 + float(i) * 2.4, 0.45, -21.8)))
 		cone_transforms.append(Transform3D(Basis.IDENTITY,
 			Vector3(14.0 + float(i) * 2.4, 0.45, -38.2)))
 		_kit_prop(city, "TrafficCone",
-			Vector3(-7.0 + float(i) * 2.3, 0.0, 39.5), 0.0, 1.0, 150.0)
-		obstacles.append({"position": Vector3(-7.0 + float(i) * 2.3,
-			0.0, 39.5), "radius": 0.34, "kind": "cone"})
-		obstacles.append({"position": Vector3(14.0 + float(i) * 2.4,
-			0.0, -21.8), "radius": 0.34, "kind": "cone"})
-		obstacles.append({"position": Vector3(14.0 + float(i) * 2.4,
-			0.0, -38.2), "radius": 0.34, "kind": "cone"})
+			Vector3(-7.0 + float(i) * 2.3, 0.0, 39.5), 0.0, 1.0,
+			150.0, obstacles, "cone", 0.34, 0.9)
+		for cone_z in [-21.8, -38.2]:
+			var cone_obstacle := {
+				"position": Vector3(14.0 + float(i) * 2.4, 0.0, cone_z),
+				"radius": 0.34, "kind": "cone", "height": 0.9,
+				"mm_cone_index": cone_obstacles.size()}
+			obstacles.append(cone_obstacle)
+			cone_obstacles.append(cone_obstacle)
 	var cone_mesh := CylinderMesh.new()
 	cone_mesh.top_radius = 0.05
 	cone_mesh.bottom_radius = 0.34
 	cone_mesh.height = 0.9
 	cone_mesh.radial_segments = 10
 	cone_mesh.material = MF.material(Color(1.0, 0.45, 0.12), 0.8)
-	MF.multimesh(city, cone_mesh, cone_transforms, false, 170.0)
+	var cone_mm := MF.multimesh(city, cone_mesh, cone_transforms,
+		false, 170.0)
+	for cone_obstacle in cone_obstacles:
+		cone_obstacle["mm_cone"] = cone_mm
 	for i in 3:
 		_kit_prop(city, "RoadBarrier",
-			Vector3(16.0 + float(i) * 5.0, 0.0, -21.5), 0.0, 1.0, 160.0)
-		obstacles.append({"position": Vector3(16.0 + float(i) * 5.0,
-			0.0, -21.5), "radius": 1.15, "kind": "barrier_x"})
-	MF.box(city, Vector3(5.2, 0.95, 0.18), Vector3(21.0, 3.4, -21.35),
-		Color(0.16, 0.08, 0.06), 0.55, 0.25)
-	for sign_x in [18.8, 23.2]:
-		MF.cylinder(city, 0.06, 0.08, 3.0, Vector3(sign_x, 1.5, -21.4),
-			Color(0.35, 0.38, 0.42), 8)
-		obstacles.append({"position": Vector3(sign_x, 0.0, -21.4),
-			"radius": 0.32, "kind": "sign"})
-	MF.sign_label(city, "ROAD BLOCKED", Vector3(21.0, 3.4, -21.2), PI,
-		Color(1.0, 0.55, 0.3), 0.009, 110)
+			Vector3(16.0 + float(i) * 5.0, 0.0, -21.5), 0.0, 1.0,
+			160.0, obstacles, "barrier_x", 1.15, 1.05)
+	var blocked_sign := Node3D.new()
+	blocked_sign.name = "RoadBlockedSign"
+	blocked_sign.position = Vector3(21.0, 0.0, -21.4)
+	city.add_child(blocked_sign)
+	MF.box(blocked_sign, Vector3(5.2, 0.95, 0.18),
+		Vector3(0.0, 3.4, 0.05), Color(0.16, 0.08, 0.06), 0.55, 0.25)
+	for post_x in [-2.2, 2.2]:
+		MF.cylinder(blocked_sign, 0.06, 0.08, 3.0,
+			Vector3(post_x, 1.5, 0.0), Color(0.35, 0.38, 0.42), 8)
+		obstacles.append({"position": Vector3(21.0 + post_x, 0.0, -21.4),
+			"radius": 0.32, "kind": "sign", "node": blocked_sign,
+			"height": 3.9})
+	MF.sign_label(blocked_sign, "ROAD BLOCKED", Vector3(0.0, 3.4, 0.2),
+		PI, Color(1.0, 0.55, 0.3), 0.009, 110)
 	# Market fire: billboard flame and smoke emitters, ember sparks,
 	# charred crates and a soft scorch stain. No flame cones and no
 	# smoke spheres. The light flicker uses layered smooth noise in

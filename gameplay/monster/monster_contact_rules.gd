@@ -118,9 +118,53 @@ static func entry_bounds(entry: Dictionary, live_position: Vector3) -> Dictionar
 				"half": Vector3(radius, radius * 0.9, radius)}
 
 
+## Strike geometry, measured from the monster root along its facing
+## on the 0.8.0 clips at runtime scale. The swipe claw tip reaches
+## about 14.8 forward at the strike frame, while the jaw segment
+## reaches about 7.4. The old stance ignored both numbers: root 5.8
+## from the facade put the jaw inside the glass while the
+## synthesized forearm fell short, and a 10.3 stance let the real
+## hand punch several meters through the facade.
+const HAND_STRIKE_FORWARD := 14.8
+const SNOUT_FORWARD := 7.4
+const JAW_CLEARANCE_MIN := 1.2
+const HAND_CONTACT_TOLERANCE := 0.3
+const FACADE_X := 15.4
+
+
+## Root distance from a facade where a swipe lands. Hand contact is
+## the goal, jaw clearance is the hard floor: if a future clip ever
+## shortens the hand reach below snout plus clearance, the stance
+## backs off and the whiff blacklist breaks the loop instead of the
+## mouth clipping through the building.
+static func stance_distance_for_facade(
+		hand_forward: float = HAND_STRIKE_FORWARD,
+		snout_forward: float = SNOUT_FORWARD) -> float:
+	return maxf(hand_forward + 0.2,
+		snout_forward + JAW_CLEARANCE_MIN)
+
+
+## Pure acceptance report for a stance distance from a facade.
+static func stance_clearance(distance: float,
+		hand_forward: float = HAND_STRIKE_FORWARD,
+		snout_forward: float = SNOUT_FORWARD) -> Dictionary:
+	var hand_gap := distance - hand_forward
+	var jaw_clearance := distance - snout_forward
+	return {
+		"distance": distance,
+		"hand_gap": hand_gap,
+		"jaw_clearance": jaw_clearance,
+		"hand_contacts": absf(hand_gap) <= HAND_CONTACT_TOLERANCE,
+		"jaw_clear": jaw_clearance >= JAW_CLEARANCE_MIN,
+		"ok": absf(hand_gap) <= HAND_CONTACT_TOLERANCE
+			and jaw_clearance >= JAW_CLEARANCE_MIN,
+	}
+
+
 ## Where the monster root must stand so a hand can truly reach the
-## target surface. Buildings are approached from the avenue side,
-## everything else from the monster side of the entry.
+## target surface. Buildings are approached from the avenue side at
+## the hand reach distance, everything else from the monster side of
+## the entry at stomp and swipe range for ground targets.
 static func stance_point(entry: Dictionary, live_position: Vector3,
 		monster_position: Vector3) -> Vector3:
 	var kind := String(entry.get("kind", "prop"))
@@ -128,20 +172,20 @@ static func stance_point(entry: Dictionary, live_position: Vector3,
 		var side := float(entry.get("side", signf(live_position.x)))
 		if side == 0.0:
 			side = 1.0
-		# Facade at x magnitude 15.4. Root at 9.6 leaves the forearm
-		# segment a real reach to the glass during the smash pose.
-		return Vector3(side * 9.6, 0.0, live_position.z)
+		var facade_x := side * FACADE_X
+		var root_x := facade_x - side * stance_distance_for_facade()
+		return Vector3(root_x, 0.0, live_position.z)
 	var to_monster := monster_position - live_position
 	to_monster.y = 0.0
 	if to_monster.length() < 0.1:
 		to_monster = Vector3(0.0, 0.0, -1.0)
-	var reach := 4.6
+	var reach := 4.3
 	if kind == "tree":
-		reach = 4.2
+		reach = 4.0
 	elif kind == "car":
-		reach = 4.8
+		reach = 4.3
 	elif kind == "prop":
-		reach = 4.4 + float(entry.get("radius", 1.0)) * 0.35
+		reach = 4.0 + float(entry.get("radius", 1.0)) * 0.3
 	var stance := live_position + to_monster.normalized() * reach
 	stance.x = clampf(stance.x, -11.5, 11.5)
 	stance.y = 0.0

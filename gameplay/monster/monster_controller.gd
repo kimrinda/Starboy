@@ -66,23 +66,41 @@ var stall_timer := 0.0
 var advance_target: Dictionary = {}
 var foot_contact_state: Dictionary = {}
 var step_counter := 0
+# 0.8.0 anti loop state. Two consecutive whiffs on one target
+# blacklist it for 12 seconds, the attack bag never repeats a clip
+# back to back, and a roam waypoint keeps the giant moving when no
+# target is reachable instead of freezing at a facade corner.
+var consecutive_whiffs := 0
+var whiff_target_id := ""
+var target_blacklist: Dictionary = {}
+var whiff_reposition := false
+var attack_bag: Array = []
+var last_attack_clip := ""
+var roam_target := Vector3.ZERO
+var roam_timer := 0.0
+var roam_priority := false
 var _bone_index_cache: Dictionary = {}
 
 const PART_NAMES: Array = ["eye", "jaw", "arm_left", "arm_right",
 	"leg_left", "leg_right", "core", "head", "body"]
-# Bone names in giant_monster.glb. The model left side sits at positive x,
-# so marker names follow the wound side convention, not the bone suffix.
+# Bone names in giant_monster.glb. Left markers ride the .L bones and
+# right markers the .R bones, matching body_segments, the authored
+# fallback offsets and wound classification. The old table crossed
+# the sides, so a left leg wound decal rode the right shin.
 const MARKER_BONES := {
 	"head": "Head", "jaw": "Jaw", "core": "Chest",
-	"arm_left": "Forearm.R", "arm_right": "Forearm.L",
-	"leg_left": "Shin.R", "leg_right": "Shin.L",
-	"foot_left": "Foot.R", "foot_right": "Foot.L",
+	"arm_left": "Forearm.L", "arm_right": "Forearm.R",
+	"hand_left": "Hand.L", "hand_right": "Hand.R",
+	"leg_left": "Shin.L", "leg_right": "Shin.R",
+	"foot_left": "Foot.L", "foot_right": "Foot.R",
 	"body": "Spine",
 }
 const MARKER_FALLBACKS := {
 	"head": Vector3(0, 24.6, 1.2), "jaw": Vector3(0, 23.2, 2.7),
 	"core": Vector3(0, 18.1, 4.7),
 	"arm_left": Vector3(-5.6, 15.5, 0), "arm_right": Vector3(5.6, 15.5, 0),
+	"hand_left": Vector3(-6.6, 11.5, 1.2),
+	"hand_right": Vector3(6.6, 11.5, 1.2),
 	"leg_left": Vector3(-3.3, 6.9, 2.0), "leg_right": Vector3(3.3, 6.9, 2.0),
 	"foot_left": Vector3(-2.6, 0.4, 1.5), "foot_right": Vector3(2.6, 0.4, 1.5),
 	"body": Vector3(0, 16.5, 0),
@@ -135,6 +153,15 @@ func reset_combat_state() -> void:
 	stall_timer = 0.0
 	advance_target = {}
 	foot_contact_state = {}
+	consecutive_whiffs = 0
+	whiff_target_id = ""
+	target_blacklist = {}
+	whiff_reposition = false
+	attack_bag = []
+	last_attack_clip = ""
+	roam_target = Vector3.ZERO
+	roam_timer = 0.0
+	roam_priority = false
 	last_hurt_part = ""
 	hurt_part_timer = 0.0
 	chill_stacks = 0
@@ -165,6 +192,53 @@ func part_break_count() -> int:
 		if part_stage(part) >= 2:
 			count += 1
 	return count
+
+
+const WHIFF_BLACKLIST_LIMIT := 2
+const WHIFF_BLACKLIST_SECONDS := 12.0
+
+
+## Pure whiff accounting. Returns the new consecutive count and
+## whether this whiff crosses the blacklist threshold. A whiff on a
+## different target restarts the count at one.
+static func whiff_update(consecutive: int, last_target_id: String,
+		target_id: String) -> Dictionary:
+	var next := consecutive + 1 if target_id == last_target_id else 1
+	return {"consecutive": next,
+		"blacklist": next >= WHIFF_BLACKLIST_LIMIT}
+
+
+## Pure blacklist check against an id to expiry dictionary.
+static func blacklist_active(blacklist: Dictionary, target_id: String,
+		elapsed: float) -> bool:
+	return float(blacklist.get(target_id, -1.0)) > elapsed
+
+
+func is_blacklisted(target_id: String, elapsed: float) -> bool:
+	return blacklist_active(target_blacklist, target_id, elapsed)
+
+
+## Records a whiffed attack. On the second consecutive whiff against
+## the same target the target is blacklisted for 12 seconds and the
+## AI is told to roar, reposition laterally and pick a new target.
+## Returns true when the blacklist triggered.
+func register_whiff(target_id: String, elapsed: float) -> bool:
+	var result := whiff_update(consecutive_whiffs, whiff_target_id,
+		target_id)
+	consecutive_whiffs = int(result["consecutive"])
+	whiff_target_id = target_id
+	if bool(result["blacklist"]):
+		target_blacklist[target_id] = elapsed + WHIFF_BLACKLIST_SECONDS
+		consecutive_whiffs = 0
+		whiff_target_id = ""
+		whiff_reposition = true
+		return true
+	return false
+
+
+func register_hit() -> void:
+	consecutive_whiffs = 0
+	whiff_target_id = ""
 
 func _build_monster() -> void:
 	monster = ActorFactory.build_monster(self)
@@ -243,6 +317,8 @@ func body_segments() -> Array:
 		["forearm_left", "Forearm.L", "Hand.L", 1.18, Vector3(-6.2, 15.5, 0.4), Vector3(-6.6, 11.5, 1.2)],
 		["upper_arm_right", "UpperArm.R", "Forearm.R", 1.38, Vector3(5.4, 20.0, 0.0), Vector3(6.2, 15.5, 0.4)],
 		["forearm_right", "Forearm.R", "Hand.R", 1.18, Vector3(6.2, 15.5, 0.4), Vector3(6.6, 11.5, 1.2)],
+		["hand_left", "Hand.L", "Hand.L", 1.05, Vector3(-6.6, 11.5, 1.2), Vector3(-6.6, 11.5, 1.2)],
+		["hand_right", "Hand.R", "Hand.R", 1.05, Vector3(6.6, 11.5, 1.2), Vector3(6.6, 11.5, 1.2)],
 		["chest", "Spine", "Chest", 3.4, Vector3(0.0, 14.5, 0.0), Vector3(0.0, 18.5, 0.6)],
 		["head", "Neck", "Head", 2.15, Vector3(0.0, 21.5, 0.8), Vector3(0.0, 24.4, 1.8)],
 		["jaw", "Head", "Jaw", 1.45, Vector3(0.0, 24.4, 1.8), Vector3(0.0, 22.8, 3.4)],
@@ -252,6 +328,32 @@ func body_segments() -> Array:
 	for spec in specs:
 		var a := bone_world_position(String(spec[1]), spec[4])
 		var b := bone_world_position(String(spec[2]), spec[5])
+		if String(spec[0]).begins_with("hand_"):
+			# Real Hand bone to claw tip segment. Without Hand bones
+			# the forearm extension below already ends at the claw,
+			# so the hand segment reuses that synthesized tip.
+			if skeleton != null and skeleton.find_bone(String(spec[1])) >= 0:
+				var elbow_bone := "Forearm.L" \
+					if String(spec[1]).ends_with(".L") else "Forearm.R"
+				var elbow: Vector3 = bone_world_position(elbow_bone, spec[4])
+				var hand_dir := a - elbow
+				if hand_dir.length() < 0.01:
+					hand_dir = Vector3(0, -1, 0.2)
+				b = a + hand_dir.normalized() * 1.6
+			else:
+				var upper_bone := "UpperArm.L" \
+					if String(spec[1]).ends_with(".L") else "UpperArm.R"
+				var forearm_bone := "Forearm.L" \
+					if String(spec[1]).ends_with(".L") else "Forearm.R"
+				var elbow_pos: Vector3 = bone_world_position(
+					forearm_bone, spec[4])
+				var shoulder_pos: Vector3 = bone_world_position(
+					upper_bone, spec[4])
+				var arm_dir := elbow_pos - shoulder_pos
+				if arm_dir.length() < 0.01:
+					arm_dir = Vector3(0, -1, 0.2)
+				a = elbow_pos + arm_dir.normalized() * 4.2
+				b = elbow_pos + arm_dir.normalized() * 5.6
 		if String(spec[0]).begins_with("forearm"):
 			if skeleton == null or skeleton.find_bone(String(spec[2])) < 0:
 				# No Hand bones in the monster GLB. Extend the upper
@@ -316,7 +418,7 @@ func _pose_monster(delta: float, kneeling: bool) -> void:
 		elif climb_timer > 0.0:
 			clip = "Climb"
 		elif attack_timer > 0.0:
-			clip = "Attack"
+			clip = action_clip if action_clip != "" else "Attack"
 		elif monster_hurt_timer > 0.25:
 			clip = "Hurt"
 		elif ground_speed < 0.25:
@@ -326,6 +428,17 @@ func _pose_monster(delta: float, kneeling: bool) -> void:
 			speed = clampf(ground_speed / 4.4, 0.42, 1.38)
 		elif clip == "Idle":
 			speed = 1.0
+		if clip == "Idle" and not ActorFactory.has_clip(monster, "Idle"):
+			# Synthesized breathing and head scan while the real
+			# Idle clip is absent, so the giant never stands frozen
+			# on the last attack frame. Scale is about the ground
+			# origin, so the feet stay planted.
+			var breath := sin(game_state.elapsed * 0.85)
+			monster_root.scale = Vector3(1.0 + breath * 0.008,
+				1.0 + breath * 0.011, 1.0)
+			monster_root.rotation.y += sin(game_state.elapsed * 0.32) * 0.035
+		elif monster_root.scale != Vector3.ONE:
+			monster_root.scale = Vector3.ONE
 		monster["look_target"] = look_target
 		monster["flinch_part"] = last_hurt_part if hurt_part_timer > 0.0 else ""
 		monster["flinch_strength"] = clampf(hurt_part_timer / 0.55, 0.0, 1.0)

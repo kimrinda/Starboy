@@ -29,7 +29,15 @@ func setup(dependencies: Dictionary) -> void:
 func _build_player() -> void:
 	player_state.player = CharacterBody3D.new()
 	player_state.player.position = City.PLAYER_SPAWN
-	player_state.player.floor_snap_length = 0.4
+	# Curb bevels and plaza steps are shallow ramps. A 46 degree
+	# floor angle climbs them as floor, and 0.25 snap keeps the
+	# capsule glued stepping down off a curb or path edge. The
+	# capsule origin then rests at the real collider height:
+	# asphalt, sidewalk, curb and plaza tops all differ now.
+	player_state.player.floor_max_angle = deg_to_rad(46.0)
+	player_state.player.floor_snap_length = 0.25
+	player_state.player.floor_block_on_wall = true
+	player_state.player.safe_margin = 0.04
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.36

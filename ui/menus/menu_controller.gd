@@ -297,6 +297,19 @@ func _build_settings_panel(is_android: bool) -> void:
 	settings_manager.setting_controls["performance_overlay"] = overlay
 	hud_controller.set_performance_overlay_enabled(
 		bool(settings_manager.settings.get("performance_overlay", false)))
+	var ambient_only := CheckBox.new()
+	ambient_only.text = "Ambient Only / Music Off"
+	ambient_only.add_theme_font_size_override("font_size", 19)
+	ambient_only.focus_mode = Control.FOCUS_NONE
+	ambient_only.toggled.connect(func(pressed: bool) -> void:
+		settings_manager.settings["ambient_only"] = pressed
+		settings_manager._apply_settings()
+		settings_manager._save_settings()
+		if audio_manager != null \
+				and audio_manager.has_method("set_ambient_only"):
+			audio_manager.set_ambient_only(pressed))
+	box.add_child(ambient_only)
+	settings_manager.setting_controls["ambient_only"] = ambient_only
 	var audio_safe := CheckBox.new()
 	audio_safe.text = "Audio Safe Mode (restart to apply)"
 	audio_safe.add_theme_font_size_override("font_size", 19)

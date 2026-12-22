@@ -476,6 +476,19 @@ static func _build_animation_tree(model: Node3D, anim: AnimationPlayer,
 	var lower_scale_b := AnimationNodeTimeScale.new()
 	var upper_scale_a := AnimationNodeTimeScale.new()
 	var upper_scale_b := AnimationNodeTimeScale.new()
+	# Blend2 processes both A and B slots every frame, so a hidden
+	# slot keeps advancing while another clip plays. Without a seek
+	# on switch, a one shot attack assigned to that slot starts at
+	# whatever time the slot had reached, which made swipe impact
+	# timing random and could start the clip near its rest pose.
+	# TimeSeek restarts the assigned clip at frame zero on switch.
+	var lower_seek_a := AnimationNodeTimeSeek.new()
+	var lower_seek_b := AnimationNodeTimeSeek.new()
+	var upper_seek_a := AnimationNodeTimeSeek.new()
+	var upper_seek_b := AnimationNodeTimeSeek.new()
+	for seek_node in [lower_seek_a, lower_seek_b, upper_seek_a,
+			upper_seek_b]:
+		seek_node.explicit_elapse = false
 	var lower_mix := AnimationNodeBlend2.new()
 	var upper_mix := AnimationNodeBlend2.new()
 	var mix := AnimationNodeBlend2.new()
@@ -491,13 +504,21 @@ static func _build_animation_tree(model: Node3D, anim: AnimationPlayer,
 	blend.add_node("LowerScaleB", lower_scale_b, Vector2(-300, -40))
 	blend.add_node("UpperScaleA", upper_scale_a, Vector2(-300, 90))
 	blend.add_node("UpperScaleB", upper_scale_b, Vector2(-300, 200))
+	blend.add_node("LowerSeekA", lower_seek_a, Vector2(-200, -150))
+	blend.add_node("LowerSeekB", lower_seek_b, Vector2(-200, -40))
+	blend.add_node("UpperSeekA", upper_seek_a, Vector2(-200, 90))
+	blend.add_node("UpperSeekB", upper_seek_b, Vector2(-200, 200))
 	blend.add_node("LowerMix", lower_mix, Vector2(-110, -95))
 	blend.add_node("UpperMix", upper_mix, Vector2(-110, 145))
 	blend.add_node("Mix", mix, Vector2(90, 25))
-	blend.connect_node("LowerScaleA", 0, "LowerA")
-	blend.connect_node("LowerScaleB", 0, "LowerB")
-	blend.connect_node("UpperScaleA", 0, "UpperA")
-	blend.connect_node("UpperScaleB", 0, "UpperB")
+	blend.connect_node("LowerSeekA", 0, "LowerA")
+	blend.connect_node("LowerSeekB", 0, "LowerB")
+	blend.connect_node("UpperSeekA", 0, "UpperA")
+	blend.connect_node("UpperSeekB", 0, "UpperB")
+	blend.connect_node("LowerScaleA", 0, "LowerSeekA")
+	blend.connect_node("LowerScaleB", 0, "LowerSeekB")
+	blend.connect_node("UpperScaleA", 0, "UpperSeekA")
+	blend.connect_node("UpperScaleB", 0, "UpperSeekB")
 	blend.connect_node("LowerMix", 0, "LowerScaleA")
 	blend.connect_node("LowerMix", 1, "LowerScaleB")
 	blend.connect_node("UpperMix", 0, "UpperScaleA")
@@ -558,6 +579,12 @@ static func play_clip(parts: Dictionary, clip: String, speed: float = 1.0) -> bo
 	if chosen == "":
 		return false
 	_prepare_loop(anim, chosen)
+	# Missing Idle must never freeze the previous attack clip. The
+	# fallback chain lands on a slow Walk, and the controller adds a
+	# breathing offset while this flag is set.
+	parts["idle_fallback"] = clip == "Idle" and chosen != "Idle"
+	if bool(parts["idle_fallback"]):
+		speed = minf(speed, 0.12)
 	var tree: AnimationTree = parts.get("anim_tree", null)
 	if tree == null:
 		parts["lower_clip"] = chosen
@@ -574,6 +601,8 @@ static func play_clip(parts: Dictionary, clip: String, speed: float = 1.0) -> bo
 		var node_name := "LowerB" if use_b else "LowerA"
 		var lower_node := blend.get_node(node_name) as AnimationNodeAnimation
 		lower_node.animation = chosen
+		tree.set("parameters/LowerSeek" + ("B" if use_b else "A")
+			+ "/seek_request", 0.0)
 		parts["lower_active_b"] = use_b
 		parts["lower_blend_target"] = 1.0 if use_b else 0.0
 		parts["lower_blend_duration"] = clip_blend_duration(
@@ -614,6 +643,8 @@ static func play_upper(parts: Dictionary, clip: String,
 		var node_name := "UpperB" if use_b else "UpperA"
 		var upper_node := blend.get_node(node_name) as AnimationNodeAnimation
 		upper_node.animation = chosen
+		tree.set("parameters/UpperSeek" + ("B" if use_b else "A")
+			+ "/seek_request", 0.0)
 		parts["upper_active_b"] = use_b
 		parts["upper_blend_target"] = 1.0 if use_b else 0.0
 		parts["upper_blend_duration"] = 0.10
@@ -632,7 +663,9 @@ static func play_upper(parts: Dictionary, clip: String,
 static func clip_blend_duration(from_clip: String, to_clip: String) -> float:
 	if to_clip in ["Hurt", "Stagger"]:
 		return 0.09
-	if to_clip in ["Attack", "Throw", "Bite", "Climb", "Enrage"]:
+	if to_clip in ["Attack", "Throw", "Bite", "Climb", "Enrage",
+			"Attack_Swipe_L", "Attack_Swipe_R", "Attack_Stomp",
+			"Attack_Bite", "Attack_TailSweep", "Roar"]:
 		return 0.14
 	if to_clip == "Idle" or from_clip == "Idle":
 		return 0.24
@@ -666,6 +699,22 @@ static func _prepare_loop(anim: AnimationPlayer, chosen: String) -> void:
 static func has_clip(parts: Dictionary, clip: String) -> bool:
 	var anim: AnimationPlayer = parts.get("anim", null)
 	return anim != null and anim.has_animation(clip)
+
+
+## True when the model ships the clip itself or any accepted alias,
+## for example Swipe_L for Attack_Swipe_L. Tests use this to tell a
+## real new clip from a fallback that merely animates.
+static func has_clip_or_alias(parts: Dictionary, clip: String) -> bool:
+	var anim: AnimationPlayer = parts.get("anim", null)
+	if anim == null:
+		return false
+	for candidate in _clip_fallbacks(clip):
+		if String(candidate) in ["Idle", "Walk", "Run", "Attack"] \
+				and String(candidate) != clip:
+			continue
+		if anim.has_animation(String(candidate)):
+			return true
+	return false
 
 
 static func _clip_fallbacks(clip: String) -> Array:
@@ -712,4 +761,24 @@ static func _clip_fallbacks(clip: String) -> Array:
 			return ["Climb", "Walk", "Idle"]
 		"Enrage":
 			return ["Enrage", "Attack", "Stagger", "Idle"]
-	return [clip, "Idle"]
+		"Attack_Swipe_L":
+			return ["Attack_Swipe_L", "Swipe_L", "SwipeLeft",
+				"Attack_Swipe_Left", "Attack", "Walk", "Idle"]
+		"Attack_Swipe_R":
+			return ["Attack_Swipe_R", "Swipe_R", "SwipeRight",
+				"Attack_Swipe_Right", "Attack", "Walk", "Idle"]
+		"Attack_Stomp":
+			return ["Attack_Stomp", "Stomp", "Attack", "Walk", "Idle"]
+		"Attack_Bite", "Bite":
+			return ["Attack_Bite", "Bite", "Attack", "Walk", "Idle"]
+		"Attack_TailSweep":
+			return ["Attack_TailSweep", "TailSweep", "Tail_Sweep",
+				"Attack", "Walk", "Idle"]
+		"Roar":
+			return ["Roar", "Enrage", "Attack", "Idle", "Walk"]
+		"Idle":
+			# Never leave a one shot attack looping because Idle is
+			# absent. Slow Walk plus the controller breathing offset
+			# reads as a heavy idle until the real clip ships.
+			return ["Idle", "Walk", "Run"]
+	return [clip, "Idle", "Walk"]

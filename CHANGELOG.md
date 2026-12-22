@@ -8,6 +8,107 @@ matches the release tag.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-22
+
+### Added
+
+- Original theropod kaiju monster rebuild: long angular skull, brow
+  ridges, recessed amber eyes, flared nostrils, interlocking fangs,
+  hinged jaw, continuous forward leaning torso, segmented scute
+  belly, jagged dorsal plates from skull to tail, massive thighs,
+  digitigrade feet with four claws, real Hand.L and Hand.R bones with
+  four clawed hands, and a four bone tail. Smooth skinning now blends
+  multiple influences on about 71 percent of exported vertices.
+  Organic weak point fissures sit in the sternum and shin ridges.
+- Real monster Idle breathing clip plus Walk, Attack_Swipe_L,
+  Attack_Swipe_R, Attack_Stomp, Attack_Bite, Attack_TailSweep, Roar,
+  Stagger, Kneel, Hurt, Throw, Climb, Enrage and Death. Clip switches
+  restart at frame zero through TimeSeek nodes, so one shot attack
+  timing no longer depends on how long a hidden blend slot had been
+  advancing. Building stance is computed from measured hand reach
+  and jaw extent: the swipe hand contacts the facade while the jaw
+  stays well outside it. Two consecutive whiffs blacklist the target
+  for 12 seconds, the monster roars or repositions laterally, and an
+  attack bag prevents the same clip repeating back to back. Roam is
+  the fallback when no target is reachable.
+- Dedicated evacuation bus silhouette with four wheels, window band,
+  double entry doors and destination sign. Every vehicle now exports
+  exactly four wheel child nodes, Wheel_FL, Wheel_FR, Wheel_RL and
+  Wheel_RR, with origins on the axle hubs. Runtime spins and steers
+  those exact nodes and adds no overlay spoke or hub wheels. The full
+  black wheel arch torus is replaced by a recessed wheel well and a
+  thin body color fender band. Paint uses clearcoat, metallic and
+  roughness variation, and procedural panel seam textures.
+- Music overhaul against ear fatigue: default music volume drops to
+  0.30, the Music bus lowpass sits near 2600 to 3000 Hz in menu and
+  calm and opens to about 4500 Hz in combat, and stems run 16 to 24
+  seconds. Menu and calm are warm drone with sparse slow piano
+  chords and breathing room. Combat, kneel, enrage and climax use low
+  ostinato, taiko style low drums and dissonant sub brass, with no
+  harsh noise hats and no distortion screech. An Ambient Only / Music
+  Off setting mutes music without losing the saved volume.
+- Every one of the eleven weapons has muzzle, travel, impact and
+  residual visual layers plus holder recoil, camera kick or buzz,
+  hitstop on weak point hits and a pulsing hit marker. Bazooka and
+  rocket leave smoke ribbons with exhaust flare and spiral, laser and
+  railgun fire core and glow beams with helical charge sparks, sniper
+  and shotgun eject shells with tracers, the bow draws a shrinking
+  charge ring, and the sword swings a double arc trail.
+- Weapon audio is four stage synthesis for all eleven weapons:
+  mechanical transient, crack, low end body or zap, and city canyon
+  tail, with four variants and pitch variation per shot. Shell clink,
+  reload beats, sniper bolt cycle, overheat hiss, bow draw, railgun
+  charge, flesh impact and armor clang are separate tactile sounds.
+  An optional sample slot exists for clearly licensed recordings
+  only; no external sample files ship in this release.
+- Destruction stages read in sequence. Buildings fracture with
+  cracked glass, falling shards and concrete dust, breach into a
+  charred interior with rebar, interior fire and black smoke, then
+  collapse behind a dust wall into sculpted slab rubble. Vehicles
+  steam and flicker, then smoke and burn on the hood, then warn with
+  sparks before exploding into a charred wreck with ember fire and
+  scorch. Props topple their actual mesh with electrical sparks and
+  bent base stubs, trees snap with leaf shower and soil chunks,
+  stomps and explosions crack the asphalt, and a broken hydrant
+  throws a water geyser that cools nearby fire and dust.
+
+### Fixed
+
+- Taxi no longer has eight wheels and the bus no longer has twelve
+  wheel shapes. Baked wheels, overlay wheels and full torus arches
+  no longer stack at each corner.
+- Wrecked vehicles no longer sink into the asphalt. Car sink is
+  zero, the wreck lifts by its roll and pitch corner offset so the
+  lowest corner rests on the road, the collider stays solid at every
+  damage state except while actively thrown, physics sync is on, and
+  thrown cars land by tilted bounding box height.
+- Hero feet no longer clip raised surfaces. Sidewalks, curbs, plaza
+  lawns and paths, and alley floors have matching colliders with
+  ramp and bevel strips, floor snap and max angle cover the step up,
+  and the foot plant ray starts above the foot and lifts fast when a
+  sole is below the surface.
+- The monster no longer freezes or loops one attack. Idle exists in
+  the exported model, play_clip fallback never leaves an attack clip
+  looping, whiffed targets are blacklisted and repicked, and the
+  hand, not the mouth, is the building contact segment.
+
+### Notes
+
+- Android versionCode is 9 and the persistent release signing key is
+  unchanged, so this installs over 0.7.0. Windows remains one
+  standalone exe with embedded data. Linux is still not a release
+  target.
+- Verified by Blender asset verification and headless gameplay,
+  combat, destruction, architecture, retention, audio and smoke
+  suites, including wheel count, wreck bounding box, raised surface,
+  Idle, whiff blacklist, hand facade contact and jaw clearance
+  checks, plus software staging captures and a music and weapon audio
+  preview. This is not device proof: Poco, Infinix and Windows
+  playtests still decide monster silhouette and motion, vehicle read,
+  music fatigue over ten minutes, weapon feel, frame rate and heat.
+  Music stems generate on first launch and cache locally, so the
+  first menu visit can take a few seconds longer.
+
 ## [0.7.0] - 2026-12-22
 
 ### Added
@@ -476,7 +577,8 @@ matches the release tag.
   shots pass through buildings, and balance still needs device
   playtesting.
 
-[Unreleased]: https://github.com/kimrinda/Starboy/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/kimrinda/Starboy/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.8.0
 [0.7.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.7.0
 [0.6.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.6.0
 [0.5.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.5.0

@@ -38,6 +38,9 @@ var reload_timer := 0.0
 var reload_shells_left := 0
 var sword_swing := 0.0
 var holder_dip := 0.0
+var recoil_kick := 0.0
+var _charge_fx_timer := 0.0
+var _charge_full_played := false
 var equip_timer := 0.0
 var spin_time := 0.0
 var heat := 0.0
@@ -107,6 +110,18 @@ func weapon_display_name(index: int) -> String:
 		return String(weapon["name"]) + " LOCKED"
 	var tier := int(upgrade_tiers[index]) if index < upgrade_tiers.size() else 0
 	return String(weapon["name"]) + (" +" + str(tier) if tier > 0 else "")
+
+## Holder recoil through the dip channel movement code already reads
+## (holder lowers and pitches, then springs back), plus a local z
+## kick for the procedural fallback rig. Camera kick lives in
+## PlayerCombat where the shot is resolved.
+func add_holder_recoil(amount: float) -> void:
+	recoil_kick = clampf(recoil_kick + amount, 0.0, 1.2)
+	holder_dip = clampf(holder_dip + amount, 0.0, 1.2)
+	if player_state != null and player_state.player_parts.has("weapon_holder"):
+		var holder: Node3D = player_state.player_parts["weapon_holder"]
+		holder.position.z = -0.25 + recoil_kick * 0.16
+
 
 func charge_fraction() -> float:
 	var weapon := WeaponData.weapon(weapon_index)
@@ -295,7 +310,17 @@ func _start_reload() -> void:
 	if String(weapon["id"]) == "shotgun":
 		reload_shells_left = WeaponData.reload_amount(magazine,
 			int(ammo[weapon_index]), int(reserve_ammo[weapon_index]))
-	audio_manager.play_sound("reload", -8.0)
+	# Magazine out now, rack mid reload, magazine in at the end, so
+	# the hands and the sound agree across the whole reload time.
+	if String(weapon["id"]) == "shotgun":
+		audio_manager.play_sound("reload_shell", -9.0)
+	else:
+		audio_manager.play_sound("reload_mag_out", -8.0)
+		if audio_manager.has_method("schedule_sound"):
+			audio_manager.schedule_sound("reload_rack",
+				reload_timer * 0.45, -8.0)
+			audio_manager.schedule_sound("reload_mag_in",
+				maxf(reload_timer - 0.22, 0.05), -8.0)
 
 func _finish_reload_tick() -> void:
 	var weapon := WeaponData.weapon(weapon_index)
@@ -305,7 +330,7 @@ func _finish_reload_tick() -> void:
 		ammo[weapon_index] = int(ammo[weapon_index]) + 1
 		reserve_ammo[weapon_index] = int(reserve_ammo[weapon_index]) - 1
 		reload_shells_left -= 1
-		audio_manager.play_sound("reload", -11.0, 1.25)
+		audio_manager.play_sound("reload_shell", -10.0, 1.15)
 		if reload_shells_left > 0:
 			reload_timer = float(weapon["reload_time"]) \
 				* WeaponData.upgrade_reload_multiplier(int(upgrade_tiers[weapon_index]))
@@ -374,7 +399,7 @@ func _try_fire(charge: float) -> bool:
 		if heat >= 100.0:
 			overheated = true
 			overheat_timer = WeaponData.LASER_OVERHEAT_VENT_TIME
-			audio_manager.play_sound("sizzle", -5.0, 0.7)
+			audio_manager.play_sound("overheat_hiss", -5.0)
 			hud_controller.show_message("Laser overheated. Venting.", 1.4)
 		if event_bus != null:
 			event_bus.heat_changed.emit(heat, overheated)
@@ -384,6 +409,13 @@ func _try_fire(charge: float) -> bool:
 
 func _update_combat(delta: float) -> void:
 	fire_cooldown = maxf(fire_cooldown - delta, 0.0)
+	if recoil_kick > 0.0:
+		recoil_kick = maxf(recoil_kick - delta * 4.2, 0.0)
+		if player_state != null \
+				and player_state.player_parts.has("weapon_holder"):
+			var holder: Node3D = \
+				player_state.player_parts["weapon_holder"]
+			holder.position.z = -0.25 + recoil_kick * 0.16
 	equip_timer = maxf(equip_timer - delta, 0.0)
 	_update_pickups(delta)
 	# Laser cooling runs whether or not the laser is equipped, slower when
@@ -431,9 +463,25 @@ func _update_combat(delta: float) -> void:
 			else:
 				charging = true
 				charge_time = 0.0
+				_charge_fx_timer = 0.0
+				_charge_full_played = false
+				if weapon_id == "bow":
+					audio_manager.play_sound("bow_draw", -9.0)
+				elif weapon_id == "railgun":
+					audio_manager.play_sound("rail_charge", -8.0)
 		if charging and trigger:
 			charge_time = minf(charge_time + delta,
 				float(weapon["charge_time"]))
+			_charge_fx_timer -= delta
+			if _charge_fx_timer <= 0.0:
+				_charge_fx_timer = 0.09
+				if player_combat != null \
+						and player_combat.has_method("charge_fx"):
+					player_combat.charge_fx(weapon_id,
+						charge_fraction(), weapon["color"])
+			if charge_fraction() >= 0.99 and not _charge_full_played:
+				_charge_full_played = true
+				audio_manager.play_sound("charge_full", -11.0)
 			if event_bus != null:
 				event_bus.charge_changed.emit(charge_fraction())
 			# Sword heavy and sniper breath auto release at full so holding
@@ -457,6 +505,10 @@ func _update_combat(delta: float) -> void:
 				audio_manager.play_sound("minigun_spin", -9.0)
 			spin_time = minf(spin_time + delta, WeaponData.MINIGUN_SPIN_TIME + 0.25)
 		else:
+			if spin_time > WeaponData.MINIGUN_SPIN_TIME * 0.8 \
+					and not trigger:
+				audio_manager.play_sound("minigun_spin", -13.0, 0.55)
+				spin_time = WeaponData.MINIGUN_SPIN_TIME * 0.8
 			spin_time = maxf(spin_time - delta * 1.8, 0.0)
 		if trigger and fire_cooldown <= 0.0 and WeaponData.minigun_ready(spin_time):
 			_try_fire(0.0)

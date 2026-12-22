@@ -33,6 +33,10 @@ func _load_settings() -> void:
 		settings = SettingsRules.default_settings(OS.get_name())
 		_save_settings()
 
+func is_ambient_only() -> bool:
+	return bool(settings.get("ambient_only", false))
+
+
 func _save_settings() -> void:
 	var config := ConfigFile.new()
 	for key in settings.keys():
@@ -40,9 +44,12 @@ func _save_settings() -> void:
 	config.save(SETTINGS_PATH)
 
 func _apply_settings() -> void:
+	# Ambient Only silences the Music bus without erasing the saved
+	# music volume, so turning it back off restores the slider value.
+	var ambient_only := bool(settings.get("ambient_only", false))
 	var volumes := {
 		"Master": float(settings["master_volume"]),
-		"Music": float(settings["music_volume"]),
+		"Music": 0.0 if ambient_only else float(settings["music_volume"]),
 		"SFX": float(settings["sfx_volume"]),
 		"Ambience": float(settings.get("ambience_volume", 0.7)),
 	}

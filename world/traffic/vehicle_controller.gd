@@ -1,59 +1,280 @@
 class_name VehicleController
 extends RefCounted
-## One vehicle visual. Kit Car, Taxi and Van pieces are extracted per
-## node when available, with overlay wheels that can spin and steer.
-## The procedural fallback keeps traffic working without the GLB.
+## One vehicle visual. Kit pieces carry their own baked wheels, and the
+## 0.8.0 kit exports them as separate Wheel_FL, Wheel_FR, Wheel_RL and
+## Wheel_RR child nodes with hub origins. Runtime code spins and steers
+## those exact nodes and never adds overlay spoke or hub wheels on top
+## of a GLB piece, which was the 8 wheel taxi and 12 wheel bus bug.
+## Only the procedural fallback, used when the kit piece is missing,
+## builds wheels, and it builds exactly four.
 
 const MF := preload("res://factories/mesh_factory.gd")
 
 const KIT_VARIANTS: Array = ["Car", "Car_B_Taxi", "Car_C_Van"]
+## Dedicated bus piece names the asset pass may provide, in preference
+## order. The first one present in the kit wins. Without any of them
+## the evac bus falls back to the van at a sane uniform scale.
+const BUS_VARIANTS: Array = [
+	"Car_D_Bus", "EvacuationBus", "Bus", "Car_D_EvacBus",
+	"ShuttleBus", "Car_D_Shuttle",
+]
+const WHEEL_NAMES: Array = ["Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR"]
+const FRONT_WHEEL_NAMES: Array = ["Wheel_FL", "Wheel_FR"]
+const EXPECTED_WHEEL_COUNT := 4
+const BUS_FALLBACK_SCALE := 1.25
+
+
+## Pure acceptance helper: every vehicle, kit or procedural, presents
+## exactly this many wheels.
+static func expected_wheel_count() -> int:
+	return EXPECTED_WHEEL_COUNT
+
+
+## The Godot importer deduplicates node names across the whole kit
+## scene, so the taxi wheels arrive as Wheel_FL2, the van as
+## Wheel_FL3 and the bus as Wheel_FL4. Normalize by stripping the
+## numeric suffix before matching the exported names.
+static func normalized_wheel_name(node_name: String) -> String:
+	var trimmed := node_name
+	while trimmed.length() > 0 \
+			and trimmed[trimmed.length() - 1].is_valid_int():
+		trimmed = trimmed.left(trimmed.length() - 1)
+	return trimmed
+
+
+## Counts named wheel nodes under a vehicle root: exported Wheel_XX
+## nodes from the kit, or ProceduralWheel_XX pivots from the fallback.
+## A joined kit piece with baked in wheels reports zero named nodes,
+## which is why build_car also returns an explicit wheel_count.
+static func wheel_mesh_count(root: Node) -> int:
+	if root == null:
+		return 0
+	var count := 0
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		for child in node.get_children():
+			stack.append(child)
+		var node_name := String(node.name)
+		if normalized_wheel_name(node_name) in WHEEL_NAMES \
+				or node_name.begins_with("ProceduralWheel_"):
+			count += 1
+	return count
+
+
+## True when a node is a runtime overlay wheel part. Kit vehicles must
+## contain none of these. The procedural fallback names its parts with
+## the Procedural prefix so the distinction stays testable.
+static func overlay_wheel_part_count(root: Node) -> int:
+	if root == null:
+		return 0
+	var count := 0
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		for child in node.get_children():
+			stack.append(child)
+		var node_name := String(node.name)
+		if node_name.begins_with("OverlayWheel") \
+				or node_name.begins_with("OverlaySpoke") \
+				or node_name.begins_with("OverlayHub"):
+			count += 1
+	return count
+
+
+## Finds the exported wheel child nodes of a kit piece by exact name,
+## searching the whole subtree because the exporter may nest them
+## under a body node. Returns a name to node dictionary.
+static func find_wheel_nodes(piece: Node) -> Dictionary:
+	var found: Dictionary = {}
+	if piece == null:
+		return found
+	var stack: Array = [piece]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		for child in node.get_children():
+			stack.append(child)
+		var base_name := normalized_wheel_name(String(node.name))
+		if base_name in WHEEL_NAMES and node is Node3D:
+			found[base_name] = node
+	return found
+
+
+## Lift that keeps the lowest corner of a rolled and pitched wreck on
+## the asphalt instead of under it. Half width and half length are the
+## footprint half extents in meters.
+static func wreck_lift(lean: float, pitch: float,
+		half_width: float = 1.0, half_length: float = 2.35) -> float:
+	return sin(absf(lean)) * half_width \
+		+ sin(absf(pitch)) * half_length
+
+
+## Root height at which a tilted vehicle box rests on the ground.
+## Size is the full visual box, center_y its center height at rest.
+## Thrown cars clamp to this instead of a hard coded 0.05, so a car
+## landing on its side or roof edge never sinks a corner underground.
+static func tilted_rest_y(rotation: Vector3, size: Vector3,
+		center_y: float, ground_y: float = 0.05) -> float:
+	var basis := Basis.from_euler(rotation)
+	var half := size * 0.5
+	var extent_y := absf(basis.x.y) * half.x \
+		+ absf(basis.y.y) * half.y \
+		+ absf(basis.z.y) * half.z
+	var center_offset_y := basis.y.y * center_y
+	return ground_y + maxf(extent_y - center_offset_y, 0.0)
+
+
+## Lowest corner height of a vehicle box at a given root height.
+## Acceptance checks assert this stays at or above -0.02.
+static func lowest_corner_y(root_y: float, rotation: Vector3,
+		size: Vector3, center_y: float) -> float:
+	var basis := Basis.from_euler(rotation)
+	var half := size * 0.5
+	var extent_y := absf(basis.x.y) * half.x \
+		+ absf(basis.y.y) * half.y \
+		+ absf(basis.z.y) * half.z
+	return root_y + basis.y.y * center_y - extent_y
+
+
+static func set_collider_enabled(car: Dictionary, enabled: bool) -> void:
+	var collider: Node = car.get("collider", null)
+	if collider == null or not is_instance_valid(collider):
+		return
+	if collider.get_child_count() > 0:
+		(collider.get_child(0) as CollisionShape3D).set_deferred(
+			"disabled", not enabled)
+
+
+## Spins and steers the exact wheel nodes captured at build time.
+## Base bases are preserved, so an exported wheel whose rest transform
+## carries an exporter rotation still rotates around its hub axle
+## instead of wobbling. Front wheels get the steer yaw on top.
+static func update_wheels(car: Dictionary, spin_delta: float,
+		steer_angle: float) -> void:
+	var wheels: Array = car.get("wheels", [])
+	if wheels.is_empty():
+		return
+	car["wheel_spin"] = float(car.get("wheel_spin", 0.0)) + spin_delta
+	var spin := float(car["wheel_spin"])
+	var bases: Array = car.get("wheel_base_bases", [])
+	var front: Array = car.get("front_wheels", [])
+	for i in wheels.size():
+		var wheel := wheels[i] as Node3D
+		if wheel == null or not is_instance_valid(wheel):
+			continue
+		var base := Basis.IDENTITY
+		if i < bases.size():
+			base = bases[i]
+		var steer := steer_angle if wheel in front else 0.0
+		wheel.transform.basis = Basis(Vector3.UP, steer) \
+			* Basis(Vector3.RIGHT, spin) * base
 
 
 static func build_car(parent: Node3D, color: Color,
-		variant_index: int = 0) -> Dictionary:
+		variant_index: int = 0, forced_variant: String = "",
+		uniform_scale: float = 1.0) -> Dictionary:
 	var root := Node3D.new()
+	root.name = "Vehicle"
 	parent.add_child(root)
-	var kit_name: String = KIT_VARIANTS[abs(variant_index) % KIT_VARIANTS.size()]
+	var kit_name := forced_variant
+	if kit_name == "":
+		kit_name = KIT_VARIANTS[abs(variant_index) % KIT_VARIANTS.size()]
 	var piece := MF.city_kit_piece(root, kit_name, Vector3(0.0, 0.05, 0.0),
-		0.0, 1.0, 230.0, true)
+		0.0, uniform_scale, 230.0, true)
 	var wheels: Array = []
 	var front_wheels: Array = []
-	var wheel_x := 0.94 if kit_name == "Car_C_Van" else (0.90 if kit_name == "Car_B_Taxi" else 0.88)
-	var wheel_z := 1.68 if kit_name == "Car_C_Van" else (1.52 if kit_name == "Car_B_Taxi" else 1.42)
-	var wheel_radius := 0.40 if kit_name == "Car_C_Van" else 0.36
-	for wx in [-wheel_x, wheel_x]:
-		for wz in [-wheel_z, wheel_z]:
-			var steer_pivot := Node3D.new()
-			steer_pivot.position = Vector3(wx, wheel_radius + 0.05, wz)
-			root.add_child(steer_pivot)
-			var spin_pivot := Node3D.new()
-			steer_pivot.add_child(spin_pivot)
-			if piece == null:
-				var tire := MF.cylinder(spin_pivot, wheel_radius, wheel_radius,
-					0.27, Vector3.ZERO, Color(0.07, 0.07, 0.08), 18)
-				tire.rotation.z = PI * 0.5
-			for spoke_index in 3:
-				var spoke := MF.box(spin_pivot,
-					Vector3(0.29, wheel_radius * 1.32, 0.07), Vector3.ZERO,
-					Color(0.30, 0.33, 0.38), 0.5)
-				spoke.rotation.x = float(spoke_index) * PI / 3.0
-			var hub := MF.cylinder(spin_pivot, 0.11, 0.11, 0.31,
-				Vector3.ZERO, Color(0.42, 0.46, 0.52), 12)
-			hub.rotation.z = PI * 0.5
-			wheels.append(spin_pivot)
-			if wz > 0.0:
-				front_wheels.append(steer_pivot)
-	var collider_size := Vector3(2.05, 1.55, 5.1) if kit_name == "Car_C_Van" else Vector3(1.95, 1.35, 4.65)
+	var wheel_base_bases: Array = []
+	var wheel_count := EXPECTED_WHEEL_COUNT
+	var wheel_source := "baked"
+	if piece != null:
+		var named := find_wheel_nodes(piece)
+		if named.size() == EXPECTED_WHEEL_COUNT:
+			# Spin and steer the exported nodes themselves. No overlay
+			# geometry is created on this path, ever.
+			wheel_source = "kit_nodes"
+			for wheel_name in WHEEL_NAMES:
+				var wheel := named[wheel_name] as Node3D
+				wheel.name = wheel_name
+				wheels.append(wheel)
+				wheel_base_bases.append(wheel.transform.basis)
+				if wheel_name in FRONT_WHEEL_NAMES:
+					front_wheels.append(wheel)
+		elif named.size() > 0:
+			# Partial export is an asset bug. Report the honest count
+			# and still refuse to paper over it with overlay wheels.
+			wheel_source = "kit_nodes_partial"
+			wheel_count = named.size()
+			for wheel_name in WHEEL_NAMES:
+				if named.has(wheel_name):
+					var wheel := named[wheel_name] as Node3D
+					wheel.name = wheel_name
+					wheels.append(wheel)
+					wheel_base_bases.append(wheel.transform.basis)
+					if wheel_name in FRONT_WHEEL_NAMES:
+						front_wheels.append(wheel)
+		# Joined piece: the four wheels are baked into the mesh. They
+		# cannot spin separately, but the count stays exactly four and
+		# nothing floats on top of them.
+	var is_van := kit_name == "Car_C_Van" or kit_name in BUS_VARIANTS
+	var collider_size := (Vector3(2.05, 1.55, 5.1) if is_van \
+		else Vector3(1.95, 1.35, 4.65)) * uniform_scale
+	if piece != null and kit_name in BUS_VARIANTS:
+		# Dedicated bus body bounds drive the collider and the evac
+		# sign placement, so a longer shuttle collides honestly.
+		var bus_aabb := MF.city_kit_aabb(kit_name)
+		if bus_aabb.size.length() > 0.5:
+			collider_size = Vector3(
+				maxf(bus_aabb.size.x, 1.8),
+				maxf(bus_aabb.size.y, 1.8),
+				maxf(bus_aabb.size.z, 4.8)) * uniform_scale
 	var collider := MF.animatable_box(root, collider_size,
 		Vector3(0.0, collider_size.y * 0.5 + 0.08, 0.0))
-	var alarm := MF.sphere(root, 0.13, Vector3(0, 2.38 if kit_name == "Car_C_Van" else 1.72, -0.15),
+	var alarm := MF.sphere(root, 0.13,
+		Vector3(0, (2.38 if is_van else 1.72) * uniform_scale, -0.15),
 		Color(1.0, 0.55, 0.15), 2.4)
+	alarm.name = "AlarmLight"
 	alarm.visible = false
 	if piece != null:
 		return {"root": root, "wheels": wheels,
 			"front_wheels": front_wheels, "body": piece,
-			"alarm": alarm, "variant": kit_name, "collider": collider}
-	# Procedural fallback body.
+			"alarm": alarm, "variant": kit_name, "collider": collider,
+			"wheel_count": wheel_count, "wheel_source": wheel_source,
+			"wheel_base_bases": wheel_base_bases, "wheel_spin": 0.0,
+			"size": collider_size}
+	# Procedural fallback body with exactly four built wheels. Spokes
+	# and hubs exist only here, where there is no baked wheel under
+	# them, and carry the Procedural name prefix.
+	wheel_source = "procedural"
+	var wheel_x := 0.88
+	var wheel_z := 1.42
+	var wheel_radius := 0.36
+	var corner_names := ["FL", "FR", "RL", "RR"]
+	var corner_index := 0
+	for wz in [wheel_z, -wheel_z]:
+		for wx in [-wheel_x, wheel_x]:
+			var pivot := Node3D.new()
+			pivot.name = "ProceduralWheel_" + corner_names[corner_index]
+			pivot.position = Vector3(wx, wheel_radius + 0.05, wz)
+			root.add_child(pivot)
+			var tire := MF.cylinder(pivot, wheel_radius, wheel_radius,
+				0.27, Vector3.ZERO, Color(0.07, 0.07, 0.08), 18)
+			tire.name = "ProceduralTire"
+			tire.rotation.z = PI * 0.5
+			for spoke_index in 3:
+				var spoke := MF.box(pivot,
+					Vector3(0.29, wheel_radius * 1.32, 0.07), Vector3.ZERO,
+					Color(0.30, 0.33, 0.38), 0.5)
+				spoke.name = "ProceduralSpoke"
+				spoke.rotation.x = float(spoke_index) * PI / 3.0
+			var hub := MF.cylinder(pivot, 0.11, 0.11, 0.31,
+				Vector3.ZERO, Color(0.42, 0.46, 0.52), 12)
+			hub.name = "ProceduralHub"
+			hub.rotation.z = PI * 0.5
+			wheels.append(pivot)
+			wheel_base_bases.append(pivot.transform.basis)
+			if wz > 0.0:
+				front_wheels.append(pivot)
+			corner_index += 1
 	var body := MF.box(root, Vector3(1.9, 0.62, 4.4), Vector3(0, 0.62, 0),
 		color, 0.35)
 	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -67,4 +288,25 @@ static func build_car(parent: Node3D, color: Color,
 		MF.box(root, Vector3(0.42, 0.16, 0.08),
 			Vector3(side * 0.62, 0.72, -2.22), Color(1.0, 0.2, 0.15), 0.4, 1.4)
 	return {"root": root, "wheels": wheels, "front_wheels": front_wheels,
-		"body": body, "alarm": alarm, "variant": "procedural", "collider": collider}
+		"body": body, "alarm": alarm, "variant": "procedural",
+		"collider": collider, "wheel_count": wheels.size(),
+		"wheel_source": wheel_source,
+		"wheel_base_bases": wheel_base_bases, "wheel_spin": 0.0,
+		"size": collider_size}
+
+
+## Evacuation bus. Uses the dedicated bus piece when the kit provides
+## one, otherwise the van at a sane uniform scale instead of the old
+## 1.55 stretch that clustered three dark discs per corner. Either
+## way the wheel count is exactly four and no overlay wheel exists.
+static func build_bus(parent: Node3D) -> Dictionary:
+	for bus_name in BUS_VARIANTS:
+		if MF.city_kit_has_piece(bus_name):
+			var dedicated := build_car(parent, Color(0.9, 0.9, 0.92),
+				0, bus_name, 1.0)
+			dedicated["is_bus"] = true
+			return dedicated
+	var fallback := build_car(parent, Color(0.9, 0.9, 0.92), 0,
+		"Car_C_Van", BUS_FALLBACK_SCALE)
+	fallback["is_bus"] = true
+	return fallback

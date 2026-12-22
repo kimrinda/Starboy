@@ -9,7 +9,7 @@ extends RefCounted
 static func default_settings(platform_name: String = "") -> Dictionary:
 	return {
 		"master_volume": 0.9,
-		"music_volume": 0.55,
+		"music_volume": 0.30,
 		"sfx_volume": 0.9,
 		"ambience_volume": 0.7,
 		"sensitivity": 1.0,
@@ -17,6 +17,9 @@ static func default_settings(platform_name: String = "") -> Dictionary:
 		"fullscreen": false,
 		"performance_overlay": false,
 		"audio_safe_mode": platform_name == "Android",
+		# Ambient Only / Music Off: city ambience and SFX stay, the
+		# music stem stops. Persisted like every other setting.
+		"ambient_only": false,
 	}
 
 static func _number(value: Variant, fallback: float) -> float:
@@ -45,6 +48,8 @@ static func normalize_settings(raw: Dictionary,
 		if result["performance_overlay"] is bool else false
 	result["audio_safe_mode"] = bool(result["audio_safe_mode"]) \
 		if result["audio_safe_mode"] is bool else platform_name == "Android"
+	result["ambient_only"] = bool(result["ambient_only"]) \
+		if result["ambient_only"] is bool else false
 	return result
 
 

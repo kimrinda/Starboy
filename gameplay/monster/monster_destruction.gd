@@ -175,23 +175,29 @@ func _knock_obstacles_near(point: Vector3, radius: float) -> void:
 				"cone", "barrier_z", "barrier_x", "fence_z"]:
 			continue
 		obstacle["fallen"] = true
-		var fallen := Node3D.new()
-		fallen.position = Vector3(pos.x, 0.25, pos.z)
-		fallen.rotation = Vector3(PI * 0.48, game_state.rng.randf_range(0.0, TAU), 0.0)
-		add_child(fallen)
-		MF.cylinder(fallen, 0.09, 0.13, 5.6, Vector3(0, 2.4, 0),
-			Color(0.25, 0.27, 0.3), 8)
-		MF.box(fallen, Vector3(0.9, 0.35, 0.12), Vector3(0, 5.0, 0),
-			Color(0.85, 0.75, 0.35))
-		effect_manager.burst_kind("sparks", pos + Vector3(0, 0.8, 0))
+		# Topple the actual prop mesh along the impact vector. The
+		# destruction manager owns the pooled topple animation, the
+		# bent base stub, electrical sparks and the hydrant geyser,
+		# so no fake cylinder copy replaces the real prop.
+		var fall_dir := pos - point
+		fall_dir.y = 0.0
+		if fall_dir.length() < 0.1:
+			fall_dir = Vector3(game_state.rng.randf_range(-1.0, 1.0),
+				0.0, game_state.rng.randf_range(-1.0, 1.0))
+		fall_dir = fall_dir.normalized()
+		if destruction_manager != null \
+				and destruction_manager.has_method("topple_obstacle"):
+			destruction_manager.topple_obstacle(obstacle, fall_dir, point)
+		else:
+			effect_manager.burst_kind("sparks", pos + Vector3(0, 0.8, 0))
 		audio_manager.play_at("debris", pos + Vector3(0, 1, 0), -10.0, 1.15, 1)
 
 
-func _monster_smash() -> void:
+func _monster_smash(clip: String = "Attack_Swipe_R") -> void:
 	if monster_controller.monster_target.is_empty():
 		return
-	schedule_impact("smash", MonsterCombatRules.impact_delay("smash"),
-		{"entry": monster_controller.monster_target})
+	schedule_impact("smash", MonsterCombatRules.impact_delay(clip),
+		{"entry": monster_controller.monster_target, "clip": clip})
 
 func _execute_smash(impact: Dictionary) -> void:
 	var entry: Dictionary = impact.get("entry", {})
@@ -201,13 +207,25 @@ func _execute_smash(impact: Dictionary) -> void:
 	var facing_dot := MonsterContactRules.facing_dot(
 		monster_controller.monster_root.rotation.y,
 		monster_controller.monster_root.position, live_position)
+	var clip := String(impact.get("clip", "Attack"))
+	# Only the attacking limb can deal damage. A swipe contacts with
+	# the real hand segment, a stomp with the foot, a tail sweep
+	# with the tail. The chest and head are never smash weapons, so
+	# the mouth cannot be the thing that breaks the facade.
 	var contact := contact_for_entry(entry,
-		["forearm_left", "forearm_right", "upper_arm_left",
-			"upper_arm_right", "chest", "head", "tail", "tail_mid"])
-	if facing_dot < 0.20 or not MonsterContactRules.contact_accepted(
-			float(contact["distance"]), 0.55):
+		MonsterCombatRules.attack_segments(clip))
+	# Root faces the target for every attack. The tail sweep clip
+	# pivots the body, so at the impact frame the tail segments are
+	# the ones reaching the target surface.
+	var facing_ok := facing_dot > 0.20
+	if not facing_ok or not MonsterContactRules.contact_accepted(
+			float(contact["distance"]),
+			MonsterCombatRules.attack_contact_expansion(clip)):
 		_whiff(contact["segment_point"])
+		monster_controller.register_whiff(
+			String(entry.get("id", "")), game_state.elapsed)
 		return
+	monster_controller.register_hit()
 	var point: Vector3 = contact["point"]
 	var consequences: Dictionary = monster_controller.consequences()
 	var power := float(consequences["smash_multiplier"]) \
@@ -342,6 +360,10 @@ func _thrown_impact(point: Vector3, item: Dictionary) -> void:
 		player_controller._hurt_player(19.0, point)
 	_splash_from_contact(point, item.get("entry", {}), 7.0,
 		_phase_destruction_scale())
+	if destruction_manager != null \
+			and destruction_manager.has_method("stamp_foot_crater"):
+		destruction_manager.stamp_foot_crater(point,
+			game_state.rng.randf_range(0.0, TAU))
 	_knock_obstacles_near(point, 4.5)
 
 func schedule_climb_slam(entry: Dictionary) -> void:
@@ -359,7 +381,10 @@ func _execute_wall_slam(impact: Dictionary) -> void:
 			"upper_arm_left", "upper_arm_right"])
 	if not MonsterContactRules.contact_accepted(float(contact["distance"]), 0.85):
 		_whiff(contact["segment_point"])
+		monster_controller.register_whiff(
+			String(entry.get("id", "")), game_state.elapsed)
 		return
+	monster_controller.register_hit()
 	var point: Vector3 = contact["point"]
 	var power := float(monster_controller.consequences()["smash_multiplier"]) \
 		* _phase_destruction_scale()
@@ -402,6 +427,12 @@ func _monster_step(side: String = "right", segment: Dictionary = {}) -> void:
 		Color(0.75, 0.7, 0.62), 4.2, 0.5)
 	effect_manager._spawn_effect("scorch", Vector3(foot.x, 0.06, foot.z),
 		Color(0.04, 0.04, 0.04, 0.55), 2.4, 7.0)
+	# Persistent foot shaped crack and crater ring in the asphalt,
+	# pooled and capped in the destruction manager.
+	if destruction_manager != null \
+			and destruction_manager.has_method("stamp_foot_crater"):
+		destruction_manager.stamp_foot_crater(foot,
+			monster_controller.monster_root.rotation.y)
 	var player_pos: Vector3 = player_state.player.global_position
 	var player_distance := MonsterContactRules.segment_point_distance(
 		segment["a"], segment["b"], player_pos + Vector3(0, 0.8, 0)) \

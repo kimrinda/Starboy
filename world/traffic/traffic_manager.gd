@@ -68,6 +68,11 @@ func _make_entry(car: Dictionary, direction: float, parked: bool) -> Dictionary:
 		"parked": parked, "route": [], "axis": "avenue",
 		"heading": Vector3(0.0, 0.0, direction),
 		"variant": car.get("variant", ""),
+		"wheel_count": int(car.get("wheel_count", 4)),
+		"wheel_source": String(car.get("wheel_source", "")),
+		"wheel_base_bases": car.get("wheel_base_bases", []),
+		"wheel_spin": 0.0,
+		"size": car.get("size", Vector3(1.95, 1.35, 4.65)),
 		"home_position": Vector3.ZERO, "home_rotation": 0.0,
 	}
 
@@ -211,11 +216,8 @@ func _update_car(car: Dictionary, delta: float) -> void:
 	root.rotation.z = lerpf(root.rotation.z,
 		clampf(-yaw_step * current * 0.012, -0.06, 0.06),
 		1.0 - exp(-6.0 * delta))
-	for wheel in car["wheels"]:
-		(wheel as Node3D).rotation.x += current * delta / 0.38
-	for wheel in car.get("front_wheels", []):
-		(wheel as Node3D).rotation.y = clampf(turn_angle * 0.55,
-			-0.5, 0.5)
+	VehicleController.update_wheels(car, current * delta / 0.38,
+		clampf(turn_angle * 0.55, -0.5, 0.5))
 	# Avenue ends loop through the gates instead of teleporting.
 	if root.position.z > 166.0 and absf(root.position.x) < 12.0:
 		root.position.z = -166.0
@@ -228,12 +230,21 @@ func _update_car(car: Dictionary, delta: float) -> void:
 func _update_thrown_car(car: Dictionary, delta: float) -> void:
 	var root: Node3D = car["root"]
 	var velocity: Vector3 = car["velocity"]
+	# Airborne wrecks do not block the hero. The collider comes back
+	# the moment the car rests, at every damage state.
+	VehicleController.set_collider_enabled(car, false)
 	velocity.y -= 22.0 * delta
 	root.position += velocity * delta
 	root.rotation.y += float(car["spin"]) * delta
 	root.rotation.z += float(car["spin"]) * 0.6 * delta
-	if root.position.y <= 0.05:
-		root.position.y = 0.05
+	# Rest height from the tilted bounding box, not a hard coded 0.05,
+	# so a car landing rolled or pitched rests on its lowest corner
+	# instead of sinking that corner through the asphalt.
+	var size: Vector3 = car.get("size", Vector3(1.95, 1.35, 4.65))
+	var rest_y := VehicleController.tilted_rest_y(root.rotation, size,
+		size.y * 0.5 + 0.08)
+	if root.position.y <= rest_y:
+		root.position.y = rest_y
 		if absf(velocity.y) > 3.0:
 			velocity.y = -velocity.y * 0.32
 			effect_manager.burst_kind("sparks", root.position + Vector3(0, 0.6, 0))
@@ -241,7 +252,10 @@ func _update_thrown_car(car: Dictionary, delta: float) -> void:
 		else:
 			velocity = Vector3.ZERO
 			root.rotation.z = clampf(root.rotation.z, -0.5, 0.5)
+			root.position.y = VehicleController.tilted_rest_y(
+				root.rotation, size, size.y * 0.5 + 0.08)
 			car["route"] = []
+			VehicleController.set_collider_enabled(car, true)
 	car["velocity"] = velocity
 
 
