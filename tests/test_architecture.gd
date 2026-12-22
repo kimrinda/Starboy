@@ -14,15 +14,15 @@ func _init() -> void:
 
 
 func _test_version_compare() -> void:
-	check(GameStateRules.VERSION == "0.8.0", "current version is 0.8.0")
+	check(GameStateRules.VERSION == "0.9.0", "current version is 0.9.0")
 	check(UpdateVersion.compare_versions("0.2.0", "0.2.0") == 0, "equal versions")
 	check(UpdateVersion.compare_versions("v0.3.0", "0.2.0") == 1, "newer minor wins")
 	check(UpdateVersion.compare_versions("0.2.0", "0.10.0") == -1,
 		"numeric compare, not string compare")
 	check(UpdateVersion.compare_versions("1.0.0", "0.9.9") == 1, "major wins")
-	check(UpdateVersion.is_newer_version("v0.8.1", GameStateRules.VERSION),
+	check(UpdateVersion.is_newer_version("v0.9.1", GameStateRules.VERSION),
 		"patch release is an update")
-	check(not UpdateVersion.is_newer_version("v0.8.0", GameStateRules.VERSION),
+	check(not UpdateVersion.is_newer_version("v0.9.0", GameStateRules.VERSION),
 		"same release is not an update")
 	check(not UpdateVersion.is_newer_version("v0.1.0", GameStateRules.VERSION),
 		"older release is not an update")
@@ -123,7 +123,7 @@ func _test_architecture() -> void:
 			"res://ui/hud/hud_controller.gd", "res://systems/save/save_manager.gd",
 			"res://systems/updates/update_manager.gd", "res://factories/actor_factory.gd"]:
 		check(FileAccess.file_exists(path), "module exists: %s" % path)
-	check(GameStateRules.VERSION == "0.8.0", "version is 0.8.0")
+	check(GameStateRules.VERSION == "0.9.0", "version is 0.9.0")
 	var old_save = SaveFormat.deserialize_run(
 		JSON.stringify({"version": "0.3.0", "weapon_index": 2, "monster_hp": 3000.0}))
 	check(String(old_save.get("version", "")) == "0.3.0", "0.3.0 save version is preserved")
@@ -185,7 +185,7 @@ func _test_realism_pass() -> void:
 		"occlusion culling system enabled")
 	var metrics = JSON.parse_string(FileAccess.get_file_as_string(
 		"res://docs/asset_metrics.json"))
-	check(String(metrics["version"]) == "0.8.0", "asset metrics synced")
+	check(String(metrics["version"]) == "0.9.0", "asset metrics synced")
 	check(metrics["assets"].has("weapon_railgun"),
 		"asset metrics include new weapons")
 

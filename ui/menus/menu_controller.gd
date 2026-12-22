@@ -146,8 +146,11 @@ func _build_menus() -> void:
 		"weapon wheel, R reload, Esc pause.\n\n" +
 		"Android: left joystick, drag to look, FIRE, JUMP, DASH, AIM, hold " +
 		"WEAPON for the wheel, pause button top right.\n\n" +
-		"Credits: an original prototype. Models, code and synthesized " +
-		"sound made for Starboy. Built with Godot 4.8.") %
+		"Credits: models and code made for Starboy. Sound mixes " +
+		"original synthesis with CC0 recordings by rubberduck, yd, " +
+		"Emma_MA, Akikazer, StarNinjas, Yaroslav_Novikov, TinyWorlds, " +
+		"qubodup and cynicmusic. Full ledger: docs/AUDIO_LICENSES.md " +
+		"in the repository. Built with Godot 4.8.") %
 		int(DestructionCalculator.DESTRUCTION_LIMIT_PERCENT), 18, Color(0.92, 0.95, 1.0))
 	help_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	help_text.custom_minimum_size = Vector2(640, 0)

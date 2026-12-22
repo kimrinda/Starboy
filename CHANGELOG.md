@@ -8,6 +8,51 @@ matches the release tag.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-23
+
+### Added
+
+- CC0 recorded audio layer. 85 trimmed OGG files, about 5.8 MiB,
+  selected from a 132 candidate curation. Glass, concrete and rubble,
+  sword swings, car honk and UI click now play recordings instead of
+  synthesis. Cannon and bang recordings layer into bazooka, rocket,
+  shotgun, sniper, minigun, grenade and explosions. Monster roar,
+  voice, grunt and stomp layer over the synth sub with pitch drop and
+  the existing urban reverb. Building collapse, car metal, armor,
+  flesh, fire, crowd, siren, reload beats and shell clink gain
+  recorded layers. Sci-fi candidates were assigned by measured
+  character: descending high sweeps to laser, a long low sweep to
+  railgun, bright crystalline noise to cryo, short blips to UI.
+- CC0 music and ambience loops. Menu, calm and kneel use their own
+  loops. Combat, enrage and climax share one orchestral loop, so
+  intensity changes move level and lowpass instead of restarting a
+  different track mid fight. Victory and defeat keep the original
+  synth stems, because no coherent CC0 stinger pair was found.
+  Empty city, crowd and distant siren recordings join the ambience
+  bed. Loops are crossfaded excerpts with safe loop bounds.
+- Audio license ledger in docs/AUDIO_LICENSES.md with author, title,
+  source URL, license, access date and edit notes for every shipped
+  recording, plus matching in game Credits. Only verified CC0 files
+  ship. No Sonniss, Pixabay, Mixkit, CC BY, CC BY-NC, CC BY-SA or
+  GPL audio is included, and the gunshot pack with conflicting
+  license text was excluded.
+
+### Fixed
+
+- Nothing in gameplay. Android Audio Safe Mode voice limits, pool
+  priority, positional audio, Doppler, occlusion routing, DSP buses
+  and the master limiter are unchanged. CC0 layer voices never steal
+  a pool voice; when the pool is full the synth body still plays and
+  the sample layer is dropped. Preload stays deferred.
+
+### Notes
+
+- Android versionCode 10, same persistent signing key, installs over
+  0.8.0. Windows remains one standalone exe. No Linux build, no zip,
+  no ABI variants.
+- Ear fatigue over a full run, speaker balance and Android audio
+  stability still need Poco, Infinix and Windows playtesting.
+
 ## [0.8.0] - 2026-12-22
 
 ### Added
@@ -577,7 +622,8 @@ matches the release tag.
   shots pass through buildings, and balance still needs device
   playtesting.
 
-[Unreleased]: https://github.com/kimrinda/Starboy/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/kimrinda/Starboy/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.9.0
 [0.8.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.8.0
 [0.7.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.7.0
 [0.6.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.6.0

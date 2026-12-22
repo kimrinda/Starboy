@@ -1,6 +1,6 @@
 {
   "generator": "blender/build_starboy_assets.py",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "units": "meters",
   "fps": 24,
   "assets": {

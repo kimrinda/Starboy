@@ -1,6 +1,6 @@
 # Starboy architecture
 
-Version 0.8.0 keeps the same module boundaries and adds a shared
+Version 0.9.0 keeps the same module boundaries and adds a shared
 realism factory in factories/realism_factory.gd: PBR ground materials,
 sky and foliage shaders, flipbook and stain textures, weak point
 fissure material and particle materials, all cached and generated or

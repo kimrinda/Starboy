@@ -5,6 +5,8 @@ extends "res://tests/test_harness.gd"
 
 const Synth := preload("res://systems/audio/synth_audio.gd")
 const AudioManagerScript := preload("res://systems/audio/audio_manager.gd")
+const Cc0 := preload("res://systems/audio/cc0_audio.gd")
+const CC0_CHECK_COUNT := 344
 
 
 func _init() -> void:
@@ -14,7 +16,8 @@ func _init() -> void:
 	_test_bus_layout_and_project_settings()
 	_test_dsp_routing()
 	_test_music_and_weapon_stages()
-	finish("AUDIO", 88)
+	_test_cc0_catalog()
+	finish("AUDIO", 88 + CC0_CHECK_COUNT)
 
 
 func _check_stream(stream: AudioStreamWAV, label: String) -> void:
@@ -132,3 +135,49 @@ func _test_music_and_weapon_stages() -> void:
 	for weapon_id in ["bazooka", "rocket", "laser", "sniper", "shotgun", "bow", "sword", "minigun", "grenade", "railgun", "cryo"]:
 		check(Synth.weapon_stage_layers(weapon_id).size() == 4, weapon_id + " has four audio stages")
 	check(Synth.sample_slot_path("bazooka", 1).begins_with("res://assets/audio/weapons/"), "optional sample slot path")
+
+func _test_cc0_catalog() -> void:
+	var stems := Cc0.shipped_stems()
+	check(stems.size() == 85, "CC0 shipping set is lean at 85 files")
+	var ledger := FileAccess.get_file_as_string(
+		"res://docs/AUDIO_LICENSES.md")
+	for stem in stems:
+		check(FileAccess.file_exists(Cc0.DIR + stem + ".ogg"),
+			"CC0 file exists " + stem)
+		check(ledger.contains("assets/audio/cc0/" + stem + ".ogg")
+			and ledger.contains("CC0 1.0"),
+			"CC0 ledger covers " + stem)
+	for effect in Cc0.EFFECTS.keys():
+		var entry: Array = Cc0.EFFECTS[effect]
+		check(String(entry[0]) in ["replace", "layer"],
+			effect + " CC0 mode is replace or layer")
+		check(float(entry[1]) <= 0.0 and float(entry[1]) >= -14.0,
+			effect + " CC0 gain is clipping safe")
+		check(float(entry[2]) >= 0.5 and float(entry[2]) <= 1.6,
+			effect + " CC0 pitch is inside the safe clamp")
+		check(Cc0.effect_stream(effect, 1) != null
+			and Cc0.variant_count(effect) >= 1,
+			effect + " CC0 variant resolves")
+	for state_name in Cc0.MUSIC.keys():
+		var stream := Cc0.music_stream(state_name) as AudioStreamOggVorbis
+		check(stream != null and stream.loop,
+			state_name + " CC0 music loops")
+		check(stream.loop_offset == 0.0
+			and stream.get_length() > 10.0,
+			state_name + " CC0 loop is a long crossfaded excerpt")
+	for kind in Cc0.AMBIENCE.keys():
+		var stream := Cc0.ambience_stream(kind) as AudioStreamOggVorbis
+		check(stream != null and stream.loop,
+			kind + " CC0 ambience loops")
+		check(stream.loop_offset == 0.0
+			and stream.get_length() > 10.0,
+			kind + " CC0 ambience loop is a long crossfaded excerpt")
+	check(Cc0.music_stem_name("combat")
+		== Cc0.music_stem_name("enrage")
+		and Cc0.music_stem_name("combat")
+		== Cc0.music_stem_name("climax"),
+		"combat enrage climax share one loop without restart")
+	check(Cc0.music_stream("victory") == null,
+		"victory keeps the synth stem")
+	check(Cc0.music_stream("defeat") == null,
+		"defeat keeps the synth stem")

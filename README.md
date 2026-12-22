@@ -208,7 +208,7 @@ shaped procedural meshes and simpler clips, so the project always runs.
 - One directional shadow. Point lights never cast shadows. The quality
   setting trades shadows, anti-aliasing, render scale, visibility range
   and mesh LOD bias for speed. HUD text is throttled and cached, and
-  synthesized audio prewarms in deferred chunks
+  audio prewarms in deferred chunks
 - Exports exclude docs, Blender sources, tests and build folders. See
   [docs/PERFORMANCE.md](docs/PERFORMANCE.md)
 - Analytic ray versus sphere weak point tests instead of physics queries
@@ -216,7 +216,12 @@ shaped procedural meshes and simpler clips, so the project always runs.
 
 ## Prototype status
 
-Version 0.8.0 rebuilds the monster as an original forward leaning
+Version 0.9.0 layers verified CC0 recordings over the original
+synth audio: recorded glass, concrete, sword and honk, cannon and
+bang bodies for heavy weapons, monster voice and stomp, collapse
+and metal destruction, plus CC0 menu, calm, combat and kneel music
+loops and empty city, crowd and siren ambience. Every shipped
+recording is listed in docs/AUDIO_LICENSES.md. Version 0.8.0 rebuilt the monster as an original forward leaning
 theropod kaiju with a long angular skull, dorsal plates, real hand
 bones, a four bone tail and a full clip set led by a real Idle.
 Building attacks land with the hand at measured stance distance, the
@@ -239,5 +244,6 @@ and Windows playtesting. The monster is stylized rather than
 photoreal, skinning still pinches in extreme poses, and rooftop
 routes are fire escape decks rather than full roof traversal.
 
-All characters, models, and sounds are original. Starboy is not
+All characters and models are original. Sound mixes original
+synthesis with CC0 recordings credited in docs/AUDIO_LICENSES.md. Starboy is not
 affiliated with any existing animated series or film.
