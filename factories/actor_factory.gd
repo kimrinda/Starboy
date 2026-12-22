@@ -40,6 +40,8 @@ static func build_player(parent: Node3D) -> Dictionary:
 				["Backpack", 0.45, 0.55], ["Hair", 0.7, 0.8],
 				["Ear.L", 0.55, 0.7], ["Ear.R", 0.55, 0.7],
 				["Hand.L", 0.35, 0.4], ["Hand.R", 0.35, 0.4],
+				["Spine", 0.16, 0.18], ["Chest", 0.20, 0.22],
+				["Head", 0.10, 0.12],
 			],
 			"weapon_holder": holder,
 			"weapon_bone": "Hand.R",
@@ -120,6 +122,9 @@ static func build_monster(parent: Node3D) -> Dictionary:
 				["Jaw", 0.35, 0.3], ["Tail", 0.7, 1.1],
 				["TailMid", 0.9, 1.3], ["TailTip", 1.1, 1.5],
 				["Toe.L", 0.4, 0.4], ["Toe.R", 0.4, 0.4],
+				["Hand.L", 0.30, 0.35], ["Hand.R", 0.30, 0.35],
+				["Spine", 0.12, 0.14], ["Chest", 0.15, 0.17],
+				["Head", 0.08, 0.10],
 			],
 			"weak_point_bones": {
 				"knee_left": "Shin.L", "knee_right": "Shin.R",
@@ -127,6 +132,11 @@ static func build_monster(parent: Node3D) -> Dictionary:
 			},
 			"plant_scale": 2.4,
 			"ankle_height": 1.65,
+			# Toe bone head sits 0.32 units over the sole in Blender
+			# space against 0.70 for the ankle, scaled by about 2.37.
+			# Using the ankle drop for the toe buried the probe and
+			# lifted the whole giant.
+			"toe_height": 0.76,
 		})
 		return parts
 
@@ -281,6 +291,14 @@ static func setup_actor_visual(parts: Dictionary, options: Dictionary) -> Dictio
 		return parts
 	parts["lower_clip"] = ""
 	parts["upper_clip"] = ""
+	parts["lower_active_b"] = false
+	parts["lower_blend"] = 0.0
+	parts["lower_blend_target"] = 0.0
+	parts["lower_blend_duration"] = 0.18
+	parts["upper_active_b"] = false
+	parts["upper_blend"] = 0.0
+	parts["upper_blend_target"] = 0.0
+	parts["upper_blend_duration"] = 0.10
 	parts["blend_target"] = 0.0
 	parts["upper_until_msec"] = 0
 	parts["weapon_hand_weight"] = 0.62
@@ -356,26 +374,50 @@ static func _build_animation_tree(model: Node3D, anim: AnimationPlayer,
 	if prefix == "":
 		return null
 	var blend := AnimationNodeBlendTree.new()
-	var lower := AnimationNodeAnimation.new()
-	lower.animation = "Idle" if anim.has_animation("Idle") else 		String(anim.get_animation_list()[0])
-	var upper := AnimationNodeAnimation.new()
-	upper.animation = lower.animation
-	var lower_scale := AnimationNodeTimeScale.new()
-	var upper_scale := AnimationNodeTimeScale.new()
+	var idle_clip := "Idle" if anim.has_animation("Idle") else String(anim.get_animation_list()[0])
+	# A and B slots for both layers. Switching clips crossfades the
+	# hidden slot in instead of snapping the skeleton to a new pose,
+	# which was a major source of the stiff blocky motion read.
+	var lower_a := AnimationNodeAnimation.new()
+	lower_a.animation = idle_clip
+	var lower_b := AnimationNodeAnimation.new()
+	lower_b.animation = idle_clip
+	var upper_a := AnimationNodeAnimation.new()
+	upper_a.animation = idle_clip
+	var upper_b := AnimationNodeAnimation.new()
+	upper_b.animation = idle_clip
+	var lower_scale_a := AnimationNodeTimeScale.new()
+	var lower_scale_b := AnimationNodeTimeScale.new()
+	var upper_scale_a := AnimationNodeTimeScale.new()
+	var upper_scale_b := AnimationNodeTimeScale.new()
+	var lower_mix := AnimationNodeBlend2.new()
+	var upper_mix := AnimationNodeBlend2.new()
 	var mix := AnimationNodeBlend2.new()
 	mix.filter_enabled = true
 	for bone_name in UPPER_BONES:
 		if skeleton.find_bone(bone_name) >= 0:
 			mix.set_filter_path(NodePath(prefix + ":" + bone_name), true)
-	blend.add_node("Lower", lower, Vector2(-260, -60))
-	blend.add_node("Upper", upper, Vector2(-260, 120))
-	blend.add_node("LowerScale", lower_scale, Vector2(-60, -60))
-	blend.add_node("UpperScale", upper_scale, Vector2(-60, 120))
-	blend.add_node("Mix", mix, Vector2(140, 30))
-	blend.connect_node("LowerScale", 0, "Lower")
-	blend.connect_node("UpperScale", 0, "Upper")
-	blend.connect_node("Mix", 0, "LowerScale")
-	blend.connect_node("Mix", 1, "UpperScale")
+	blend.add_node("LowerA", lower_a, Vector2(-460, -150))
+	blend.add_node("LowerB", lower_b, Vector2(-460, -40))
+	blend.add_node("UpperA", upper_a, Vector2(-460, 90))
+	blend.add_node("UpperB", upper_b, Vector2(-460, 200))
+	blend.add_node("LowerScaleA", lower_scale_a, Vector2(-300, -150))
+	blend.add_node("LowerScaleB", lower_scale_b, Vector2(-300, -40))
+	blend.add_node("UpperScaleA", upper_scale_a, Vector2(-300, 90))
+	blend.add_node("UpperScaleB", upper_scale_b, Vector2(-300, 200))
+	blend.add_node("LowerMix", lower_mix, Vector2(-110, -95))
+	blend.add_node("UpperMix", upper_mix, Vector2(-110, 145))
+	blend.add_node("Mix", mix, Vector2(90, 25))
+	blend.connect_node("LowerScaleA", 0, "LowerA")
+	blend.connect_node("LowerScaleB", 0, "LowerB")
+	blend.connect_node("UpperScaleA", 0, "UpperA")
+	blend.connect_node("UpperScaleB", 0, "UpperB")
+	blend.connect_node("LowerMix", 0, "LowerScaleA")
+	blend.connect_node("LowerMix", 1, "LowerScaleB")
+	blend.connect_node("UpperMix", 0, "UpperScaleA")
+	blend.connect_node("UpperMix", 1, "UpperScaleB")
+	blend.connect_node("Mix", 0, "LowerMix")
+	blend.connect_node("Mix", 1, "UpperMix")
 	blend.connect_node("output", 0, "Mix")
 	var tree := AnimationTree.new()
 	tree.name = "ActorAnimTree"
@@ -386,8 +428,12 @@ static func _build_animation_tree(model: Node3D, anim: AnimationPlayer,
 	tree.process_priority = -20
 	tree.active = true
 	tree.set("parameters/Mix/blend_amount", 0.0)
-	tree.set("parameters/LowerScale/scale", 1.0)
-	tree.set("parameters/UpperScale/scale", 1.0)
+	tree.set("parameters/LowerMix/blend_amount", 0.0)
+	tree.set("parameters/UpperMix/blend_amount", 0.0)
+	tree.set("parameters/LowerScaleA/scale", 1.0)
+	tree.set("parameters/LowerScaleB/scale", 1.0)
+	tree.set("parameters/UpperScaleA/scale", 1.0)
+	tree.set("parameters/UpperScaleB/scale", 1.0)
 	return tree
 
 
@@ -426,19 +472,27 @@ static func play_clip(parts: Dictionary, clip: String, speed: float = 1.0) -> bo
 	if chosen == "":
 		return false
 	_prepare_loop(anim, chosen)
-	parts["lower_clip"] = chosen
 	var tree: AnimationTree = parts.get("anim_tree", null)
 	if tree == null:
+		parts["lower_clip"] = chosen
 		if anim.current_animation != chosen:
 			anim.play(chosen, 0.18, speed)
 		else:
 			anim.speed_scale = speed
 		return true
 	var blend: AnimationNodeBlendTree = tree.tree_root
-	var lower_node := blend.get_node("Lower") as AnimationNodeAnimation
-	if lower_node.animation != chosen:
+	tree.set("parameters/LowerScaleA/scale", speed)
+	tree.set("parameters/LowerScaleB/scale", speed)
+	if String(parts.get("lower_clip", "")) != chosen:
+		var use_b := not bool(parts.get("lower_active_b", false))
+		var node_name := "LowerB" if use_b else "LowerA"
+		var lower_node := blend.get_node(node_name) as AnimationNodeAnimation
 		lower_node.animation = chosen
-	tree.set("parameters/LowerScale/scale", speed)
+		parts["lower_active_b"] = use_b
+		parts["lower_blend_target"] = 1.0 if use_b else 0.0
+		parts["lower_blend_duration"] = clip_blend_duration(
+			String(parts.get("lower_clip", "")), chosen)
+	parts["lower_clip"] = chosen
 	if String(parts.get("upper_clip", "")) == "":
 		parts["blend_target"] = 0.0
 	return true
@@ -467,10 +521,16 @@ static func play_upper(parts: Dictionary, clip: String,
 	if String(parts.get("lower_clip", "")) == "":
 		play_clip(parts, "Idle", 1.0)
 	var blend: AnimationNodeBlendTree = tree.tree_root
-	var upper_node := blend.get_node("Upper") as AnimationNodeAnimation
-	if upper_node.animation != chosen:
+	tree.set("parameters/UpperScaleA/scale", speed)
+	tree.set("parameters/UpperScaleB/scale", speed)
+	if String(parts.get("upper_clip", "")) != chosen:
+		var use_b := not bool(parts.get("upper_active_b", false))
+		var node_name := "UpperB" if use_b else "UpperA"
+		var upper_node := blend.get_node(node_name) as AnimationNodeAnimation
 		upper_node.animation = chosen
-	tree.set("parameters/UpperScale/scale", speed)
+		parts["upper_active_b"] = use_b
+		parts["upper_blend_target"] = 1.0 if use_b else 0.0
+		parts["upper_blend_duration"] = 0.10
 	parts["upper_clip"] = chosen
 	parts["blend_target"] = 1.0
 	parts["weapon_hand_weight"] = 1.0
@@ -481,6 +541,27 @@ static func play_upper(parts: Dictionary, clip: String,
 			hold = minf(hold, 0.42)
 	parts["upper_until_msec"] = Time.get_ticks_msec() 		+ int(hold * 1000.0) + 60
 	return true
+
+
+static func clip_blend_duration(from_clip: String, to_clip: String) -> float:
+	if to_clip in ["Hurt", "Stagger"]:
+		return 0.09
+	if to_clip in ["Attack", "Throw", "Bite", "Climb", "Enrage"]:
+		return 0.14
+	if to_clip == "Idle" or from_clip == "Idle":
+		return 0.24
+	if to_clip in ["Walk", "Run", "StrafeLeft", "StrafeRight", "Backpedal", "Panic"]:
+		return 0.18
+	if to_clip in ["Death", "Fall", "Kneel"]:
+		return 0.28
+	return 0.16
+
+
+static func clear_upper(parts: Dictionary) -> void:
+	parts["upper_clip"] = ""
+	parts["blend_target"] = 0.0
+	parts["upper_until_msec"] = 0
+	parts["weapon_hand_weight"] = 0.62
 
 
 static func _choose_clip(anim: AnimationPlayer, clip: String) -> String:

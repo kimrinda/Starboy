@@ -54,6 +54,19 @@ var retreat_timer := 0.0
 var pending_impacts: Array = []
 var weak_point_markers: Dictionary = {}
 var skeleton: Skeleton3D = null
+var look_target := Vector3.ZERO
+var last_hurt_part := ""
+var hurt_part_timer := 0.0
+var chill_stacks := 0
+var chill_timer := 0.0
+var attack_locked := false
+var target_age := 0.0
+var target_anchor := Vector3.ZERO
+var stall_timer := 0.0
+var advance_target: Dictionary = {}
+var foot_contact_state: Dictionary = {}
+var step_counter := 0
+var _bone_index_cache: Dictionary = {}
 
 const PART_NAMES: Array = ["eye", "jaw", "arm_left", "arm_right",
 	"leg_left", "leg_right", "core", "head", "body"]
@@ -117,6 +130,15 @@ func reset_combat_state() -> void:
 	stagger_clip_timer = 0.0
 	retreat_timer = 0.0
 	pending_impacts = []
+	attack_locked = false
+	target_age = 0.0
+	stall_timer = 0.0
+	advance_target = {}
+	foot_contact_state = {}
+	last_hurt_part = ""
+	hurt_part_timer = 0.0
+	chill_stacks = 0
+	chill_timer = 0.0
 	for decal in wound_decals:
 		if is_instance_valid(decal):
 			(decal as Node).queue_free()
@@ -193,6 +215,70 @@ func marker_position(marker_name: String) -> Vector3:
 	var local: Vector3 = MARKER_FALLBACKS.get(marker_name, Vector3.ZERO)
 	return monster_root.global_transform * local
 
+func bone_world_position(bone_name: String, fallback: Vector3) -> Vector3:
+	if skeleton != null:
+		var idx := int(_bone_index_cache.get(bone_name, -2))
+		if idx == -2:
+			idx = skeleton.find_bone(bone_name)
+			_bone_index_cache[bone_name] = idx
+		if idx >= 0:
+			return skeleton.global_transform \
+				* skeleton.get_bone_global_pose(idx).origin
+	return monster_root.global_transform * fallback
+
+
+## Real body segments for contact. Radii cover the visible limb
+## volume, not just the bone line. Hand segments extend past the hand
+## bone to the claw tips so a smash contacts when claws land.
+func body_segments() -> Array:
+	var segments: Array = []
+	var specs := [
+		["thigh_left", "Thigh.L", "Shin.L", 1.55, Vector3(-2.7, 11.0, 0.0), Vector3(-2.7, 6.6, 0.4)],
+		["shin_left", "Shin.L", "Foot.L", 1.28, Vector3(-2.7, 6.6, 0.4), Vector3(-2.7, 1.4, 0.8)],
+		["foot_left", "Foot.L", "Toe.L", 0.98, Vector3(-2.7, 1.4, 0.8), Vector3(-2.7, 0.5, 3.0)],
+		["thigh_right", "Thigh.R", "Shin.R", 1.55, Vector3(2.7, 11.0, 0.0), Vector3(2.7, 6.6, 0.4)],
+		["shin_right", "Shin.R", "Foot.R", 1.28, Vector3(2.7, 6.6, 0.4), Vector3(2.7, 1.4, 0.8)],
+		["foot_right", "Foot.R", "Toe.R", 0.98, Vector3(2.7, 1.4, 0.8), Vector3(2.7, 0.5, 3.0)],
+		["upper_arm_left", "UpperArm.L", "Forearm.L", 1.38, Vector3(-5.4, 20.0, 0.0), Vector3(-6.2, 15.5, 0.4)],
+		["forearm_left", "Forearm.L", "Hand.L", 1.18, Vector3(-6.2, 15.5, 0.4), Vector3(-6.6, 11.5, 1.2)],
+		["upper_arm_right", "UpperArm.R", "Forearm.R", 1.38, Vector3(5.4, 20.0, 0.0), Vector3(6.2, 15.5, 0.4)],
+		["forearm_right", "Forearm.R", "Hand.R", 1.18, Vector3(6.2, 15.5, 0.4), Vector3(6.6, 11.5, 1.2)],
+		["chest", "Spine", "Chest", 3.4, Vector3(0.0, 14.5, 0.0), Vector3(0.0, 18.5, 0.6)],
+		["head", "Neck", "Head", 2.15, Vector3(0.0, 21.5, 0.8), Vector3(0.0, 24.4, 1.8)],
+		["jaw", "Head", "Jaw", 1.45, Vector3(0.0, 24.4, 1.8), Vector3(0.0, 22.8, 3.4)],
+		["tail", "Tail", "TailMid", 1.25, Vector3(0.0, 8.0, -5.0), Vector3(0.0, 5.5, -10.0)],
+		["tail_mid", "TailMid", "TailTip", 0.9, Vector3(0.0, 5.5, -10.0), Vector3(0.0, 3.5, -15.0)],
+	]
+	for spec in specs:
+		var a := bone_world_position(String(spec[1]), spec[4])
+		var b := bone_world_position(String(spec[2]), spec[5])
+		if String(spec[0]).begins_with("forearm"):
+			# Claws extend past the hand bone along the forearm line.
+			b = b + (b - a).normalized() * 1.35
+		if String(spec[0]).begins_with("foot"):
+			b = b + (b - a).normalized() * 0.9
+		segments.append({"name": String(spec[0]), "a": a, "b": b,
+			"radius": float(spec[3])})
+	return segments
+
+
+func leg_segments() -> Array:
+	var legs: Array = []
+	for segment in body_segments():
+		if String(segment["name"]).begins_with("thigh") \
+				or String(segment["name"]).begins_with("shin") \
+				or String(segment["name"]).begins_with("foot"):
+			legs.append(segment)
+	return legs
+
+
+func segment_named(segment_name: String) -> Dictionary:
+	for segment in body_segments():
+		if String(segment["name"]) == segment_name:
+			return segment
+	return {}
+
+
 func _update_core_visual() -> void:
 	if monster.is_empty():
 		return
@@ -222,16 +308,23 @@ func _pose_monster(delta: float, kneeling: bool) -> void:
 			clip = "Attack"
 		elif monster_hurt_timer > 0.25:
 			clip = "Hurt"
+		elif ground_speed < 0.25:
+			clip = "Idle"
 		var speed := 0.9
 		if clip == "Walk":
-			speed = clampf(ground_speed / 4.4, 0.32, 1.55)
+			speed = clampf(ground_speed / 4.4, 0.42, 1.38)
+		elif clip == "Idle":
+			speed = 1.0
+		monster["look_target"] = look_target
+		monster["flinch_part"] = last_hurt_part if hurt_part_timer > 0.0 else ""
+		monster["flinch_strength"] = clampf(hurt_part_timer / 0.55, 0.0, 1.0)
 		ActorFactory.play_clip(monster, clip, speed)
 		var target_y := -1.2 if kneeling else 0.0
 		if climb_timer > 0.0:
 			# Climbing the facade before the slam: body rises and leans in.
 			var climb_t := clampf(1.0 - climb_timer
 				/ MonsterCombatRules.impact_delay("climb_slam"), 0.0, 1.0)
-			target_y = sin(climb_t * PI) * 5.5
+			target_y = sin(climb_t * PI * 0.5) * 5.5
 		monster_root.position.y = lerpf(monster_root.position.y, target_y,
 			1.0 - exp(-4.0 * delta))
 		if monster_state != "dead":
@@ -307,6 +400,7 @@ func capture_state() -> Dictionary:
 		"staggers_done": staggers_done, "leg_damage": leg_damage,
 		"body_parts": parts, "phase": phase,
 		"adapted_weapon": adapted_weapon, "adapt_timer": adapt_timer,
+		"chill_stacks": chill_stacks, "chill_timer": chill_timer,
 		"position": [monster_root.position.x, monster_root.position.y,
 			monster_root.position.z] if monster_root != null else [0.0, 0.0, -152.0],
 		"rotation_y": monster_root.rotation.y if monster_root != null else 0.0,
@@ -330,6 +424,8 @@ func restore_state(data: Dictionary) -> void:
 	phase = MonsterCombatRules.phase_for_hp(monster_hp)
 	adapted_weapon = String(data.get("adapted_weapon", ""))
 	adapt_timer = maxf(float(data.get("adapt_timer", 0.0)), 0.0)
+	chill_stacks = clampi(int(data.get("chill_stacks", 0)), 0, WeaponData.CRYO_MAX_STACKS)
+	chill_timer = maxf(float(data.get("chill_timer", 0.0)), 0.0)
 	kneel_timer = MonsterCombatRules.core_window(staggers_done,
 		part_stage("core")) if monster_state == "kneel" else 0.0
 	kneel_elapsed = 0.0

@@ -78,11 +78,14 @@ bazooka shots into a storefront are a bad idea.
   who reach an avenue end escape; people who slip into alleys are
   rescued.
 
-You start with bazooka, laser blaster and iron sword. Rocket launcher,
-shotgun, star bow and sniper rifle unlock through reward choices.
+You start with bazooka, laser blaster and iron sword. Eight more heavy
+weapons unlock through reward choices: rocket launcher, shotgun, star
+bow, sniper rifle, minigun, grenade launcher, railgun and cryo cannon.
 Every gun has finite reserve ammo and its own reload rhythm. The laser
-overheats, the bow and sniper and sword charge, the shotgun reloads
-shell by shell, and rockets home mildly toward weak points.
+overheats, the bow, sniper, sword and railgun charge, the shotgun
+reloads shell by shell, rockets home mildly toward weak points, the
+minigun needs spin up, grenades bounce once before they burst, and
+cryo stacks chill that slows the monster and makes its parts brittle.
 
 A full run is a 25 to 35 minute, seven act arc: First Contact, Market
 Row defense, citizen rescue, monster adaptation, a calm breather that
@@ -160,7 +163,7 @@ preset targets arm64, immersive landscape, package name
 `com.starboy.citydefense`, with internet permission only for the update
 check and install permission only for update installs.
 
-Tagged releases are built by GitHub Actions. Pushing a tag like `v0.5.0`
+Tagged releases are built by GitHub Actions. Pushing a tag like `v0.6.0`
 builds the Android APK and the single Windows exe, then publishes them
 on the Releases page with notes from the matching CHANGELOG section.
 Linux is not part of releases.
@@ -212,18 +215,29 @@ shaped procedural meshes and simpler clips, so the project always runs.
 
 ## Prototype status
 
-Version 0.5.0 is the Poco playtest repair pass. It fixes the frozen
-AnimationTree path that made the hero, monster and NPCs slide with stiff
-feet, bounds hair, backpack, tail, jaw, claw and other secondary motion
-with joint limits and rate limits, centers the weapon radial, cleans the
-HUD safe area, adds a real crosshair and sniper scope with camera center
-raycast and projectile convergence, gives street assets player collision,
-rebuilds vehicle profiles and monster surface shading, calms road and
-building texture moire, adds blue sky with procedural clouds and sun, and
-turns the plaza plate into a tiered fountain park with paths, lawns,
-flower beds, benches and spray. The seven act 25 to 35 minute run,
-monster phases, build rewards, checkpoints, district city, positional
-audio, atomic checksum saves and release signing from 0.4.x remain.
+Version 0.6.0 is the contact and motion pass after 0.5.0 playtesting.
+Locomotion now reads actual velocity after collision, so feet settle
+when the hero stops or runs into an obstacle instead of walking in
+place. Lower and upper body clips crossfade through separate A/B slots,
+gait clips use pose to pose heel strike, foot flat, heel rise and toe
+off keys, and sole probes plant feet on road, sidewalk, plaza, ramp
+and roof deck without climbing onto car roofs. Monster thighs, shins,
+feet and tail are real capsules the hero slides around, with trample
+only on a foot plant. Monster destruction is contact gated: it walks
+to a stance, faces the target, winds up, and damage lands only when a
+forearm, shoulder, chest, head or tail segment truly reaches the
+surface. A swing that falls short whiffs with dust and zero damage.
+Buildings fracture at the claw point with glass and chunks, then lean,
+sink and collapse progressively. Cars crush under feet and hands,
+trees break when swept, roads crack at foot plants, and lamps and
+signs fall when struck. Four new heavy weapons join the radial:
+minigun, grenade launcher, railgun and cryo cannon, each with its own
+model, sound, ammo, upgrade, adaptation and body part role. Touch
+camera no longer steals drags that start on buttons, aimed precision
+weapons have zero spread, NPC upper body clips blend with their legs,
+and the camera stops before facades. The seven act 25 to 35 minute
+run, monster phases, build rewards, checkpoints, district city,
+positional audio, atomic checksum saves and release signing remain.
 
 Known limits: real clear time, balance, phone frame rate, touch feel,
 motion feel, collision feel and final sound still need Poco, Infinix

@@ -8,7 +8,8 @@ func _init() -> void:
 	_test_destruction()
 	_test_city_palette_and_trees()
 	_test_hitscan_blocking()
-	finish("DESTRUCTION", 50)
+	_test_monster_contact_rules()
+	finish("DESTRUCTION", 63)
 
 
 func _test_destruction() -> void:
@@ -92,3 +93,56 @@ func _test_hitscan_blocking() -> void:
 		"projectile inside facade box registers")
 	check(not DestructionCalculator.point_in_boxes(Vector3(0, 5, 0), boxes),
 		"projectile on the avenue is clear")
+
+
+func _test_monster_contact_rules() -> void:
+	var leg_a := Vector3(2.6, 6.0, 0.0)
+	var leg_b := Vector3(2.6, 0.4, 1.2)
+	var push := MonsterContactRules.capsule_push_xz(
+		Vector3(2.6, 0.8, 0.6), 0.36, leg_a, leg_b, 1.28)
+	check(push.length() > 0.8, "monster leg capsule blocks the hero")
+	check(MonsterContactRules.capsule_push_xz(
+		Vector3(0.0, 0.8, 0.6), 0.36, leg_a, leg_b, 1.28).length() < 0.01,
+		"space between monster legs stays passable")
+	var building := {"kind": "building", "position": Vector3(15.4, 0, 0),
+		"footprint": Vector2(12.0, 18.0), "height": 42.0, "radius": 9.0}
+	var bounds := MonsterContactRules.entry_bounds(building, building["position"])
+	var far_contact := MonsterContactRules.segment_aabb_contact(
+		Vector3(4.0, 14.0, 0.0), Vector3(6.0, 12.0, 0.0),
+		bounds["center"], bounds["half"], 1.18)
+	check(not MonsterContactRules.contact_accepted(
+		float(far_contact["distance"]), 0.55),
+		"claw short of the facade cannot damage the building")
+	var near_contact := MonsterContactRules.segment_aabb_contact(
+		Vector3(9.0, 15.0, 0.0), Vector3(13.4, 13.0, 0.0),
+		bounds["center"], bounds["half"], 1.18)
+	check(MonsterContactRules.contact_accepted(
+		float(near_contact["distance"]), 0.55),
+		"claw reaching the facade registers contact")
+	var stance := MonsterContactRules.stance_point(
+		building, building["position"], Vector3(0, 0, 20))
+	check(absf(stance.x - 9.6) < 0.01, "building stance keeps claw reach honest")
+	check(absf(stance.z) < 0.01,
+		"building stance aligns along the facade")
+	check(MonsterContactRules.facing_dot(PI * 0.5, Vector3.ZERO,
+		Vector3(15.4, 0, 0)) > 0.99, "facing gate accepts a square approach")
+	check(MonsterContactRules.facing_dot(-PI * 0.5, Vector3.ZERO,
+		Vector3(15.4, 0, 0)) < -0.99, "facing gate rejects a backward smash")
+	var car := {"kind": "car", "position": Vector3(4.0, 0.5, 8.0), "radius": 2.4}
+	var car_bounds := MonsterContactRules.entry_bounds(car, car["position"])
+	check(MonsterContactRules.segment_aabb_contact(
+		Vector3(4.0, 1.0, 5.0), Vector3(4.0, 0.6, 7.2),
+		car_bounds["center"], car_bounds["half"], 0.98)["distance"] <= 0.22,
+		"foot segment overlapping a car registers crush contact")
+	var tree := {"kind": "tree", "position": Vector3(-13.9, 0, -4.0), "radius": 1.2}
+	var tree_stance := MonsterContactRules.stance_point(
+		tree, tree["position"], Vector3(0, 0, 0))
+	check(absf(tree_stance.x + 9.85) < 0.05,
+		"tree stance is inside arm reach, not a remote touch")
+	check(MonsterContactRules.contact_accepted(0.35, 0.35),
+		"contact expansion boundary is inclusive")
+	check(not MonsterContactRules.contact_accepted(0.36, 0.35),
+		"contact past expansion is a whiff")
+	check_near(MonsterContactRules.segment_point_distance(
+		Vector3.ZERO, Vector3(0, 0, 10), Vector3(3, 0, 5)), 3.0,
+		"segment distance measures to the limb, not the root")

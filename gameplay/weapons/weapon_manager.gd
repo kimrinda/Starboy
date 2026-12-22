@@ -38,6 +38,8 @@ var reload_timer := 0.0
 var reload_shells_left := 0
 var sword_swing := 0.0
 var holder_dip := 0.0
+var equip_timer := 0.0
+var spin_time := 0.0
 var heat := 0.0
 var overheated := false
 var overheat_timer := 0.0
@@ -72,6 +74,8 @@ func _reset_ammo() -> void:
 	overheat_timer = 0.0
 	charge_time = 0.0
 	charging = false
+	equip_timer = 0.0
+	spin_time = 0.0
 	_trigger_was_down = false
 	upgrade_points_banked = 0
 	_core_damage_since_upgrade = 0.0
@@ -130,6 +134,8 @@ func equip_weapon(index: int, silent: bool = false) -> bool:
 			return false
 	weapon_index = index
 	holder_dip = 1.0
+	equip_timer = 0.0 if silent else 0.38
+	spin_time = 0.0
 	reload_timer = 0.0
 	reload_shells_left = 0
 	charging = false
@@ -378,6 +384,7 @@ func _try_fire(charge: float) -> bool:
 
 func _update_combat(delta: float) -> void:
 	fire_cooldown = maxf(fire_cooldown - delta, 0.0)
+	equip_timer = maxf(equip_timer - delta, 0.0)
 	_update_pickups(delta)
 	# Laser cooling runs whether or not the laser is equipped, slower when
 	# holstered so swapping is a real vent decision.
@@ -431,7 +438,7 @@ func _update_combat(delta: float) -> void:
 				event_bus.charge_changed.emit(charge_fraction())
 			# Sword heavy and sniper breath auto release at full so holding
 			# forever is never the safe play. The bow can hold its draw.
-			if weapon_id in ["sword", "sniper"] \
+			if weapon_id in ["sword", "sniper", "railgun"] \
 					and charge_time >= float(weapon["charge_time"]):
 				charging = false
 				_try_fire(1.0)
@@ -444,12 +451,21 @@ func _update_combat(delta: float) -> void:
 				event_bus.charge_changed.emit(0.0)
 			_try_fire(fraction)
 		return
-	if bool(weapon["auto"]):
+	if weapon_id == "minigun":
+		if trigger and reload_timer <= 0.0:
+			if spin_time <= 0.01:
+				audio_manager.play_sound("minigun_spin", -9.0)
+			spin_time = minf(spin_time + delta, WeaponData.MINIGUN_SPIN_TIME + 0.25)
+		else:
+			spin_time = maxf(spin_time - delta * 1.8, 0.0)
+		if trigger and fire_cooldown <= 0.0 and WeaponData.minigun_ready(spin_time):
+			_try_fire(0.0)
+	elif bool(weapon["auto"]):
 		if trigger and fire_cooldown <= 0.0:
 			_try_fire(0.0)
 	elif pressed and fire_cooldown <= 0.0:
 		_try_fire(0.0)
-	elif trigger and fire_cooldown <= 0.0 and weapon_id in ["rocket", "shotgun"]:
+	elif trigger and fire_cooldown <= 0.0 and weapon_id in ["rocket", "shotgun", "grenade"]:
 		# Rocket and shotgun cycle while held. Bazooka stays deliberate.
 		_try_fire(0.0)
 
@@ -467,6 +483,8 @@ func apply_death_penalty() -> void:
 		upgrade_tiers[best] = best_tier - 1
 	heat = 0.0
 	overheated = false
+	spin_time = 0.0
+	equip_timer = 0.0
 	charging = false
 	charge_time = 0.0
 	_emit_ammo()
@@ -484,8 +502,9 @@ func capture_state() -> Dictionary:
 func restore_state(data: Dictionary) -> void:
 	if data.is_empty():
 		return
-	if ammo.is_empty():
-		_reset_ammo()
+	# Always start from defaults so an old save with fewer weapon
+	# slots cannot inherit unlocks from the current run.
+	_reset_ammo()
 	var saved_ammo: Array = data.get("ammo", [])
 	for i in mini(saved_ammo.size(), ammo.size()):
 		ammo[i] = int(saved_ammo[i])

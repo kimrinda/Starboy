@@ -20,6 +20,10 @@ static func build_weapon_visual(holder: Node3D, weapon_id: String) -> void:
 		"shotgun": "res://assets/models/weapons/shotgun.glb",
 		"bow": "res://assets/models/weapons/bow.glb",
 		"sword": "res://assets/models/weapons/sword.glb",
+		"minigun": "res://assets/models/weapons/minigun.glb",
+		"grenade": "res://assets/models/weapons/grenade_launcher.glb",
+		"railgun": "res://assets/models/weapons/railgun.glb",
+		"cryo": "res://assets/models/weapons/cryo_cannon.glb",
 	}
 	var glb_path := String(glb_paths.get(weapon_id, ""))
 	if glb_path != "" and MF.try_load_glb_sized(glb_holder, glb_path, 0.85) != null:
@@ -80,6 +84,31 @@ static func build_weapon_visual(holder: Node3D, weapon_id: String) -> void:
 			arrow.rotation.x = PI * 0.5
 			MF.cone(holder, 0.05, 0.14, Vector3(0, 0.05, -0.68),
 				Color(0.6, 1.0, 0.55), 8).rotation.x = -PI * 0.5
+		"minigun":
+			MF.box(holder, Vector3(0.24, 0.28, 0.62), Vector3(0, 0, -0.05), dark)
+			for i in 6:
+				var angle := TAU * float(i) / 6.0
+				var barrel := MF.cylinder(holder, 0.032, 0.032, 0.72, Vector3(sin(angle) * 0.11, cos(angle) * 0.11, -0.62), steel, 8)
+				barrel.rotation.x = PI * 0.5
+			MF.box(holder, Vector3(0.3, 0.34, 0.28), Vector3(0.24, -0.22, 0.05), Color(0.32, 0.36, 0.28))
+		"grenade":
+			var tube := MF.cylinder(holder, 0.13, 0.15, 0.78, Vector3(0, 0.03, -0.28), Color(0.28, 0.42, 0.3), 12)
+			tube.rotation.x = PI * 0.5
+			var drum := MF.cylinder(holder, 0.24, 0.24, 0.18, Vector3(0, -0.2, -0.05), dark, 14)
+			drum.rotation.z = PI * 0.5
+			MF.box(holder, Vector3(0.07, 0.2, 0.08), Vector3(0, -0.18, 0.22), dark)
+		"railgun":
+			MF.box(holder, Vector3(0.16, 0.2, 0.95), Vector3(0, 0, -0.28), dark)
+			for i in 4:
+				var coil := MF.torus(holder, 0.13, 0.19, Vector3(0, 0.02, -0.62 + float(i) * 0.24), Color(0.62, 0.42, 1.0), 1.5)
+				coil.rotation.x = PI * 0.5
+			MF.sphere(holder, 0.09, Vector3(0, 0.16, 0.12), Color(0.72, 0.55, 1.0), 1.8)
+		"cryo":
+			MF.box(holder, Vector3(0.2, 0.26, 0.68), Vector3(0, 0, -0.12), Color(0.72, 0.86, 0.94))
+			var nozzle := MF.cylinder(holder, 0.16, 0.08, 0.34, Vector3(0, 0.02, -0.62), steel, 12)
+			nozzle.rotation.x = PI * 0.5
+			var tank := MF.cylinder(holder, 0.13, 0.13, 0.52, Vector3(0.2, -0.08, 0.08), Color(0.45, 0.85, 1.0), 12)
+			tank.rotation.x = PI * 0.5
 		"sword":
 			MF.box(holder, Vector3(0.035, 0.11, 0.85), Vector3(0, 0.02, -0.55),
 				steel, 0.3)

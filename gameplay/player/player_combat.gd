@@ -78,20 +78,59 @@ func _fire_weapon(weapon: Dictionary) -> void:
 	effect_manager._flash(muzzle, weapon["color"], 1.6)
 	_muzzle_fx(weapon_id, muzzle, aim, weapon["color"])
 	var origin: Vector3 = crosshair["origin"]
+	# Aiming removes spread for precision weapons so the shot lands
+	# exactly on the crosshair. Shotgun pellets and the homing rocket
+	# keep their spread by design.
+	var spread_deg := WeaponData.effective_spread_deg(weapon,
+		player_state.aiming)
 	match weapon_id:
 		"sword":
 			weapon_manager.sword_swing = 1.0
 			_sword_arc_fx()
 			_sword_attack(weapon)
-		"bazooka", "rocket", "bow":
+		"bazooka", "rocket", "bow", "grenade":
 			var target: Vector3 = crosshair["target"]
 			var projectile_dir := (target - muzzle).normalized()
 			projectile_system._spawn_projectile(weapon, muzzle,
-				_spread_direction(projectile_dir, float(weapon["spread_deg"])))
-			if weapon_id in ["bazooka", "rocket"]:
+				_spread_direction(projectile_dir, spread_deg))
+			if weapon_id in ["bazooka", "rocket", "grenade"]:
 				effect_manager.add_shake(0.16 if weapon_id == "bazooka" else 0.11)
+		"minigun", "cryo":
+			var dir := _spread_direction(aim, spread_deg)
+			var hit = monster_combat._raycast_monster(origin, dir, float(weapon["range"]), 0.18)
+			var end: Vector3 = hit["point"]
+			if weapon_id == "minigun":
+				effect_manager._beam(muzzle, end, weapon["color"], 0.016, 0.055)
+				if game_state.rng.randf() < 0.35:
+					effect_manager._spawn_effect("shell", muzzle + MovementRules.camera_right(player_state.cam_yaw) * 0.28, Color(0.9, 0.72, 0.3), 0.14, 0.65)
+			else:
+				for i in 3:
+					var cone_end := end + Vector3(game_state.rng.randf_range(-0.7, 0.7), game_state.rng.randf_range(-0.5, 0.7), game_state.rng.randf_range(-0.7, 0.7))
+					effect_manager._beam(muzzle, cone_end, weapon["color"], 0.045, 0.11)
+			_impact_fx(end, weapon_id, bool(hit["hit"]))
+			if hit["hit"]:
+				monster_combat._damage_monster(float(weapon["damage"]), String(hit["zone"]), end, weapon_id, String(hit.get("part", "")))
+			else:
+				projectile_system._collateral_at(end, weapon, 1.4)
+			if weapon_id == "minigun":
+				effect_manager.add_shake(0.035)
+		"railgun":
+			var dir := _spread_direction(aim, spread_deg)
+			var hit = monster_combat._raycast_monster(origin, dir, float(weapon["range"]), 0.3)
+			var end: Vector3 = hit["point"]
+			var through := end + dir * (26.0 if hit["hit"] else 0.0)
+			effect_manager._beam(muzzle, through, Color(0.92, 0.88, 1.0), 0.055, 0.22)
+			effect_manager._beam(muzzle, through, weapon["color"], 0.14, 0.3)
+			_impact_fx(end, weapon_id, bool(hit["hit"]))
+			if hit["hit"]:
+				monster_combat._damage_monster(float(weapon["damage"]), String(hit["zone"]), end, weapon_id, String(hit.get("part", "")))
+				projectile_system._collateral_at(through, weapon, 3.2)
+			else:
+				projectile_system._collateral_at(end, weapon, 2.6)
+			effect_manager.add_shake(0.24)
+			effect_manager._hitstop(0.035)
 		"laser":
-			var dir := _spread_direction(aim, float(weapon["spread_deg"]))
+			var dir := _spread_direction(aim, spread_deg)
 			var hit = monster_combat._raycast_monster(origin, dir, float(weapon["range"]), 0.32)
 			var end: Vector3 = hit["point"]
 			# Core plus wider glow sleeve so the beam reads as energy.
@@ -105,7 +144,7 @@ func _fire_weapon(weapon: Dictionary) -> void:
 		_: # sniper and shotgun hitscan, blocked by building facades
 			var pellets := int(weapon["pellets"])
 			for i in pellets:
-				var dir := _spread_direction(aim, float(weapon["spread_deg"]))
+				var dir := _spread_direction(aim, spread_deg)
 				var hit = monster_combat._raycast_monster(origin, dir, float(weapon["range"]), 0.28 if weapon_id == "sniper" else 0.12)
 				var end: Vector3 = hit["point"]
 				effect_manager._beam(muzzle, end, weapon["color"],
@@ -141,6 +180,19 @@ func _muzzle_fx(weapon_id: String, muzzle: Vector3, aim: Vector3,
 						game_state.rng.randf_range(-0.2, 0.2)),
 					Color(0.62, 0.61, 0.59, 0.34), 0.65 + float(i) * 0.22, 1.1)
 			effect_manager.burst_kind("dust", muzzle - aim * 1.6 + Vector3(0, -0.6, 0))
+		"minigun":
+			effect_manager._spawn_directional("muzzle", muzzle + aim * 0.55, aim, Color(1.0, 0.72, 0.28), 0.38, 0.07)
+		"grenade":
+			effect_manager._spawn_directional("muzzle", muzzle + aim * 0.45, aim, Color(0.75, 0.95, 0.4), 0.42, 0.1)
+			for i in 3:
+				effect_manager._spawn_effect("smoke", muzzle + aim * (0.4 + float(i) * 0.3), Color(0.62, 0.64, 0.58, 0.34), 0.5, 0.8)
+		"railgun":
+			effect_manager._spawn_effect("glow", muzzle, color, 0.85, 0.2)
+			for i in 5:
+				effect_manager._spawn_effect("sparks", muzzle + aim * float(i) * 0.28, color, 0.32, 0.28)
+		"cryo":
+			for i in 4:
+				effect_manager._spawn_effect("puff", muzzle + aim * (0.35 + float(i) * 0.32), Color(0.72, 0.94, 1.0, 0.55), 0.42 + float(i) * 0.12, 0.42)
 		"sniper", "shotgun":
 			effect_manager._spawn_directional("muzzle", muzzle + aim * 0.45, aim,
 				Color(1.0, 0.78, 0.35), 0.42, 0.09)
@@ -179,9 +231,18 @@ func _impact_fx(point: Vector3, weapon_id: String, hit_monster: bool) -> void:
 			if not hit_monster:
 				effect_manager._spawn_effect("scorch", point + Vector3(0, 0.03, 0),
 					Color(0.05, 0.05, 0.05, 0.7), 0.7, 6.0)
-		"shotgun":
+		"shotgun", "minigun":
 			effect_manager.burst_kind("sparks", point)
 			effect_manager.burst_kind("dust", point)
+		"railgun":
+			effect_manager.burst_kind("sparks", point)
+			effect_manager._spawn_effect("glow", point, Color(0.72, 0.55, 1.0), 1.15, 0.3)
+			effect_manager._spawn_effect("smoke", point, Color(0.45, 0.42, 0.55, 0.5), 0.9, 0.9)
+		"cryo":
+			audio_manager.play_sound("cryo_hit", -11.0)
+			for i in 5:
+				effect_manager._spawn_effect("shard", point + Vector3(game_state.rng.randf_range(-0.7, 0.7), game_state.rng.randf_range(-0.5, 0.8), game_state.rng.randf_range(-0.7, 0.7)), Color(0.72, 0.94, 1.0, 0.9), game_state.rng.randf_range(0.3, 0.65), 0.8)
+			effect_manager._spawn_effect("puff", point, Color(0.78, 0.95, 1.0, 0.5), 1.0, 0.7)
 
 func _sword_attack(weapon: Dictionary) -> void:
 	var reach := float(weapon["range"]) * (1.0 + 0.35 * float(weapon.get("charge_fraction", 0.0)))

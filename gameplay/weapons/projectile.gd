@@ -57,6 +57,10 @@ func _spawn_projectile(weapon: Dictionary, from: Vector3, dir: Vector3) -> void:
 				Color(1.0, 0.6, 0.2), 10)
 			flame.rotation.x = PI * 0.5
 			flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		"grenade":
+			MF.sphere(node, 0.17, Vector3.ZERO, Color(0.22, 0.34, 0.2))
+			MF.box(node, Vector3(0.08, 0.08, 0.2), Vector3(0, 0.14, 0.12), color, 0.4, 1.2)
+			MF.cylinder(node, 0.05, 0.05, 0.16, Vector3(0, 0.18, -0.05), Color(0.65, 0.68, 0.7), 8)
 		"bow":
 			var shaft := MF.cylinder(node, 0.025, 0.025, 0.9, Vector3.ZERO,
 				Color(0.7, 0.72, 0.75), 6)
@@ -70,7 +74,7 @@ func _spawn_projectile(weapon: Dictionary, from: Vector3, dir: Vector3) -> void:
 	projectiles.append({
 		"node": node, "velocity": dir * float(weapon["projectile_speed"]),
 		"weapon": weapon, "life": 6.0, "trail_timer": 0.0,
-		"flame": flame, "roll": 0.0,
+		"flame": flame, "roll": 0.0, "bounces": 0, "fuse": 2.2,
 	})
 
 func _update_projectiles(delta: float) -> void:
@@ -80,7 +84,10 @@ func _update_projectiles(delta: float) -> void:
 		var weapon: Dictionary = proj["weapon"]
 		var weapon_id := String(weapon["id"])
 		var velocity: Vector3 = proj["velocity"]
-		if weapon_id == "bazooka":
+		if weapon_id == "grenade":
+			velocity.y -= 18.0 * delta
+			proj["fuse"] = float(proj.get("fuse", 2.2)) - delta
+		elif weapon_id == "bazooka":
 			velocity.y -= 3.2 * delta
 		elif weapon_id == "bow":
 			# A full draw flies flatter. Charge is stored on the weapon
@@ -125,6 +132,9 @@ func _update_projectiles(delta: float) -> void:
 					effect_manager._spawn_effect("glow", node.position
 						- velocity.normalized() * 0.7,
 						Color(1.0, 0.62, 0.25), 0.5, 0.18)
+			elif weapon_id == "grenade":
+				proj["trail_timer"] = 0.07
+				effect_manager._spawn_effect("glow", node.position, Color(0.62, 1.0, 0.38), 0.28, 0.16)
 			else:
 				proj["trail_timer"] = 0.06
 				effect_manager._spawn_effect("puff", node.position,
@@ -144,8 +154,19 @@ func _update_projectiles(delta: float) -> void:
 				audio_manager.play_sound("thock", -8.0)
 			else:
 				player_combat._glass_shatter_fx(node.position)
-		if node.position.y <= 0.15:
-			node.position.y = 0.15
+		if node.position.y <= 0.18:
+			node.position.y = 0.18
+			if weapon_id == "grenade" and int(proj.get("bounces", 0)) < 1 and velocity.y < -2.0:
+				proj["bounces"] = int(proj.get("bounces", 0)) + 1
+				velocity.y = -velocity.y * 0.42
+				velocity.x *= 0.72
+				velocity.z *= 0.72
+				proj["velocity"] = velocity
+				audio_manager.play_sound("thock", -9.0, 1.35)
+				effect_manager.burst_kind("dust", node.position)
+			else:
+				exploded = true
+		if weapon_id == "grenade" and float(proj.get("fuse", 1.0)) <= 0.0:
 			exploded = true
 		if exploded or float(proj["life"]) <= 0.0:
 			_explode(node.position, weapon)

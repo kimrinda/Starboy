@@ -25,6 +25,7 @@ var joystick_vector := Vector2.ZERO
 var joystick_touch_id := -1
 var camera_touch_id := -1
 var touch_mode := false
+var touch_buttons: Array = []
 
 func set_touch_mode(enabled: bool) -> void:
 	touch_mode = enabled
@@ -56,7 +57,30 @@ func _touch_button(parent: Control, text: String, pos: Vector2,
 	button.add_theme_stylebox_override("pressed", pressed)
 	button.add_theme_stylebox_override("hover", style)
 	parent.add_child(button)
+	touch_buttons.append(button)
 	return button
+
+
+## True when a screen point lands inside any of the given rects. Pure
+## so the button versus camera split can be tested headless.
+static func point_in_rects(point: Vector2, rects: Array) -> bool:
+	for rect in rects:
+		if (rect as Rect2).has_point(point):
+			return true
+	return false
+
+
+## True when a touch starts on a HUD button such as FIRE, AIM, JUMP,
+## DASH, WEAPON or pause. GameManager forwards screen touches from
+## _input, which runs before GUI button handling, so without this
+## check a press on a right side button also claimed the camera drag
+## and rotating the view fought the button hold.
+func _is_on_touch_button(screen_pos: Vector2) -> bool:
+	var rects: Array = []
+	for button in touch_buttons:
+		if is_instance_valid(button) and (button as Button).is_visible_in_tree():
+			rects.append((button as Button).get_global_rect())
+	return point_in_rects(screen_pos, rects)
 
 func _build_touch_controls(root: Control) -> void:
 	touch_root = Control.new()
@@ -118,6 +142,11 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
 		if radial_wheel_node.radial_open:
 			radial_wheel_node.radial_offset = event.position - viewport * 0.5
 			radial_wheel_node._update_radial_highlight()
+		elif _is_on_touch_button(event.position):
+			# The button owns this touch. Claiming it for the joystick
+			# or camera as well made drags starting on FIRE, AIM, JUMP,
+			# DASH or WEAPON rotate the camera while held.
+			pass
 		elif event.position.x < viewport.x * 0.42 and event.position.y > viewport.y * 0.35 \
 				and joystick_touch_id == -1:
 			joystick_touch_id = event.index

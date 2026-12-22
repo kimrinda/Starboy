@@ -999,78 +999,148 @@ def with_secondary(clips, specs, valid_bones):
     return clips
 
 
+def _cycle_table(phase, table):
+    """Smooth cyclic interpolation through golden pose values.
+
+    table is a list of (phase, value) sorted by phase in [0, 1). Cosine
+    easing between keys gives anticipation and settle instead of the
+    constant velocity sine joints that read as wooden blocks.
+    """
+    p = phase % 1.0
+    for i in range(len(table)):
+        p0, v0 = table[i]
+        p1, v1 = table[(i + 1) % len(table)]
+        span = (p1 - p0) % 1.0
+        if span == 0:
+            span = 1.0
+        local = (p - p0) % 1.0
+        if local <= span:
+            t = local / span
+            eased = 0.5 - 0.5 * math.cos(math.pi * t)
+            return v0 + (v1 - v0) * eased
+    return table[0][1]
+
+
+def _leg_gait(phase, thigh_amp, shin_bend, reverse=False):
+    """One leg through contact, down, passing, up and toe off.
+
+    Phase 0 is heel contact with the thigh forward. The knee loads,
+    extends through midstance, flexes for heel rise and toe off, peaks
+    in swing for clearance, then extends before the next contact. The
+    foot rolls heel strike to flat to heel rise to toe off instead of
+    staying locked to the shin.
+    """
+    sign = -1.0 if reverse else 1.0
+    thigh = -thigh_amp * math.cos(2 * math.pi * phase) * sign
+    shin_table = [
+        (0.00, 0.16), (0.10, 0.34), (0.25, 0.12), (0.40, 0.42),
+        (0.50, 0.62), (0.68, 1.00), (0.82, 0.72), (0.93, 0.24),
+    ]
+    shin = 4.0 + shin_bend * _cycle_table(phase, shin_table)
+    foot_table = [
+        (0.00, 13.0), (0.10, 1.0), (0.25, 3.0), (0.40, -17.0),
+        (0.50, -34.0), (0.66, 4.0), (0.82, 10.0), (0.93, 14.0),
+    ]
+    foot = _cycle_table(phase, foot_table) * sign
+    if reverse:
+        foot = _cycle_table(1.0 - phase, foot_table) * -1.0
+    return thigh, shin, foot
+
+
 def gait_keys(duration_frames, thigh_amp=34, shin_bend=46, arm_amp=30,
               arm_bend=34, lean=6, bob=0.03, roll=3.0, sway=0.0,
-              reverse=False, arms_up=0, head_yaw=0, steps=8):
-    """Looping biped gait sampled through the cycle, not two flipped poses.
+              reverse=False, arms_up=0, head_yaw=0, steps=16):
+    """Pose to pose biped gait with weight shift and counter rotation.
 
-    Contact, passing, and swing phases get distinct knee bend, foot pitch,
-    hip roll and bob, counter-rotating chest, and a steadier head. The last
-    key repeats the first so the clip loops. Arms swing against the legs;
-    arms_up raises both arms for panic flailing. reverse makes a backpedal.
-    """
-    keys = []
-    sign = -1.0 if reverse else 1.0
-    for i in range(steps + 1):
-        t = (i % steps) / steps
-        frame = 1 + round(duration_frames * i / steps)
-        swing = math.sin(2 * math.pi * t) * sign
-        lift_l = 0.5 + 0.5 * math.cos(2 * math.pi * t)
-        lift_r = 0.5 - 0.5 * math.cos(2 * math.pi * t)
-        if reverse:
-            lift_l, lift_r = lift_r, lift_l
-        bob_z = bob * (0.5 - 0.5 * math.cos(4 * math.pi * t)) - bob * 0.5
-        pose = {
-            "Hips": (lean * 0.55, 0, roll * swing),
-            "Spine": (lean * 0.45, 0, -roll * 0.55 * swing),
-            "Chest": (lean * 0.65, 0, -roll * 1.7 * swing),
-            "Head": (-lean * 0.9, 0, head_yaw + roll * 0.8 * swing),
-            "Thigh.L": (-thigh_amp * swing, 0, 2),
-            "Shin.L": (8 + shin_bend * lift_l, 0, 0),
-            "Foot.L": (thigh_amp * 0.42 * swing - 10 * lift_l, 0, 0),
-            "Thigh.R": (thigh_amp * swing, 0, -2),
-            "Shin.R": (8 + shin_bend * lift_r, 0, 0),
-            "Foot.R": (-thigh_amp * 0.42 * swing - 10 * lift_r, 0, 0),
-            "UpperArm.L": (arm_amp * swing - arms_up, -6 - arms_up * 0.35, 0),
-            "Forearm.L": (-arm_bend - 16 * lift_r - arms_up * 0.3, 0, 0),
-            "UpperArm.R": (-arm_amp * swing - arms_up, 6 + arms_up * 0.35, 0),
-            "Forearm.R": (-arm_bend - 16 * lift_l - arms_up * 0.3, 0, 0),
-        }
-        keys.append((frame, pose, (sway * swing, 0, bob_z)))
-    return keys
-
-
-def strafe_keys(direction, duration_frames=16, steps=8):
-    """Sideways shuffle: legs scissor around Y, torso leans into travel.
-
-    direction +1 strafes to the character left (+X), -1 to the right.
+    Sixteen samples per cycle capture contact, loading, passing, heel
+    rise, toe off and swing clearance for both legs. Pelvis yaw and
+    roll lead, chest counter rotates with a small lag, arms swing
+    against the legs with forearm follow through, and the head stays
+    steadier than the chest. The last key repeats the first.
     """
     keys = []
     for i in range(steps + 1):
         t = (i % steps) / steps
         frame = 1 + round(duration_frames * i / steps)
         swing = math.sin(2 * math.pi * t)
-        lift_l = 0.5 + 0.5 * math.cos(2 * math.pi * t)
-        lift_r = 0.5 - 0.5 * math.cos(2 * math.pi * t)
-        lead = lift_l if direction > 0 else lift_r
+        swing_lag = math.sin(2 * math.pi * (t - 0.045))
+        # Left contact at t 0.25, right contact at t 0.75.
+        thigh_l, shin_l, foot_l = _leg_gait(t - 0.25, thigh_amp,
+                                            shin_bend, reverse)
+        thigh_r, shin_r, foot_r = _leg_gait(t - 0.75, thigh_amp,
+                                            shin_bend, reverse)
+        if reverse:
+            thigh_l, thigh_r = -thigh_l, -thigh_r
+        # Pelvis is lowest in double support, highest in midstance.
+        bob_z = -bob * (0.55 + 0.45 * math.cos(4 * math.pi * t))
+        weight_shift = sway * swing + 0.012 * swing
+        arm_l = arm_amp * swing_lag - arms_up
+        arm_r = -arm_amp * swing_lag - arms_up
+        pose = {
+            "Hips": (lean * 0.55, roll * 0.45 * swing, roll * swing),
+            "Spine": (lean * 0.45, -roll * 0.35 * swing_lag,
+                      -roll * 0.55 * swing_lag),
+            "Chest": (lean * 0.65, -roll * 0.85 * swing_lag,
+                      -roll * 1.55 * swing_lag),
+            "Head": (-lean * 0.9, roll * 0.45 * swing_lag,
+                     head_yaw + roll * 0.75 * swing_lag),
+            "Thigh.L": (thigh_l, 0, 2.5),
+            "Shin.L": (shin_l, 0, 0),
+            "Foot.L": (foot_l, 0, 0),
+            "Thigh.R": (thigh_r, 0, -2.5),
+            "Shin.R": (shin_r, 0, 0),
+            "Foot.R": (foot_r, 0, 0),
+            "UpperArm.L": (arm_l, -6 - arms_up * 0.35, 0),
+            "Forearm.L": (-arm_bend - 18 * max(0.0, swing_lag)
+                          - arms_up * 0.3, 0, 0),
+            "UpperArm.R": (arm_r, 6 + arms_up * 0.35, 0),
+            "Forearm.R": (-arm_bend - 18 * max(0.0, -swing_lag)
+                          - arms_up * 0.3, 0, 0),
+        }
+        keys.append((frame, pose, (weight_shift, 0, bob_z)))
+    return keys
+
+
+def strafe_keys(direction, duration_frames=16, steps=16):
+    """Sideways shuffle with lead and trail leg roles.
+
+    The lead leg reaches, plants and pulls; the trail leg pushes and
+    recovers. Torso leans into travel, chest counter rotates, and the
+    weapon arms stay up instead of swinging like a walk cycle.
+    """
+    keys = []
+    for i in range(steps + 1):
+        t = (i % steps) / steps
+        frame = 1 + round(duration_frames * i / steps)
+        swing = math.sin(2 * math.pi * t)
+        swing_lag = math.sin(2 * math.pi * (t - 0.05))
+        lead_phase = t - 0.25
+        trail_phase = t - 0.75
+        _, shin_lead, foot_lead = _leg_gait(lead_phase, 20, 42)
+        _, shin_trail, foot_trail = _leg_gait(trail_phase, 20, 42)
+        shin_l = shin_lead if direction > 0 else shin_trail
+        shin_r = shin_trail if direction > 0 else shin_lead
+        foot_l = foot_lead if direction > 0 else foot_trail
+        foot_r = foot_trail if direction > 0 else foot_lead
         pose = {
             "Hips": (4, direction * 7, direction * 4 * swing),
-            "Spine": (3, direction * 5, -direction * 3 * swing),
+            "Spine": (3, direction * 5, -direction * 3 * swing_lag),
             "Chest": (6, direction * 8, -direction * 14),
             "Head": (-6, -direction * 6, direction * 12),
-            "Thigh.L": (-8, -26 * swing * direction, 0),
-            "Shin.L": (16 + 34 * lift_l, 0, 0),
-            "Foot.L": (-6 * lift_l, -10 * swing * direction, 0),
-            "Thigh.R": (-8, 26 * swing * direction, 0),
-            "Shin.R": (16 + 34 * lift_r, 0, 0),
-            "Foot.R": (-6 * lift_r, 10 * swing * direction, 0),
-            "UpperArm.L": (-38 - 14 * swing, -16, 0),
-            "Forearm.L": (-58, 0, 0),
-            "UpperArm.R": (-38 + 14 * swing, 16, 0),
-            "Forearm.R": (-58, 0, 0),
+            "Thigh.L": (-8, -27 * swing * direction, 3),
+            "Shin.L": (shin_l, 0, 0),
+            "Foot.L": (foot_l * 0.55, -10 * swing * direction, 0),
+            "Thigh.R": (-8, 27 * swing * direction, -3),
+            "Shin.R": (shin_r, 0, 0),
+            "Foot.R": (foot_r * 0.55, 10 * swing * direction, 0),
+            "UpperArm.L": (-42 - 12 * swing_lag, -16, 0),
+            "Forearm.L": (-58 - 10 * max(0.0, swing_lag), 0, 0),
+            "UpperArm.R": (-42 + 12 * swing_lag, 16, 0),
+            "Forearm.R": (-58 - 10 * max(0.0, -swing_lag), 0, 0),
         }
-        bob_z = 0.028 * (0.5 - 0.5 * math.cos(4 * math.pi * t)) - 0.035
-        keys.append((frame, pose, (direction * 0.035 * swing, 0, bob_z)))
+        bob_z = -0.035 * (0.55 + 0.45 * math.cos(4 * math.pi * t))
+        keys.append((frame, pose,
+                     (direction * 0.04 * swing, 0, bob_z)))
     return keys
 
 
@@ -1433,7 +1503,7 @@ def build_starboy():
                     seg=8, rings=6))
 
     body = join_parts(P, "Starboy")
-    smooth_skin(body, arm, blend_scale=0.54, min_radius=0.04,
+    smooth_skin(body, arm, blend_scale=0.62, min_radius=0.05,
                 max_radius=0.21)
     mod = body.modifiers.new("Armature", "ARMATURE")
     mod.object = arm
@@ -2025,7 +2095,7 @@ def build_monster():
             part.matrix_world = head_scale @ part.matrix_world
     bpy.context.view_layer.update()
     body = join_parts(P, "GiantMonster")
-    smooth_skin(body, arm, blend_scale=0.52, min_radius=0.18,
+    smooth_skin(body, arm, blend_scale=0.60, min_radius=0.20,
                 max_radius=1.15)
     mod = body.modifiers.new("Armature", "ARMATURE")
     mod.object = arm
@@ -2047,8 +2117,6 @@ def build_monster():
         pose["Tail"] = (2 * math.cos(4 * math.pi * t), 0, 8 * swing)
         pose["TailMid"] = (0, 0, 11 * lag)
         pose["TailTip"] = (0, 0, 14 * math.sin(2 * math.pi * t - 1.6))
-        pose["Foot.L"] = (-pose["Thigh.L"][0] * 0.72, 0, 0)
-        pose["Foot.R"] = (-pose["Thigh.R"][0] * 0.72, 0, 0)
         walk.append((frame, pose, offset))
 
     def with_tail(keys):
@@ -2315,7 +2383,26 @@ def build_monster():
         (40, {"Chest": (7, 0, 0), "Head": (-10, 0, 0), "Jaw": (14, 0, 0),
               "Ear.L": (-8, -14, 0), "Ear.R": (-8, 14, 0)},
          (0, -0.25, -0.1))])
-    monster_clips = {"Walk": walk, "Stagger": stagger, "Kneel": kneel,
+    idle = with_tail([
+        (1, {"Hips": (0, 0, 1), "Spine": (2, 0, 0), "Chest": (4, 0, 1),
+             "Head": (-5, 0, 2), "Jaw": (7, 0, 0), "Tail": (-4, 0, -5),
+             "UpperArm.L": (7, -13, 0), "Forearm.L": (-24, 0, 0),
+             "UpperArm.R": (-5, 13, 0), "Forearm.R": (-18, 0, 0),
+             "Thigh.L": (-5, 0, 6), "Shin.L": (9, 0, 0),
+             "Thigh.R": (4, 0, -6), "Shin.R": (8, 0, 0)}, (0, 0, 0)),
+        (18, {"Hips": (1, 0, -1), "Spine": (4, 0, 0), "Chest": (7, 0, -2),
+              "Head": (-8, 0, -3), "Jaw": (13, 0, 0), "Tail": (-7, 0, 6),
+              "UpperArm.L": (-4, -16, 0), "Forearm.L": (-31, 0, 0),
+              "UpperArm.R": (6, 16, 0), "Forearm.R": (-25, 0, 0),
+              "Thigh.L": (-4, 0, 6), "Shin.L": (10, 0, 0),
+              "Thigh.R": (5, 0, -6), "Shin.R": (9, 0, 0)}, (0.04, 0.05, 0.02)),
+        (36, {"Hips": (0, 0, 1), "Spine": (2, 0, 0), "Chest": (4, 0, 1),
+              "Head": (-5, 0, 2), "Jaw": (7, 0, 0), "Tail": (-4, 0, -5),
+              "UpperArm.L": (7, -13, 0), "Forearm.L": (-24, 0, 0),
+              "UpperArm.R": (-5, 13, 0), "Forearm.R": (-18, 0, 0),
+              "Thigh.L": (-5, 0, 6), "Shin.L": (9, 0, 0),
+              "Thigh.R": (4, 0, -6), "Shin.R": (8, 0, 0)}, (0, 0, 0))])
+    monster_clips = {"Idle": idle, "Walk": walk, "Stagger": stagger, "Kneel": kneel,
                      "Hurt": hurt, "Attack": attack, "Death": death,
                      "Throw": throw, "Climb": climb, "Enrage": enrage}
     with_secondary(monster_clips, {
@@ -2708,7 +2795,7 @@ def build_npc(key, label, height, width, skin_c, top_c, bottom_c, hair_c,
                              (head_r * 1.22 * s, 0, head_z), head_r * 0.52,
                              head_r * 0.52, accent, group="Head", verts=12))
     body = join_parts(P, label)
-    smooth_skin(body, arm, blend_scale=0.54, min_radius=0.04,
+    smooth_skin(body, arm, blend_scale=0.62, min_radius=0.05,
                 max_radius=0.19)
     mod = body.modifiers.new("Armature", "ARMATURE")
     mod.object = arm
@@ -2765,6 +2852,11 @@ def weapon_materials():
                     emission=(0.05, 0.8, 1.0), emission_strength=3.5),
         "orange": mat("WeaponOrange", (0.95, 0.45, 0.05), 0.55),
         "white": mat("WeaponWhite", (0.92, 0.92, 0.90), 0.6),
+        "violet": mat("RailViolet", (0.42, 0.22, 0.95), 0.25,
+                      emission=(0.45, 0.2, 1.0), emission_strength=2.8),
+        "ice": mat("CryoIce", (0.55, 0.88, 1.0), 0.18,
+                   emission=(0.25, 0.75, 1.0), emission_strength=2.2),
+        "green": mat("GrenadeGreen", (0.24, 0.62, 0.22), 0.6),
     }
 
 
@@ -2973,6 +3065,121 @@ def build_sword(m):
     return join_parts(P, "StarSword")
 
 
+def build_minigun(m):
+    P = []
+    P.append(box("MinigunBody", (0, -0.08, 0.04), (0.30, 0.62, 0.34),
+                 m["gunmetal"], bevel=0.035))
+    P.append(cyl_y("BarrelHub", (0, -0.48, 0.04), 0.17, 0.18, m["dark"],
+                   verts=16))
+    for i in range(6):
+        a = math.tau * i / 6.0
+        x, z = math.sin(a) * 0.105, 0.04 + math.cos(a) * 0.105
+        P.append(cyl_y("MinigunBarrel", (x, -0.82, z), 0.030, 0.72,
+                       m["steel"], verts=10))
+        P.append(cyl_y("MinigunMuzzle", (x, -1.18, z), 0.040, 0.10,
+                       m["gunmetal"], verts=10))
+    for y in (-0.58, -0.98):
+        P.append(torus("BarrelRing", (0, y, 0.04), 0.155, 0.020, m["yellow"]))
+    P.append(box("AmmoDrum", (0.27, 0.02, -0.18), (0.24, 0.42, 0.36),
+                 m["olive"], bevel=0.035))
+    P.append(box("BeltGuide", (0.17, -0.08, 0.02), (0.16, 0.34, 0.10),
+                 m["dark"], rot=(0, 0, D(-18)), bevel=0.015))
+    for i in range(5):
+        P.append(cyl_y("BeltRound", (0.20, -0.20 + i * 0.07, -0.03),
+                       0.026, 0.11, m["yellow"], verts=8))
+    P.append(box("TopHandle", (0, -0.02, 0.29), (0.07, 0.42, 0.06), m["dark"]))
+    P.append(box("MotorBox", (0, 0.28, 0.02), (0.34, 0.24, 0.36),
+                 m["red"], bevel=0.03))
+    grip(P, m, (0, 0.16, -0.18))
+    P.append(box("FrontGrip", (0, -0.34, -0.20), (0.06, 0.07, 0.24),
+                 m["dark"], rot=(D(-12), 0, 0), bevel=0.012))
+    return join_parts(P, "Minigun")
+
+
+def build_grenade_launcher(m):
+    P = []
+    P.append(cyl_y("GrenadeTube", (0, -0.34, 0.08), 0.125, 0.82, m["olive"],
+                   verts=16))
+    P.append(cyl_y("GrenadeMuzzle", (0, -0.78, 0.08), 0.145, 0.13,
+                   m["gunmetal"], verts=16, radius2=0.125))
+    P.append(sphere("LoadedGrenade", (0, -0.82, 0.08), (0.085, 0.10, 0.085),
+                    m["green"], seg=12, rings=10))
+    drum = cyl_y("GrenadeDrum", (0, -0.02, -0.13), 0.25, 0.20, m["gunmetal"],
+                 verts=18)
+    drum.rotation_euler = Euler((0, D(90), 0))
+    P.append(drum)
+    for i in range(6):
+        a = math.tau * i / 6.0
+        P.append(sphere("DrumGrenade", (0.115, -0.02 + math.sin(a) * 0.16,
+                                        -0.13 + math.cos(a) * 0.16),
+                        (0.055, 0.055, 0.055), m["green"], seg=10, rings=8))
+    P.append(box("GrenadeReceiver", (0, 0.18, 0.02), (0.18, 0.42, 0.28),
+                 m["gunmetal"], bevel=0.03))
+    P.append(box("LeafSight", (0, -0.48, 0.27), (0.035, 0.05, 0.20), m["dark"]))
+    P.append(box("SightBar", (0, -0.48, 0.36), (0.20, 0.035, 0.035),
+                 m["yellow"]))
+    P.append(box("Stock", (0, 0.48, -0.02), (0.11, 0.34, 0.22), m["tan"],
+                 rot=(D(8), 0, 0), bevel=0.03))
+    grip(P, m, (0, 0.22, -0.18))
+    return join_parts(P, "GrenadeLauncher")
+
+
+def build_railgun(m):
+    P = []
+    P.append(box("RailBody", (0, -0.16, 0.03), (0.20, 0.88, 0.26),
+                 m["gunmetal"], bevel=0.035))
+    for s in (1, -1):
+        P.append(box("Rail", (0.085 * s, -0.72, 0.08), (0.035, 0.78, 0.07),
+                     m["steel"], bevel=0.01))
+        P.append(box("RailGlow", (0.085 * s, -0.72, 0.03), (0.018, 0.72, 0.025),
+                     m["violet"]))
+    for i in range(4):
+        P.append(torus("RailCoil", (0, -0.92 + i * 0.24, 0.05), 0.17, 0.028,
+                       m["violet"]))
+    P.append(cyl_y("RailSlug", (0, -1.12, 0.05), 0.045, 0.24, m["white"],
+                   verts=10, radius2=0.012))
+    P.append(sphere("Capacitor", (0, 0.18, 0.22), (0.13, 0.13, 0.13),
+                    m["violet"], seg=14, rings=10))
+    for s in (1, -1):
+        P.append(cyl_y("SideCell", (0.17 * s, -0.05, -0.08), 0.055, 0.48,
+                       m["violet"], verts=12))
+    P.append(box("RailScope", (0, -0.28, 0.25), (0.07, 0.30, 0.09), m["dark"],
+                 bevel=0.015))
+    P.append(box("RailStock", (0, 0.42, -0.02), (0.13, 0.36, 0.24), m["dark"],
+                 rot=(D(7), 0, 0), bevel=0.03))
+    grip(P, m, (0, 0.18, -0.18))
+    return join_parts(P, "Railgun")
+
+
+def build_cryo_cannon(m):
+    P = []
+    P.append(box("CryoBody", (0, -0.12, 0.03), (0.27, 0.72, 0.34),
+                 m["white"], bevel=0.045))
+    P.append(cyl_y("CryoNozzle", (0, -0.62, 0.05), 0.17, 0.34, m["steel"],
+                   verts=16, radius2=0.10))
+    P.append(torus("FrostRing", (0, -0.78, 0.05), 0.14, 0.025, m["ice"]))
+    for i in range(6):
+        a = math.tau * i / 6.0
+        P.append(spike("IceFin", (math.sin(a) * 0.15, -0.52,
+                                  0.05 + math.cos(a) * 0.15),
+                       (math.sin(a) * 0.24, -0.82, 0.05 + math.cos(a) * 0.24),
+                       0.035, m["ice"], verts=7))
+    for s in (1, -1):
+        P.append(cyl_y("CryoTank", (0.22 * s, 0.02, -0.05), 0.105, 0.58,
+                       m["ice"], verts=14))
+        P.append(sphere("TankCap", (0.22 * s, -0.30, -0.05),
+                        (0.105, 0.105, 0.105), m["steel"], seg=12, rings=8))
+        P.append(segment("CryoPipe", (0.18 * s, -0.28, -0.02),
+                         (0.07 * s, -0.48, 0.04), 0.028, 0.028, m["steel"],
+                         verts=8))
+    P.append(box("CryoGauge", (0.15, -0.24, 0.16), (0.025, 0.16, 0.10),
+                 m["cyan"]))
+    P.append(box("CryoStock", (0, 0.42, -0.02), (0.15, 0.34, 0.26), m["blue"],
+                 rot=(D(7), 0, 0), bevel=0.03))
+    grip(P, m, (0, 0.18, -0.20))
+    return join_parts(P, "CryoCannon")
+
+
 def build_weapons():
     builders = [("bazooka", build_bazooka),
                 ("rocket_launcher", build_rocket_launcher),
@@ -2980,7 +3187,11 @@ def build_weapons():
                 ("sniper", build_sniper),
                 ("shotgun", build_shotgun),
                 ("bow", build_bow),
-                ("sword", build_sword)]
+                ("sword", build_sword),
+                ("minigun", build_minigun),
+                ("grenade_launcher", build_grenade_launcher),
+                ("railgun", build_railgun),
+                ("cryo_cannon", build_cryo_cannon)]
     for key, builder in builders:
         clear_scene()
         m = weapon_materials()

@@ -72,6 +72,14 @@ static func weapon_wound_multiplier(weapon_id: String, wound: String) -> float:
 			return 1.2 if wound == "core" else 1.0
 		"shotgun":
 			return 1.2 if wound in ["arm_left", "arm_right"] else 1.0
+		"minigun":
+			return 1.15 if wound in ["arm_left", "arm_right", "leg_left", "leg_right"] else 1.0
+		"grenade":
+			return 1.15 if wound == "core" else 1.0
+		"railgun":
+			return 1.25 if wound in ["eye", "jaw", "core"] else 1.0
+		"cryo":
+			return 1.2 if wound in ["leg_left", "leg_right"] else 1.0
 	return 1.0
 
 ## Leg damage needed for the next stagger. Each stagger is harder, capped so
@@ -210,10 +218,12 @@ static func adaptation_multiplier(weapon_id: String, adapted_weapon: String,
 # Damage lands on the animation impact frame, never on the trigger frame.
 # These delays are the contract between AI scheduling and destruction.
 
+# Authored contact frames at 24 fps: Attack lunge lands on frame 16,
+# Throw releases on frame 26, Climb slam ends the clip.
 const IMPACT_DELAYS := {
-	"smash": 0.46,
-	"bite": 0.34,
-	"throw_release": 0.58,
+	"smash": 0.66,
+	"bite": 0.66,
+	"throw_release": 1.02,
 	"wall_slam": 1.55,
 	"climb_slam": 1.9,
 }

@@ -16,55 +16,94 @@ extends RefCounted
 
 const WEAPONS: Array = [
 	{
-		"id": "bazooka", "magazine": 4, "reload_time": 2.6, "name": "Bazooka", "damage": 105.0, "fire_rate": 1.05,
+		"id": "bazooka", "magazine": 4, "reload_time": 2.6, "name": "Bazooka", "short_name": "BAZOOKA", "damage": 105.0, "fire_rate": 1.05,
 		"projectile_speed": 40.0, "pellets": 1, "spread_deg": 0.4,
 		"splash_radius": 7.5, "range": 220.0, "auto": false, "zoom_fov": 58.0,
 		"color": Color(1.0, 0.55, 0.2), "reserve_start": 10, "reserve_max": 26,
 		"pickup_ammo": 4, "charge_time": 0.0, "role": "stagger burst",
 	},
 	{
-		"id": "laser", "magazine": 40, "reload_time": 1.1, "name": "Laser Blaster", "damage": 11.0, "fire_rate": 0.09,
+		"id": "laser", "magazine": 40, "reload_time": 1.1, "name": "Laser Blaster", "short_name": "LASER", "damage": 11.0, "fire_rate": 0.09,
 		"projectile_speed": 0.0, "pellets": 1, "spread_deg": 0.15,
 		"splash_radius": 0.0, "range": 180.0, "auto": true, "zoom_fov": 55.0,
 		"color": Color(0.3, 0.95, 1.0), "reserve_start": 160, "reserve_max": 320,
 		"pickup_ammo": 60, "charge_time": 0.0, "role": "precision heat",
 	},
 	{
-		"id": "rocket", "magazine": 6, "reload_time": 2.0, "name": "Rocket Launcher", "damage": 78.0, "fire_rate": 0.62,
+		"id": "rocket", "magazine": 6, "reload_time": 2.0, "name": "Rocket Launcher", "short_name": "ROCKET", "damage": 78.0, "fire_rate": 0.62,
 		"projectile_speed": 36.0, "pellets": 1, "spread_deg": 0.8,
 		"splash_radius": 5.5, "range": 220.0, "auto": false, "zoom_fov": 58.0,
 		"color": Color(1.0, 0.35, 0.3), "reserve_start": 18, "reserve_max": 42,
 		"pickup_ammo": 8, "charge_time": 0.0, "role": "homing pressure",
 	},
 	{
-		"id": "sniper", "magazine": 5, "reload_time": 2.3, "name": "Sniper Rifle", "damage": 165.0, "fire_rate": 1.35,
+		"id": "sniper", "magazine": 5, "reload_time": 2.3, "name": "Sniper Rifle", "short_name": "SNIPER", "damage": 165.0, "fire_rate": 1.35,
 		"projectile_speed": 0.0, "pellets": 1, "spread_deg": 0.0,
 		"splash_radius": 0.0, "range": 340.0, "auto": false, "zoom_fov": 26.0,
 		"color": Color(0.85, 0.9, 1.0), "reserve_start": 15, "reserve_max": 36,
 		"pickup_ammo": 6, "charge_time": 0.85, "role": "weak point delete",
 	},
 	{
-		"id": "shotgun", "magazine": 5, "reload_time": 0.45, "name": "Shotgun", "damage": 11.0, "fire_rate": 0.95,
+		"id": "shotgun", "magazine": 5, "reload_time": 0.45, "name": "Shotgun", "short_name": "SHOTGUN", "damage": 11.0, "fire_rate": 0.95,
 		"projectile_speed": 0.0, "pellets": 8, "spread_deg": 4.5,
 		"splash_radius": 0.0, "range": 60.0, "auto": false, "zoom_fov": 62.0,
 		"color": Color(1.0, 0.8, 0.35), "reserve_start": 25, "reserve_max": 60,
 		"pickup_ammo": 10, "charge_time": 0.0, "role": "close pellet wall",
 	},
 	{
-		"id": "bow", "magazine": 1, "reload_time": 0.45, "name": "Star Bow", "damage": 58.0, "fire_rate": 0.5,
+		"id": "bow", "magazine": 1, "reload_time": 0.45, "name": "Star Bow", "short_name": "BOW", "damage": 58.0, "fire_rate": 0.5,
 		"projectile_speed": 58.0, "pellets": 1, "spread_deg": 0.2,
 		"splash_radius": 0.0, "range": 220.0, "auto": false, "zoom_fov": 50.0,
 		"color": Color(0.6, 1.0, 0.55), "reserve_start": 30, "reserve_max": 72,
 		"pickup_ammo": 12, "charge_time": 1.1, "role": "charged weak point",
 	},
 	{
-		"id": "sword", "magazine": 0, "reload_time": 0.0, "name": "Iron Sword", "damage": 72.0, "fire_rate": 0.42,
+		"id": "sword", "magazine": 0, "reload_time": 0.0, "name": "Iron Sword", "short_name": "SWORD", "damage": 72.0, "fire_rate": 0.42,
 		"projectile_speed": 0.0, "pellets": 1, "spread_deg": 0.0,
 		"splash_radius": 3.2, "range": 7.0, "auto": false, "zoom_fov": 68.0,
 		"color": Color(0.9, 0.95, 1.0), "reserve_start": 0, "reserve_max": 0,
 		"pickup_ammo": 0, "charge_time": 0.8, "role": "melee stagger",
 	},
+	{
+		"id": "minigun", "magazine": 120, "reload_time": 2.8, "name": "Minigun", "short_name": "MINIGUN", "damage": 6.0, "fire_rate": 0.055,
+		"projectile_speed": 0.0, "pellets": 1, "spread_deg": 2.2,
+		"splash_radius": 0.0, "range": 150.0, "auto": true, "zoom_fov": 60.0,
+		"color": Color(1.0, 0.72, 0.25), "reserve_start": 240, "reserve_max": 600,
+		"pickup_ammo": 120, "charge_time": 0.0, "role": "spin up shredder",
+	},
+	{
+		"id": "grenade", "magazine": 6, "reload_time": 2.4, "name": "Grenade Launcher", "short_name": "GRENADE", "damage": 88.0, "fire_rate": 0.72,
+		"projectile_speed": 30.0, "pellets": 1, "spread_deg": 0.8,
+		"splash_radius": 6.5, "range": 190.0, "auto": false, "zoom_fov": 58.0,
+		"color": Color(0.55, 0.95, 0.35), "reserve_start": 18, "reserve_max": 42,
+		"pickup_ammo": 8, "charge_time": 0.0, "role": "bouncing area denial",
+	},
+	{
+		"id": "railgun", "magazine": 4, "reload_time": 2.8, "name": "Railgun", "short_name": "RAILGUN", "damage": 240.0, "fire_rate": 1.55,
+		"projectile_speed": 0.0, "pellets": 1, "spread_deg": 0.0,
+		"splash_radius": 0.0, "range": 360.0, "auto": false, "zoom_fov": 34.0,
+		"color": Color(0.65, 0.45, 1.0), "reserve_start": 12, "reserve_max": 28,
+		"pickup_ammo": 5, "charge_time": 1.0, "role": "charged piercing line",
+	},
+	{
+		"id": "cryo", "magazine": 30, "reload_time": 1.7, "name": "Cryo Cannon", "short_name": "CRYO", "damage": 14.0, "fire_rate": 0.16,
+		"projectile_speed": 0.0, "pellets": 1, "spread_deg": 1.1,
+		"splash_radius": 0.0, "range": 95.0, "auto": true, "zoom_fov": 58.0,
+		"color": Color(0.55, 0.9, 1.0), "reserve_start": 90, "reserve_max": 210,
+		"pickup_ammo": 45, "charge_time": 0.0, "role": "chill and brittle setup",
+	},
 ]
+
+## Precision weapons converge exactly on the crosshair while aiming.
+## Hip fire keeps the listed spread. The shotgun pellet cone and the
+## homing rocket wobble are the weapon identity, so they keep spread
+## even while aiming.
+const PRECISION_AIM_IDS: Array = ["sniper", "laser", "bow", "bazooka", "railgun"]
+
+static func effective_spread_deg(weapon: Dictionary, aiming: bool) -> float:
+	if aiming and String(weapon.get("id", "")) in PRECISION_AIM_IDS:
+		return 0.0
+	return float(weapon.get("spread_deg", 0.0))
 
 const SHORTCUT_WEAPON_COUNT := 4
 const STARTER_WEAPON_IDS: Array = ["bazooka", "laser", "sword"]
@@ -141,6 +180,8 @@ static func charge_multiplier(weapon_id: String, charge_fraction: float) -> floa
 			return lerpf(1.0, 1.55, t)
 		"sword":
 			return lerpf(1.0, 2.05, t * t)
+		"railgun":
+			return lerpf(0.55, 1.35, t * t * 0.65 + t * 0.35)
 	return 1.0
 
 static func charge_speed_multiplier(weapon_id: String, charge_fraction: float) -> float:
@@ -221,10 +262,34 @@ const WEAPON_FX: Dictionary = {
 		"audio": ["string_release", "arrow_whoosh", "thock"]},
 	"sword": {"visual": ["arc_trail", "impact_sparks", "dust"],
 		"audio": ["whoosh", "ring", "flesh_cut"]},
+	"minigun": {"visual": ["spin_up", "tracer_stream", "shell_stream",
+		"muzzle_flash", "impact_sparks", "smoke_wisp"],
+		"audio": ["barrel_spin", "rapid_crack", "shell_rain"]},
+	"grenade": {"visual": ["arced_shell", "bounce", "fuse_glow",
+		"fireball", "shockwave", "debris", "dust", "scorch"],
+		"audio": ["thump_launch", "bounce_clink", "sub_boom", "debris_fall"]},
+	"railgun": {"visual": ["charge_coils", "piercing_beam", "ion_trail",
+		"impact_glow", "sparks", "shake", "hitstop"],
+		"audio": ["capacitor_rise", "rail_crack", "sonic_echo"]},
+	"cryo": {"visual": ["frost_cone", "ice_shards", "chill_coat",
+		"cold_mist", "brittle_cracks"],
+		"audio": ["pressure_hiss", "ice_crackle", "cold_shatter"]},
 }
 
 static func weapon_fx(weapon_id: String) -> Dictionary:
 	return WEAPON_FX.get(weapon_id, {"visual": [], "audio": []})
+
+const MINIGUN_SPIN_TIME := 0.55
+const CRYO_MAX_STACKS := 5
+
+static func minigun_ready(spin_time: float) -> bool:
+	return spin_time >= MINIGUN_SPIN_TIME
+
+static func chill_speed_multiplier(stacks: int) -> float:
+	return 1.0 - 0.04 * float(clampi(stacks, 0, CRYO_MAX_STACKS))
+
+static func brittle_damage_multiplier(stacks: int) -> float:
+	return 1.0 + 0.03 * float(clampi(stacks, 0, CRYO_MAX_STACKS))
 
 
 # --- Monster wounds -------------------------------------------------------------

@@ -64,6 +64,14 @@ static func collateral_damage(weapon_id: String, distance: float, radius: float)
 			base = 0.02
 		"sword":
 			base = 0.03
+		"grenade":
+			base = 0.28
+		"railgun":
+			base = 0.10
+		"minigun":
+			base = 0.012
+		"cryo":
+			base = 0.008
 	if radius > 0.0:
 		var t := clampf(distance / radius, 0.0, 1.0)
 		return base * lerpf(1.0, 0.2, t)

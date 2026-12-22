@@ -8,6 +8,74 @@ matches the release tag.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-22
+
+### Added
+
+- Four new heavy weapons, each with an original Blender model, sound,
+  ammo economy, upgrade path, monster adaptation and body part role.
+  Minigun needs spin up, then shreds arms and legs. Grenade Launcher
+  lobs bouncing shells for area denial. Railgun charges a piercing
+  violet line that hunts eye, jaw and core. Cryo Cannon stacks chill
+  that slows the monster and makes its parts brittle for other weapons.
+  The radial now holds eleven weapons with short labels, locked state
+  and ammo readouts, and skipped weapons return in later reward picks.
+- Monster leg and tail capsules. The hero slides around thighs, shins
+  and feet, can pass between the legs, and only takes trample damage
+  when a foot truly plants on him.
+- A real monster Idle breathing clip, head tracking toward the hero or
+  target, and hurt flinches on the body part that was hit.
+
+### Fixed
+
+- Feet no longer walk in place after stopping. Locomotion reads actual
+  velocity after collision with idle hysteresis, lower and upper body
+  clips crossfade through separate A/B slots, and aiming or shooting
+  while still keeps legs in Idle with the action on the upper body.
+- Feet no longer sink or float. Gait clips are rebuilt pose to pose
+  with heel strike, foot flat, heel rise and toe off, and sole probes
+  at heel, midfoot and toe plant the model on road, sidewalk, plaza,
+  ramp and roof deck. The probe ignores car roofs and awnings above
+  the actor, and the monster toe probe uses its measured height.
+- Monster destruction is physical contact now. It walks to a stance,
+  faces the target, winds up, and damage lands only when a forearm,
+  shoulder, chest, head or tail segment reaches the surface at the
+  impact frame. Short swings whiff with dust and zero damage. The old
+  remote smash, splash from the root, thrown car teleport and free
+  advance damage are gone. Buildings fracture at the contact point
+  with glass, chunks, dust and fire, then lean, sink and collapse
+  progressively. Cars crush under feet and hands, trees break when
+  swept, roads crack at foot plants, lamps and signs fall when struck,
+  and thrown cars must be grabbed by the hand first.
+- Touch camera no longer steals drags that start on FIRE, AIM, JUMP,
+  DASH or WEAPON buttons. Aimed precision weapons have zero spread.
+  NPC phone, chat, wave and point clips blend over walking legs. The
+  camera stops before building facades instead of entering them.
+
+### Changed
+
+- Hero, NPC and monster gait, strafe and monster lumber use golden
+  pose tables with pelvis and chest counter rotation, arm swing lag,
+  head stabilization and bounded secondary motion on spine, chest,
+  head and claws. Skinning blend widened at main joints.
+- Monster target choice scores travel distance to a reachable stance,
+  keeps its target until it is destroyed or times out, and repositions
+  instead of getting stuck. Attack lock prevents mid windup retargets.
+
+### Notes
+
+- Android versionCode is 7 and the persistent release signing key is
+  unchanged, so this installs over 0.5.0. Old saves keep working: new
+  weapons start locked and chill state defaults to zero.
+- Verified by headless gameplay, combat, destruction, architecture,
+  retention, audio and smoke suites, including contact whiff and hit,
+  leg blocking, sole tolerance, heavy weapon fire and ammo, radial,
+  old save restore, touch button claim, camera facade clamp and NPC
+  upper blend checks, plus software rendering staging captures. This is
+  not device proof: Poco, Infinix and Windows playtests still decide
+  motion feel, contact feel, weapon balance, touch, frame rate and
+  heat.
+
 ## [0.5.0] - 2026-12-22
 
 ### Fixed
@@ -339,7 +407,8 @@ matches the release tag.
   shots pass through buildings, and balance still needs device
   playtesting.
 
-[Unreleased]: https://github.com/kimrinda/Starboy/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/kimrinda/Starboy/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.6.0
 [0.5.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.5.0
 [0.4.1]: https://github.com/kimrinda/Starboy/releases/tag/v0.4.1
 [0.4.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.4.0

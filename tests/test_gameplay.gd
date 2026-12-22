@@ -10,7 +10,9 @@ func _init() -> void:
 	_test_radial_and_shortcuts()
 	_test_save_roundtrip()
 	_test_settings()
-	finish("GAMEPLAY", 76)
+	_test_touch_button_rects()
+	_test_camera_collision_math()
+	finish("GAMEPLAY", 97)
 
 
 func _test_npc_steering() -> void:
@@ -73,7 +75,21 @@ func _test_aim_and_facing() -> void:
 	check(MovementRules.locomotion_clip(false, Vector2(-1, 0), 7.0, false, false, false)
 		== "Run", "free movement runs into its direction")
 	check(MovementRules.locomotion_clip(true, Vector2.ZERO, 0.0, false, false, false)
-		== "Aim", "aiming still uses Aim")
+		== "Idle", "aiming still settles legs to Idle")
+	check(MovementRules.upper_overlay_clip(true, false, false, false) == "Aim",
+		"aim lives on the upper body overlay")
+	check(MovementRules.lower_locomotion_clip(true, Vector2.ZERO, false, false, "Run")
+		== "Idle", "stopping while aiming does not walk in place")
+	check(MovementRules.lower_locomotion_clip(false, Vector2(0.1, 0.1), false, false, "Walk")
+		== "Idle", "actual velocity below stop threshold settles feet")
+	check(MovementRules.lower_locomotion_clip(false, Vector2(0.3, 0.0), false, false, "Idle")
+		== "Idle", "idle hysteresis ignores tiny drift")
+	check(MovementRules.accelerate_horizontal(Vector3(4, 0, 0), Vector3.ZERO, 46.0, 0.1).length() < 0.01,
+		"braking reaches a real stop")
+	check(MovementRules.foot_plant_offset(0.2, -0.1, 1.0) > 0.29,
+		"foot plant lifts a sunk sole to ground")
+	check(MovementRules.blend_step(0.0, 1.0, 0.09, 0.18) == 0.5,
+		"clip crossfade advances halfway in half its duration")
 	check(MovementRules.locomotion_clip(false, Vector2.ZERO, 0.0, false, false, false)
 		== "Idle", "standing uses Idle")
 	check(MovementRules.locomotion_clip(false, Vector2(0, -1), 2.0, false, false, false)
@@ -100,21 +116,21 @@ func _test_pause_state() -> void:
 		"finish ends the run")
 
 func _test_radial_and_shortcuts() -> void:
-	# Only keys 1 to 4 are shortcuts; 5 to 7 live on the wheel.
+	# Only keys 1 to 4 are shortcuts; the rest live on the wheel.
 	check(WeaponData.shortcut_weapon_index(1) == 0, "key 1 is the first weapon")
 	check(WeaponData.shortcut_weapon_index(4) == 3, "key 4 is the fourth weapon")
 	check(WeaponData.shortcut_weapon_index(5) == -1, "key 5 is not a shortcut")
 	check(WeaponData.shortcut_weapon_index(7) == -1, "key 7 is not a shortcut")
 	check(WeaponData.shortcut_weapon_index(0) == -1, "key 0 is not a shortcut")
 	# Wheel sectors: up is zero, clockwise after that, center is dead zone.
-	check(RadialMath.radial_index(Vector2(0, -100), 7) == 0, "wheel up is sector 0")
-	check(RadialMath.radial_index(Vector2(100, 0), 7) == 2, "wheel right sector")
-	check(RadialMath.radial_index(Vector2(0, 100), 7) == 4, "wheel down sector")
-	check(RadialMath.radial_index(Vector2(-100, 0), 7) == 5, "wheel left sector")
-	check(RadialMath.radial_index(Vector2(3, -4), 7) == -1, "wheel center is dead zone")
-	for i in 7:
-		var offset := RadialMath.radial_offset_for_index(i, 7, 120.0)
-		check(RadialMath.radial_index(offset, 7) == i,
+	check(RadialMath.radial_index(Vector2(0, -100), 11) == 0, "wheel up is sector 0")
+	check(RadialMath.radial_index(Vector2(100, 0), 11) == 3, "wheel right sector")
+	check(RadialMath.radial_index(Vector2(0, 100), 11) == 6, "wheel down sector")
+	check(RadialMath.radial_index(Vector2(-100, 0), 11) == 8, "wheel left sector")
+	check(RadialMath.radial_index(Vector2(3, -4), 11) == -1, "wheel center is dead zone")
+	for i in 11:
+		var offset := RadialMath.radial_offset_for_index(i, 11, 120.0)
+		check(RadialMath.radial_index(offset, 11) == i,
 			"wheel sector %d round trips" % i)
 
 func _test_save_roundtrip() -> void:
@@ -169,3 +185,38 @@ func _test_settings() -> void:
 	check(bool(normalized["fullscreen"]), "fullscreen survives")
 	var defaults := SettingsRules.normalize_settings({})
 	check(defaults.has("sfx_volume"), "missing settings get defaults")
+
+func _test_touch_button_rects() -> void:
+	# Right side button cluster on a 1280 by 720 landscape screen.
+	var fire := Rect2(1130, 530, 112, 112)
+	var weapon := Rect2(910, 600, 88, 88)
+	var rects: Array = [fire, weapon]
+	check(TouchController.point_in_rects(Vector2(1186, 586), rects),
+		"touch starting on FIRE is claimed by the button")
+	check(TouchController.point_in_rects(Vector2(954, 644), rects),
+		"touch starting on WEAPON is claimed by the button")
+	check(not TouchController.point_in_rects(Vector2(900, 300), rects),
+		"empty right side still belongs to the camera drag")
+	check(not TouchController.point_in_rects(Vector2(1186, 586), []),
+		"no buttons means no button claim")
+
+func _test_camera_collision_math() -> void:
+	var pivot := Vector3(0, 1.6, 0)
+	var desired := Vector3(0, 1.6, 5.7)
+	check(MovementRules.camera_position_before_hit(pivot, desired,
+		Vector3.ZERO, false) == desired,
+		"camera keeps desired position with no hit")
+	check(MovementRules.camera_position_before_hit(pivot, desired,
+		Vector3(0, 1.6, 9.0), true) == desired,
+		"camera ignores hits past the desired position")
+	var pulled := MovementRules.camera_position_before_hit(pivot, desired,
+		Vector3(0, 1.6, 3.0), true)
+	check_near(pulled.z, 2.78, "camera stops one margin before the facade")
+	check_near(pulled.x, 0.0, "camera pull back stays on the pivot ray")
+	var tight := MovementRules.camera_position_before_hit(pivot, desired,
+		Vector3(0, 1.6, 0.3), true)
+	check_near(tight.z, 0.35, "camera keeps minimum distance from the head")
+	var diagonal := MovementRules.camera_position_before_hit(pivot,
+		Vector3(3.0, 1.6, 4.0), Vector3(1.5, 1.6, 2.0), true)
+	check_near(diagonal.distance_to(pivot), 2.28,
+		"diagonal camera pull back measures along the ray")

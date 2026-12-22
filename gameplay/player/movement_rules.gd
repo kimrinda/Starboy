@@ -19,6 +19,29 @@ static func camera_right(cam_yaw: float) -> Vector3:
 	return Vector3(cos(cam_yaw), 0.0, -sin(cam_yaw))
 
 
+## Pulls a desired camera position back along the pivot ray so it
+## stops before a physics hit instead of entering a facade. The
+## margin keeps the near plane out of the wall, and the minimum
+## distance keeps the camera out of the hero head when a wall is
+## right behind the pivot. A hit past the desired position, or no
+## hit at all, leaves the desired position untouched.
+static func camera_position_before_hit(pivot: Vector3, desired: Vector3,
+		hit_point: Vector3, has_hit: bool, margin: float = 0.22,
+		min_distance: float = 0.35) -> Vector3:
+	if not has_hit:
+		return desired
+	var offset := desired - pivot
+	var desired_distance := offset.length()
+	if desired_distance < 0.001:
+		return desired
+	var hit_distance := pivot.distance_to(hit_point)
+	if hit_distance >= desired_distance:
+		return desired
+	var clamped := clampf(hit_distance - margin, min_distance,
+		desired_distance)
+	return pivot + offset.normalized() * clamped
+
+
 ## Wish direction in world space from camera relative input. Input y is
 ## negative when pushing forward, matching screen space stick input.
 
@@ -39,10 +62,10 @@ static func locomotion_clip(aiming: bool, input: Vector2, speed: float,
 		return "Dash"
 	if airborne:
 		return "Jump"
-	if shooting:
-		return "Shoot"
+	# Shoot and Aim are upper body overlays. They must never replace the
+	# legs, or stopping while firing leaves Walk running in place.
 	if speed < 0.4:
-		return "Aim" if aiming else "Idle"
+		return "Idle"
 	if not aiming:
 		return "Run" if speed > 4.2 else "Walk"
 	if absf(input.x) > 0.45 and absf(input.x) >= absf(input.y):
@@ -50,6 +73,82 @@ static func locomotion_clip(aiming: bool, input: Vector2, speed: float,
 	if input.y > 0.4:
 		return "Backpedal"
 	return "Walk"
+
+
+## Move a horizontal velocity toward its target with a bounded rate.
+## Acceleration and braking are finite, so starts and stops have weight,
+## but braking is fast enough that released input settles the feet.
+static func accelerate_horizontal(current: Vector3, target: Vector3,
+		rate: float, delta: float) -> Vector3:
+	var flat_current := Vector3(current.x, 0.0, current.z)
+	var flat_target := Vector3(target.x, 0.0, target.z)
+	var delta_v := flat_target - flat_current
+	var max_step := maxf(rate, 0.0) * maxf(delta, 0.0)
+	if delta_v.length() <= max_step:
+		return flat_target
+	return flat_current + delta_v.normalized() * max_step
+
+
+## Actual velocity in body space. X is right, Y is forward. Animation
+## uses this after collision, never the wished input velocity, so
+## running into a wall cannot keep the legs cycling.
+static func local_velocity(velocity: Vector3, facing_yaw_value: float) -> Vector2:
+	var forward := root_forward(facing_yaw_value)
+	var right := Vector3(-forward.z, 0.0, forward.x)
+	return Vector2(velocity.dot(right), velocity.dot(forward))
+
+
+## Lower body clip from actual post collision velocity, with hysteresis
+## at the idle boundary so a stop settles once instead of flickering.
+static func lower_locomotion_clip(aiming: bool, local_vel: Vector2,
+		airborne: bool, dashing: bool, previous_clip: String) -> String:
+	if dashing:
+		return "Dash"
+	if airborne:
+		return "Jump"
+	var speed := local_vel.length()
+	var idle_threshold := 0.48 if previous_clip in ["", "Idle"] else 0.24
+	if speed < idle_threshold:
+		return "Idle"
+	if aiming:
+		if absf(local_vel.x) > 0.55 and absf(local_vel.x) > absf(local_vel.y) * 1.12:
+			return "StrafeLeft" if local_vel.x < 0.0 else "StrafeRight"
+		if local_vel.y < -0.55:
+			return "Backpedal"
+		return "Walk" if speed < 4.4 else "Run"
+	return "Run" if speed > 4.2 else "Walk"
+
+
+## Upper body overlay, independent from the legs.
+static func upper_overlay_clip(aiming: bool, shooting: bool,
+		reloading: bool, equipping: bool) -> String:
+	if reloading:
+		return "Reload"
+	if shooting:
+		return "Shoot"
+	if equipping:
+		return "Equip"
+	if aiming:
+		return "Aim"
+	return ""
+
+
+## One crossfade step. Duration is seconds for a full A to B blend.
+static func blend_step(current: float, target: float, delta: float,
+		duration: float) -> float:
+	if duration <= 0.001:
+		return target
+	var step := maxf(delta, 0.0) / duration
+	return move_toward(current, target, step)
+
+
+## Model Y offset that puts the measured lowest sole point on the
+## ground. The clamp is generous enough for sidewalk and plaza steps,
+## but bounded so a bad ray cannot launch or bury the actor.
+static func foot_plant_offset(ground_y: float, lowest_sole_y: float,
+		plant_scale: float) -> float:
+	var limit := 0.34 * maxf(plant_scale, 0.2)
+	return clampf(ground_y - lowest_sole_y, -limit, limit)
 
 
 ## True when a target point sits inside the attack cone in front of the

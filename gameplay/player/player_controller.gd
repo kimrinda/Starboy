@@ -65,7 +65,9 @@ func _hurt_player(amount: float, from: Vector3) -> void:
 	var push = player_state.player.global_position - from
 	push.y = 0.0
 	if push.length() > 0.1:
-		player_state.player.position += push.normalized() * 2.2
+		# Knockback as velocity, not a teleport into a wall.
+		player_state.horizontal_velocity += push.normalized() * 9.0
+		player_state.player.position += push.normalized() * 0.35
 	if player_state.player_hp <= 0.0:
 		_die()
 

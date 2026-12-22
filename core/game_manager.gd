@@ -12,6 +12,7 @@ var menu_controller: Node
 var monster_controller: Node
 var monster_ai: Node
 var monster_combat: Node
+var monster_destruction: Node
 var player_movement: Node
 var npc_controller: Node
 var npc_ai: Node
@@ -39,6 +40,7 @@ func setup(dependencies: Dictionary) -> void:
 	monster_controller = dependencies["monster"]
 	monster_ai = dependencies["monster_ai"]
 	monster_combat = dependencies["monster_combat"]
+	monster_destruction = dependencies.get("monster_destruction")
 	player_movement = dependencies["movement"]
 	npc_controller = dependencies["npc"]
 	npc_ai = dependencies["npc_ai"]
@@ -325,6 +327,11 @@ func _physics_process(delta: float) -> void:
 	player_movement._update_player(delta)
 	_update_pickups(delta)
 	monster_ai._update_monster(delta)
+	# Resolve leg contact after the monster moves too, so a walking
+	# leg cannot overlap the hero for a rendered frame.
+	player_movement._apply_actor_collision()
+	if monster_destruction != null:
+		monster_destruction._resolve_leg_contacts(delta)
 	traffic_manager._update_cars(delta)
 	npc_controller._update_npcs(delta)
 	projectile_system._update_projectiles(delta)

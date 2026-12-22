@@ -246,7 +246,7 @@ func _build_hud() -> void:
 	weapon_box.add_child(slots)
 	for i in WeaponData.SHORTCUT_WEAPON_COUNT:
 		var slot := _label(slots, "%d %s" % [i + 1,
-			String(WeaponData.weapon(i)["name"]).split(" ")[0]], 13,
+			String(WeaponData.weapon(i).get("short_name", WeaponData.weapon(i)["name"]))], 13,
 			Color(1, 1, 1, 0.6))
 		slot.add_theme_font_size_override("font_size", 11)
 		slot_labels.append(slot)
@@ -570,7 +570,7 @@ func _refresh_slots() -> void:
 		var locked: bool = weapon_manager.has_method("is_unlocked") \
 			and not weapon_manager.is_unlocked(i)
 		slot.text = "%d %s%s" % [i + 1,
-			String(WeaponData.weapon(i)["name"]).split(" ")[0],
+			String(WeaponData.weapon(i).get("short_name", WeaponData.weapon(i)["name"])),
 			"*" if locked else ""]
 		slot.add_theme_color_override("font_color",
 			Color(1.0, 0.85, 0.3) if i == weapon_manager.weapon_index \
@@ -652,7 +652,7 @@ func _update_hud(delta: float) -> void:
 		crosshair.visible = crosshair_visible
 		crosshair.tick(delta)
 		var current_weapon := WeaponData.weapon(weapon_manager.weapon_index)
-		crosshair.set_scope(bool(player_state.aiming) and String(current_weapon["id"]) == "sniper")
+		crosshair.set_scope(bool(player_state.aiming) and String(current_weapon["id"]) in ["sniper", "railgun"])
 	# Ammo can change on a shot, so it stays on the fast path but cached.
 	var magazine := int(weapon["magazine"])
 	var reserve := int(weapon_manager.reserve_ammo[weapon_manager.weapon_index]) \
@@ -663,6 +663,10 @@ func _update_hud(delta: float) -> void:
 	if String(weapon["id"]) == "laser":
 		ammo_text += "  HEAT %d%%%s" % [int(weapon_manager.heat),
 			" VENTING" if weapon_manager.overheated else ""]
+	if String(weapon["id"]) == "minigun":
+		ammo_text += "  SPIN %d%%" % int(clampf(weapon_manager.spin_time / WeaponData.MINIGUN_SPIN_TIME, 0.0, 1.0) * 100.0)
+	if monster_controller.chill_stacks > 0:
+		ammo_text += "  CHILL x%d" % int(monster_controller.chill_stacks)
 	var charge: float = weapon_manager.charge_fraction() \
 		if weapon_manager.has_method("charge_fraction") else 0.0
 	if charge > 0.02:

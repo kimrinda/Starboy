@@ -43,17 +43,21 @@ func _build_npcs() -> void:
 		root.position = Vector3(side * game_state.rng.randf_range(10.6, 13.4),
 			0.1, float(spawn_z[i % spawn_z.size()])
 			+ game_state.rng.randf_range(-3.0, 3.0))
-		var entry := {
-			"root": root, "arms": npc.get("arms", []),
-			"legs": npc.get("legs", []),
-			"glb": npc.get("glb", false), "anim": npc.get("anim"),
-			"anim_tree": npc.get("anim_tree"), "model": npc.get("model"),
-			"skeleton": npc.get("skeleton"),
-			"rig_runtime": npc.get("rig_runtime"),
-			"lower_clip": npc.get("lower_clip", ""),
-			"upper_clip": npc.get("upper_clip", ""),
-			"blend_target": 0.0, "upper_until_msec": 0,
-			"weapon_hand_weight": 0.62, "grounded": true,
+		# The controller entry IS the factory parts dictionary, not a
+		# copy of it. ActorRigRuntime holds a reference to the parts
+		# dictionary and reads upper_clip, blend_target and
+		# upper_until_msec from it every frame, while play_clip and
+		# play_upper write those keys on the dictionary they are given.
+		# Copying the values into a second dictionary split the state:
+		# Phone, Chat, Wave and Point set the Upper animation node but
+		# the runtime kept reading blend_target 0 from the factory
+		# dictionary, so the upper body blend never rose.
+		var entry: Dictionary = npc
+		entry.merge({
+			"blend_target": float(npc.get("blend_target", 0.0)),
+			"upper_until_msec": int(npc.get("upper_until_msec", 0)),
+			"weapon_hand_weight": float(npc.get("weapon_hand_weight", 0.62)),
+			"grounded": bool(npc.get("grounded", true)),
 			"foot_plant_far_skip": true,
 			"phone": npc.get("phone"), "side": side,
 			"lane": game_state.rng.randf_range(10.7, 13.7),
@@ -70,7 +74,7 @@ func _build_npcs() -> void:
 			"escape_timer": 0.0, "escape_direction": Vector3.ZERO,
 			"counted": false, "home_position": root.position,
 			"home_side": side, "queued": false, "variant": i % 5,
-		}
+		}, true)
 		npc_ai._npc_pick_target(entry, true)
 		npcs.append(entry)
 		destruction_registry.destructibles.append({
@@ -274,8 +278,11 @@ func _update_npc(npc: Dictionary, delta: float) -> void:
 	if speed > 0.0 and desired.length() > 0.01:
 		npc_navigation._npc_steer(npc, desired, speed, delta)
 	else:
-		npc["velocity"] = Vector3.ZERO
+		var velocity := MovementRules.accelerate_horizontal(
+			npc.get("velocity", Vector3.ZERO), Vector3.ZERO, 8.0, delta)
+		npc["velocity"] = velocity
 		if npc_state != "inside":
+			root.position += velocity * delta
 			root.position.y = 0.1
 	_animate_npc(npc, clip, speed, delta)
 
@@ -283,14 +290,20 @@ func _update_npc(npc: Dictionary, delta: float) -> void:
 func _animate_npc(npc: Dictionary, clip: String, speed: float,
 		delta: float) -> void:
 	if bool(npc.get("glb", false)):
+		var actual_speed := (npc.get("velocity", Vector3.ZERO) as Vector3).length()
+		npc["grounded"] = String(npc["state"]) not in ["inside", "fallen"]
 		if clip in ActorFactory.UPPER_CLIPS:
-			ActorFactory.play_clip(npc, "Walk" if speed > 0.05 else "Idle",
-				clampf(speed / 1.45, 0.65, 1.7))
+			ActorFactory.play_clip(npc, "Walk" if actual_speed > 0.35 else "Idle",
+				clampf(actual_speed / 1.45, 0.65, 1.7) if actual_speed > 0.35 else 1.0)
 			ActorFactory.play_upper(npc, clip, 1.0)
 		else:
+			ActorFactory.clear_upper(npc)
+			var lower := clip
+			if clip in ["Walk", "Run", "Panic"] and actual_speed < 0.28:
+				lower = "Idle"
 			var authored := 3.35 if clip == "Panic" else 2.8 if clip == "Run" else 1.45
-			ActorFactory.play_clip(npc, clip,
-				clampf(speed / authored, 0.65, 1.7) if speed > 0.05 else 1.0)
+			ActorFactory.play_clip(npc, lower,
+				clampf(actual_speed / authored, 0.65, 1.7) if actual_speed > 0.28 else 1.0)
 		return
 	var phase := float(npc["phase"])
 	var arms: Array = npc["arms"]

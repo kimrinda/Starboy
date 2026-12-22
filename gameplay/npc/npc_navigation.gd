@@ -66,14 +66,20 @@ func _npc_steer(npc: Dictionary, desired: Vector3, speed: float, delta: float) -
 		npc["stuck_anchor"] = root.position
 	if steer.length() < 0.01:
 		steer = desired
-	var velocity := steer.normalized() * speed
+	var target_velocity := steer.normalized() * speed
+	var accel := 10.0 if String(npc["state"]) == "panic" else 6.5
+	var velocity := MovementRules.accelerate_horizontal(
+		npc.get("velocity", Vector3.ZERO), target_velocity, accel, delta)
 	npc["velocity"] = velocity
 	root.position += velocity * delta
 	# District bounds: cross streets, alleys and side roads are real
 	# walking space now, not a facade clamp at the avenue wall.
 	root.position.x = clampf(root.position.x, -46.0, 46.0)
 	root.position.z = clampf(root.position.z, -166.0, 166.0)
-	root.rotation.y = lerp_angle(root.rotation.y, MovementRules.facing_yaw(velocity),
-		1.0 - exp(-9.0 * delta))
-	npc["phase"] = float(npc["phase"]) + delta * (4.0 + speed * 2.6)
-	root.position.y = 0.1 + absf(sin(float(npc["phase"]))) * 0.05
+	if velocity.length() > 0.12:
+		root.rotation.y = lerp_angle(root.rotation.y,
+			MovementRules.facing_yaw(velocity), 1.0 - exp(-9.0 * delta))
+	npc["phase"] = float(npc["phase"]) + delta * (2.0 + velocity.length() * 2.6)
+	# No root bob: the clip owns pelvis motion and foot planting owns
+	# ground contact. Root bob was sinking and floating the shoes.
+	root.position.y = 0.1

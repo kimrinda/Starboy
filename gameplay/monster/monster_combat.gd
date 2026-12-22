@@ -136,6 +136,13 @@ func _damage_monster(base_damage: float, zone: String, point: Vector3,
 		game_state.act_index, core_exposed)
 	damage *= MonsterCombatRules.adaptation_multiplier(weapon_id,
 		monster_controller.adapted_weapon, monster_controller.adapt_timer)
+	if weapon_id == "cryo":
+		monster_controller.chill_stacks = mini(
+			monster_controller.chill_stacks + 1, WeaponData.CRYO_MAX_STACKS)
+		monster_controller.chill_timer = 4.5
+	elif weapon_id != "":
+		damage *= WeaponData.brittle_damage_multiplier(
+			monster_controller.chill_stacks)
 	if monster_controller.monster_state == "retreat":
 		damage *= 0.15
 	if zone == "core" and core_exposed:
@@ -174,6 +181,8 @@ func _damage_monster(base_damage: float, zone: String, point: Vector3,
 	game_state.add_score(int(gated * (0.35 if zone == "core" and core_exposed else 0.12)))
 	if monster_controller.monster_hurt_timer <= 0.0:
 		monster_controller.monster_hurt_timer = 0.55
+	monster_controller.last_hurt_part = wound
+	monster_controller.hurt_part_timer = 0.55
 	match MonsterCombatRules.wound_reaction(wound):
 		"blind_flinch", "flinch":
 			monster_controller.head_flinch_timer = 0.7

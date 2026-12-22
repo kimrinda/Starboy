@@ -14,8 +14,10 @@ var model: Node3D
 var base_model_y := 0.0
 var secondary: Array = []
 var foot_indices: Array = []
+var toe_indices: Array = []
 var foot_plant_enabled := true
 var ankle_height := 0.08
+var toe_height := 0.06
 var plant_scale := 1.0
 var plant_offset := 0.0
 var exclude_rid := RID()
@@ -45,6 +47,7 @@ func setup(actor_parts: Dictionary, options: Dictionary) -> void:
 	foot_plant_enabled = bool(options.get("foot_plant", true))
 	plant_scale = float(options.get("plant_scale", 1.0))
 	ankle_height = float(options.get("ankle_height", 0.08))
+	toe_height = float(options.get("toe_height", ankle_height * 0.72))
 	exclude_rid = options.get("exclude_rid", RID())
 	weapon_holder = options.get("weapon_holder", null)
 	weapon_attachment = options.get("weapon_attachment", null)
@@ -69,6 +72,10 @@ func setup(actor_parts: Dictionary, options: Dictionary) -> void:
 			var idx := skeleton.find_bone(bone_name)
 			if idx >= 0:
 				foot_indices.append(idx)
+		for bone_name in ["Toe.L", "Toe.R"]:
+			var toe_idx := skeleton.find_bone(bone_name)
+			if toe_idx >= 0:
+				toe_indices.append(toe_idx)
 
 
 func _ready() -> void:
@@ -93,6 +100,7 @@ func _process(delta: float) -> void:
 	_last_yaw = global_rotation.y
 	_update_blend(delta)
 	_update_secondary(delta, accel, yaw_rate)
+	_update_look_and_flinch(delta)
 	_update_foot_plant(delta)
 	_sync_weapon(delta)
 	_sync_weak_points()
@@ -108,11 +116,24 @@ func _update_blend(delta: float) -> void:
 		parts["upper_clip"] = ""
 		parts["blend_target"] = 0.0
 		parts["weapon_hand_weight"] = 0.62
+	# Lower and upper A/B crossfades advance here, after the tree, so
+	# clip switches ease pose to pose instead of snapping.
+	var lower_current := float(parts.get("lower_blend", 0.0))
+	var lower_next := MovementRules.blend_step(lower_current,
+		float(parts.get("lower_blend_target", 0.0)), delta,
+		float(parts.get("lower_blend_duration", 0.18)))
+	parts["lower_blend"] = lower_next
+	tree.set("parameters/LowerMix/blend_amount", lower_next)
+	var upper_current := float(parts.get("upper_blend", 0.0))
+	var upper_next := MovementRules.blend_step(upper_current,
+		float(parts.get("upper_blend_target", 0.0)), delta,
+		float(parts.get("upper_blend_duration", 0.10)))
+	parts["upper_blend"] = upper_next
+	tree.set("parameters/UpperMix/blend_amount", upper_next)
 	var target := float(parts.get("blend_target", 0.0))
 	var current := float(tree.get("parameters/Mix/blend_amount"))
 	var next := lerpf(current, target, 1.0 - exp(-14.0 * delta))
 	tree.set("parameters/Mix/blend_amount", next)
-
 
 func _joint_limits(bone_name: String) -> Vector4:
 	# x min, x max, y min, y max in radians from the animated pose.
@@ -133,6 +154,12 @@ func _joint_limits(bone_name: String) -> Vector4:
 			return Vector4(-0.26, 0.26, -0.24, 0.24)
 		"Toe.L", "Toe.R":
 			return Vector4(-0.10, 0.12, -0.05, 0.05)
+		"Spine", "Chest":
+			return Vector4(-0.045, 0.045, -0.04, 0.04)
+		"Head":
+			return Vector4(-0.035, 0.035, -0.03, 0.03)
+		"Hand.L", "Hand.R":
+			return Vector4(-0.09, 0.09, -0.07, 0.07)
 		_:
 			return Vector4(-0.18, 0.18, -0.16, 0.16)
 
@@ -196,10 +223,104 @@ func _update_secondary(delta: float, accel: Vector3, yaw_rate: float) -> void:
 		entry["last_pose"] = applied
 		entry["has_last"] = true
 
+var _look_last: Dictionary = {}
+var _flinch_last: Dictionary = {}
+
+
+func _apply_bone_offset(store: Dictionary, bone_name: String,
+		offset: Quaternion) -> void:
+	var idx := skeleton.find_bone(bone_name)
+	if idx < 0:
+		return
+	var pose := skeleton.get_bone_pose_rotation(idx)
+	var base := pose
+	if store.has(bone_name):
+		var saved: Dictionary = store[bone_name]
+		if absf(pose.dot(saved["pose"])) > 0.9995:
+			base = (pose * (saved["offset"] as Quaternion).inverse()).normalized()
+	var applied := (base * offset).normalized()
+	skeleton.set_bone_pose_rotation(idx, applied)
+	store[bone_name] = {"pose": applied, "offset": offset}
+
+
+## Head tracking toward a world target plus a bounded flinch on the
+## body part that was hit. Both remove their previous offset before
+## applying the new one, so neither can accumulate or flip.
+func _update_look_and_flinch(delta: float) -> void:
+	var look_target: Vector3 = parts.get("look_target", Vector3.ZERO)
+	if look_target != Vector3.ZERO:
+		var to_target := look_target - global_position
+		to_target.y = 0.0
+		if to_target.length() > 1.0:
+			var facing := float(parts.get("facing_sign", -1.0))
+			var local := global_transform.basis.inverse() * to_target.normalized()
+			var yaw := clampf(atan2(local.x, local.z * facing), -0.42, 0.42)
+			var current: float = float(parts.get("look_yaw", 0.0))
+			current = lerpf(current, yaw, 1.0 - exp(-5.0 * delta))
+			parts["look_yaw"] = current
+			_apply_bone_offset(_look_last, "Head",
+				Quaternion(Vector3.UP, current * 0.55))
+			_apply_bone_offset(_look_last, "Neck",
+				Quaternion(Vector3.UP, current * 0.30))
+	var flinch_part := String(parts.get("flinch_part", ""))
+	var strength := float(parts.get("flinch_strength", 0.0))
+	if flinch_part != "" and strength > 0.01:
+		var bone := "Chest"
+		match flinch_part:
+			"eye", "head":
+				bone = "Head"
+			"jaw":
+				bone = "Jaw"
+			"arm_left":
+				bone = "UpperArm.R"
+			"arm_right":
+				bone = "UpperArm.L"
+			"leg_left":
+				bone = "Thigh.R"
+			"leg_right":
+				bone = "Thigh.L"
+			"core", "body":
+				bone = "Chest"
+		var shake := sin(_time * 34.0) * 0.055 * strength
+		_apply_bone_offset(_flinch_last, bone,
+			Quaternion(Vector3.RIGHT, -0.09 * strength + shake)
+			* Quaternion(Vector3.BACK, shake * 0.7))
+
+
+func _sole_points() -> Array:
+	# Measured sole probes: heel, midfoot sides and toe tip for each
+	# foot. The old code used the ankle bone origin minus a guessed
+	# height, so toe pitch during gait buried or floated the shoe.
+	var points: Array = []
+	var sole_drop := ankle_height
+	var heel_len := 0.11 * plant_scale
+	var toe_len := 0.16 * plant_scale
+	var half_width := 0.07 * plant_scale
+	for i in foot_indices.size():
+		var idx := int(foot_indices[i])
+		var foot_global: Vector3 = skeleton.global_transform \
+			* skeleton.get_bone_global_pose(idx).origin
+		var toe_global := foot_global
+		if i < toe_indices.size():
+			toe_global = skeleton.global_transform \
+				* skeleton.get_bone_global_pose(int(toe_indices[i])).origin
+		var forward := toe_global - foot_global
+		forward.y = 0.0
+		if forward.length() < 0.01:
+			forward = -global_transform.basis.z
+			forward.y = 0.0
+		forward = forward.normalized()
+		var right := Vector3(-forward.z, 0.0, forward.x)
+		points.append(foot_global - forward * heel_len + Vector3.DOWN * sole_drop)
+		points.append(foot_global + right * half_width + Vector3.DOWN * sole_drop)
+		points.append(foot_global - right * half_width + Vector3.DOWN * sole_drop)
+		points.append(toe_global + forward * toe_len + Vector3.DOWN * toe_height)
+	return points
+
+
 func _update_foot_plant(delta: float) -> void:
 	if not foot_plant_enabled or model == null or foot_indices.is_empty():
 		return
-	# Distant NPCs skip raycasts; hero and monster always plant.
 	if bool(parts.get("foot_plant_far_skip", false)) and _frame % 3 != 0:
 		return
 	var camera := get_viewport().get_camera_3d()
@@ -213,36 +334,75 @@ func _update_foot_plant(delta: float) -> void:
 	if clip in ["Jump", "Dash", "Death", "Fall"]:
 		grounded = false
 	var target_offset := 0.0
+	var correction_rate := 9.0
 	if grounded:
 		var space := get_world_3d().direct_space_state
-		var lowest_foot := INF
-		var ground_y := -INF
+		var best_gap := INF
+		var best_ground_y := -INF
+		var best_sole_y := INF
 		var ground_normal := Vector3.UP
-		for idx in foot_indices:
-			var foot_global: Vector3 = skeleton.global_transform \
-				* skeleton.get_bone_global_pose(idx).origin
-			lowest_foot = minf(lowest_foot, foot_global.y)
-			var from := foot_global + Vector3.UP * 1.4 * plant_scale
-			var to := foot_global - Vector3.UP * 1.1 * plant_scale
+		for sole in _sole_points():
+			var sole_point: Vector3 = sole
+			var from := Vector3(sole_point.x,
+				sole_point.y + 1.5 * plant_scale + 0.35, sole_point.z)
+			var to := Vector3(sole_point.x,
+				sole_point.y - 1.2 * plant_scale - 0.35, sole_point.z)
 			var query := PhysicsRayQueryParameters3D.create(from, to, 1)
+			var excludes: Array[RID] = []
 			if exclude_rid.is_valid():
-				query.exclude = [exclude_rid]
-			var hit := space.intersect_ray(query)
-			if not hit.is_empty():
-				var hit_y := float(hit["position"].y)
-				if hit_y > ground_y and absf(hit_y - global_position.y) \
-						< 0.55 * plant_scale + 0.35:
-					ground_y = hit_y
-					ground_normal = hit["normal"]
-		if ground_y > -INF and lowest_foot < INF:
-			target_offset = clampf(
-				ground_y - (lowest_foot - ankle_height),
-				-0.14 * plant_scale, 0.14 * plant_scale)
+				excludes.append(exclude_rid)
+			var hit := {}
+			# Walk past car roofs, awnings and prop tops above the
+			# actor root: the giant must plant on the road under a
+			# car, not climb onto its roof, and the hero must not
+			# plant on a sign over his head. Rooftop decks and ramps
+			# sit at root height, so they still count.
+			for attempt in 5:
+				query.exclude = excludes
+				hit = space.intersect_ray(query)
+				if hit.is_empty():
+					break
+				var candidate_y := float(hit["position"].y)
+				var candidate_normal: Vector3 = hit["normal"]
+				if candidate_normal.y > 0.65 \
+						and candidate_y <= global_position.y \
+							+ 0.35 * plant_scale + 0.25 \
+						and candidate_y >= global_position.y \
+							- 0.85 * plant_scale - 0.45:
+					break
+				excludes.append(hit["collider"].get_rid())
+				hit = {}
+			if hit.is_empty():
+				continue
+			var hit_y := float(hit["position"].y)
+			var gap := sole_point.y - hit_y
+			if gap < best_gap:
+				best_gap = gap
+				best_ground_y = hit_y
+				best_sole_y = sole_point.y
+				ground_normal = hit["normal"]
+		if best_ground_y > -INF:
+			parts["foot_lowest_sole_y"] = best_sole_y
+			parts["foot_ground_y"] = best_ground_y
+			parts["foot_gap"] = best_gap
+			var contact_band := 0.18 * plant_scale + 0.04
+			if best_gap < 0.0:
+				# Penetration always lifts, fast, on any surface.
+				target_offset = MovementRules.foot_plant_offset(
+					best_ground_y, best_sole_y, plant_scale)
+				correction_rate = 24.0
+			elif best_gap <= contact_band:
+				# Stance foot near the surface aligns to it. A swinging
+				# foot above the band is left alone, so run flight and
+				# swing clearance survive.
+				target_offset = MovementRules.foot_plant_offset(
+					best_ground_y, best_sole_y, plant_scale)
+				correction_rate = 13.0
 			_align_feet(ground_normal)
 	plant_offset = lerpf(plant_offset, target_offset,
-		1.0 - exp(-11.0 * delta))
+		1.0 - exp(-correction_rate * delta))
+	parts["foot_plant_offset"] = plant_offset
 	model.position.y = base_model_y + plant_offset
-
 
 func _align_feet(normal: Vector3) -> void:
 	var pitch := clampf(asin(clampf(normal.z, -1.0, 1.0)), -0.18, 0.18)

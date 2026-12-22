@@ -34,6 +34,8 @@ var _warned_thresholds: Dictionary = {}
 func _prepare_destructibles() -> void:
 	for entry in destruction_registry.destructibles:
 		entry["damage"] = 0.0
+		entry["visual_damage"] = 0.0
+		entry["last_impact_point"] = Vector3.ZERO
 		entry["fire_timer"] = game_state.rng.randf_range(0.0, 1.0)
 		entry["fall_direction"] = 1.0 if game_state.rng.randf() < 0.5 else -1.0
 		var node: Node3D = entry["node"]
@@ -57,6 +59,7 @@ func _damage_entry(entry: Dictionary, fraction: float, from: Vector3,
 	if before >= 1.0:
 		return
 	entry["damage"] = clampf(before + fraction, 0.0, 1.0)
+	entry["last_impact_point"] = from
 	var after := float(entry["damage"])
 	var kind := String(entry["kind"])
 	if kind == "npc":
@@ -96,24 +99,30 @@ func _damage_entry(entry: Dictionary, fraction: float, from: Vector3,
 
 func _apply_entry_visual(entry: Dictionary) -> void:
 	var node: Node3D = entry["node"]
-	var damage := float(entry["damage"])
+	var damage := float(entry.get("visual_damage", entry["damage"]))
 	var kind := String(entry["kind"])
 	var cracks := node.get_node_or_null("Cracks") as Node3D
 	var rubble := node.get_node_or_null("Rubble") as Node3D
 	if cracks != null:
-		cracks.visible = damage > 0.1
+		cracks.visible = damage > 0.06
 	if rubble != null:
-		rubble.visible = damage > 0.45
+		rubble.visible = damage > 0.32
 	match kind:
 		"building":
 			var side := float(entry.get("side", 1.0))
 			var height := float(entry.get("height", 24.0))
 			var base_rot: Vector3 = entry.get("base_rotation", Vector3.ZERO)
+			# Progressive collapse: fracture first, lean as floors fail,
+			# sink and compress only late. Visual damage trails real
+			# damage in _update_destruction_fx, so one contact hit does
+			# not teleport the whole tower into a ruin in one frame.
+			var lean_t := clampf((damage - 0.22) / 0.68, 0.0, 1.0)
+			lean_t = lean_t * lean_t * (3.0 - 2.0 * lean_t)
 			node.rotation = Vector3(base_rot.x, base_rot.y,
-				base_rot.z + side * damage * 0.15)
-			node.position.y = -maxf(damage - 0.45, 0.0) * height * 0.42
-			node.scale = Vector3(1.0, 1.0 - maxf(damage - 0.55, 0.0) * 0.85, 1.0)
-			_disable_collider(entry, damage > 0.8)
+				base_rot.z + side * lean_t * 0.16)
+			node.position.y = -maxf(damage - 0.62, 0.0) * height * 0.55
+			node.scale = Vector3(1.0, 1.0 - maxf(damage - 0.72, 0.0) * 1.05, 1.0)
+			_disable_collider(entry, damage > 0.86)
 		"road":
 			node.position.y = -damage * 0.14
 		"tree":
@@ -234,12 +243,19 @@ func restore_state(data: Dictionary) -> void:
 	for entry in destruction_registry.destructibles:
 		entry["damage"] = clampf(
 			float(damage_map.get(String(entry["id"]), 0.0)), 0.0, 1.0)
+		entry["visual_damage"] = entry["damage"]
 		_apply_entry_visual(entry)
 	_warned_thresholds = {}
 	_refresh_destruction()
 
 func _update_destruction_fx(delta: float) -> void:
 	for entry in destruction_registry.destructibles:
+		var visual := float(entry.get("visual_damage", entry["damage"]))
+		var target := float(entry["damage"])
+		if absf(visual - target) > 0.001:
+			var rate := 0.55 if String(entry["kind"]) == "building" else 1.6
+			entry["visual_damage"] = move_toward(visual, target, rate * delta)
+			_apply_entry_visual(entry)
 		var damage := float(entry["damage"])
 		if damage < 0.45 or String(entry["kind"]) == "npc":
 			continue

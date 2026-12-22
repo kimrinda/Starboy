@@ -1,12 +1,18 @@
 # Starboy architecture
 
-Version 0.5.0 keeps the 0.4.0 long run and repairs the playtest
-motion, HUD, aim, collision, vehicle, sky and plaza layers inside the
-same module boundaries. AnimationTree construction stays in
-factories/actor_factory.gd, bounded secondary motion and foot planting
-stay in factories/actor_rig_runtime.gd, crosshair drawing is isolated
-in ui/hud/crosshair.gd, and obstacle collision is built from the city
-registry instead of a second hand maintained list. Version 0.4.0 keeps the 0.3.1 modular structure and adds the long
+Version 0.6.0 keeps the same module boundaries and adds contact as a
+first class rule. Pure contact geometry lives in
+gameplay/monster/monster_contact_rules.gd: capsule push, segment to
+box contact, entry bounds, stance points and facing gates, all tested
+headless. MonsterController exposes real bone segments, MonsterAI
+walks to a stance and locks one attack at a time, and
+MonsterDestruction executes damage only when a segment reaches the
+target surface at the impact frame. Locomotion rules read actual post
+collision velocity, AnimationTree lower and upper bodies crossfade
+through A/B slots built in factories/actor_factory.gd, and sole probe
+foot planting stays in factories/actor_rig_runtime.gd. Eleven weapons
+are data in gameplay/weapons/weapon_data.gd, appended after the old
+seven so old saves keep their indexes. Version 0.4.0 keeps the 0.3.1 modular structure and adds the long
 run on top of it. The act director lives in core/game_state.gd as a
 pure state machine fed snapshots by MonsterAI, reward data lives in
 core/game_state_rules.gd, HUD timeline and grade helpers live in

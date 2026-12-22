@@ -39,6 +39,8 @@ static func build_npc(parent: Node3D, rng: RandomNumberGenerator,
 					["Bag", 0.9, 1.0], ["Backpack", 0.55, 0.65],
 					["HairTail", 1.0, 1.1], ["CapBrim", 0.5, 0.6],
 					["Hand.L", 0.35, 0.4], ["Hand.R", 0.35, 0.4],
+					["Spine", 0.16, 0.18], ["Chest", 0.20, 0.22],
+					["Head", 0.10, 0.12],
 				],
 				"plant_scale": 1.0, "ankle_height": 0.08,
 			})

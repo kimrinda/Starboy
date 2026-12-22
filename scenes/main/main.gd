@@ -139,13 +139,17 @@ func _run_capture_if_requested() -> bool:
 			player_state.cam_yaw = 0.18
 			player_state.player.position = Vector3(3.0, 0.2, 24.0)
 			monster.monster_root.position = Vector3(-2.0, 0.0, -8.0)
+		"contact":
+			player_state.cam_yaw = -0.55
+			player_state.player.position = Vector3(-2.0, 0.2, 16.0)
+			monster.monster_root.position = Vector3(9.6, 0.0, -6.0)
 		_:
 			player_state.cam_yaw = 0.08
 	player_state.cam_pitch = -0.05
 	player_state.player.rotation.y = MovementRules.facing_yaw(
 		MovementRules.camera_forward(player_state.cam_yaw))
 	await get_tree().create_timer(1.2).timeout
-	if capture_view not in ["fountain", "vehicle", "locomotion"]:
+	if capture_view not in ["fountain", "vehicle", "locomotion", "contact"]:
 		monster.monster_root.position = Vector3(0.0, 0.0, -34.0)
 	monster.monster_root.rotation = Vector3.ZERO
 	monster.monster_target = {}
@@ -185,6 +189,33 @@ func _run_capture_if_requested() -> bool:
 		for parts in [player_state.player_parts, monster.monster, npc_parts]:
 			(parts["anim_tree"] as AnimationTree).advance(0.34)
 		await get_tree().create_timer(0.25).timeout
+	elif capture_view == "contact":
+		# Staging proof of contact gated destruction: stance, facing,
+		# attack pose at impact time, then the real execute path.
+		monster.monster_root.position = Vector3(9.6, 0.0, -6.0)
+		monster.monster_root.rotation.y = PI * 0.5
+		ActorFactory.play_clip(monster.monster, "Attack", 1.0)
+		var contact_runtime: Node = monster.monster.get("rig_runtime", null)
+		if contact_runtime != null:
+			contact_runtime._update_blend(0.35)
+		(monster.monster["anim_tree"] as AnimationTree).advance(0.66)
+		var building_entry: Dictionary = {}
+		for entry in dependencies["registry"].destructibles:
+			if String(entry.get("kind", "")) == "building" \
+					and float(entry.get("position", Vector3.ZERO).x) > 0.0 \
+					and absf(float(entry.get("position", Vector3.ZERO).z) + 6.0) < 14.0:
+				building_entry = entry
+				break
+		if not building_entry.is_empty():
+			var building_pos: Vector3 = dependencies["destruction"] \
+				._entry_position(building_entry)
+			monster.monster_root.position = Vector3(9.6, 0.0, building_pos.z)
+			player_state.player.position = Vector3(-3.0, 0.2, building_pos.z - 30.0)
+			player_state.cam_yaw = PI - 0.12
+			dependencies["monster_destruction"]._execute_smash(
+				{"entry": building_entry})
+		state.state = "paused"
+		await get_tree().create_timer(0.3).timeout
 	elif capture_view == "fountain":
 		state.state = "paused"
 		await get_tree().create_timer(0.35).timeout

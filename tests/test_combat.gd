@@ -11,12 +11,14 @@ func _init() -> void:
 	_test_splash()
 	_test_weapon_feel_profiles()
 	_test_wounds_and_roar()
-	finish("COMBAT", 116)
+	_test_aim_spread()
+	_test_heavy_weapons()
+	finish("COMBAT", 188)
 
 
 func _test_weapon_data() -> void:
-	check(WeaponData.weapon_count() == 7, "seven weapons on the wheel")
-	var expected_ids := ["bazooka", "laser", "rocket", "sniper", "shotgun", "bow", "sword"]
+	check(WeaponData.weapon_count() == 11, "eleven weapons on the wheel")
+	var expected_ids := ["bazooka", "laser", "rocket", "sniper", "shotgun", "bow", "sword", "minigun", "grenade", "railgun", "cryo"]
 	for i in WeaponData.weapon_count():
 		var weapon := WeaponData.weapon(i)
 		check(String(weapon["id"]) == expected_ids[i],
@@ -115,3 +117,75 @@ func _test_wounds_and_roar() -> void:
 	check(float(roar["alarm_radius"]) > 40.0, "roar sets off car alarms")
 	check((roar["audio"] as Array).size() >= 4, "roar audio is layered")
 	check(Synth.profile_layer_count("roar") >= 4, "roar synth is layered")
+
+func _test_aim_spread() -> void:
+	# Precision weapons land exactly on the crosshair while aiming.
+	for weapon_id in ["sniper", "laser", "bow", "bazooka", "railgun"]:
+		var weapon := WeaponData.weapon(
+			WeaponData.weapon_index_for_id(weapon_id))
+		check_near(WeaponData.effective_spread_deg(weapon, true), 0.0,
+			"aimed %s has zero spread" % weapon_id)
+	# Hip fire keeps the listed spread for the same weapons.
+	var laser := WeaponData.weapon(WeaponData.weapon_index_for_id("laser"))
+	check(WeaponData.effective_spread_deg(laser, false) > 0.0,
+		"hip fire laser keeps its spread")
+	var bazooka := WeaponData.weapon(
+		WeaponData.weapon_index_for_id("bazooka"))
+	check(WeaponData.effective_spread_deg(bazooka, false) > 0.0,
+		"hip fire bazooka keeps its spread")
+	# Shotgun pellets and the homing rocket keep spread while aiming.
+	var shotgun := WeaponData.weapon(
+		WeaponData.weapon_index_for_id("shotgun"))
+	check_near(WeaponData.effective_spread_deg(shotgun, true),
+		float(shotgun["spread_deg"]),
+		"aimed shotgun keeps its pellet cone")
+	var rocket := WeaponData.weapon(WeaponData.weapon_index_for_id("rocket"))
+	check_near(WeaponData.effective_spread_deg(rocket, true),
+		float(rocket["spread_deg"]),
+		"aimed rocket keeps its launch wobble")
+	check(WeaponData.effective_spread_deg({}, true) == 0.0,
+		"missing weapon data spreads nothing")
+
+
+func _test_heavy_weapons() -> void:
+	for weapon_id in ["minigun", "grenade", "railgun", "cryo"]:
+		var index := WeaponData.weapon_index_for_id(weapon_id)
+		check(index >= 7, "%s appended after old save indexes" % weapon_id)
+		check(not WeaponData.is_starter(weapon_id), "%s starts locked" % weapon_id)
+		check(String(WeaponData.weapon(index).get("short_name", "")).length() <= 8,
+			"%s radial label stays short" % weapon_id)
+		check(WeaponData.sustained_dps(index) > 35.0,
+			"%s sustained damage is worth a slot" % weapon_id)
+	check(not WeaponData.minigun_ready(0.2), "minigun cannot fire before spin up")
+	check(WeaponData.minigun_ready(WeaponData.MINIGUN_SPIN_TIME),
+		"minigun fires after spin up")
+	check(WeaponData.charge_multiplier("railgun", 0.0) < 0.7,
+		"railgun tap shot is weak")
+	check(WeaponData.charge_multiplier("railgun", 1.0) > 1.3,
+		"railgun full charge pays off")
+	check(WeaponData.chill_speed_multiplier(5) < 0.82,
+		"full chill slows the monster")
+	check(WeaponData.brittle_damage_multiplier(5) > 1.14,
+		"full chill makes parts brittle")
+	check(DestructionCalculator.collateral_damage("grenade", 0.0, 6.5) > 0.2,
+		"grenade splash can hurt the city")
+	check(DestructionCalculator.collateral_damage("cryo", 0.0, 1.4) < 0.02,
+		"cryo collateral stays tiny")
+	check(MonsterCombatRules.weapon_wound_multiplier("cryo", "leg_left") > 1.1,
+		"cryo hunts legs")
+	check(MonsterCombatRules.weapon_wound_multiplier("railgun", "eye") > 1.2,
+		"railgun hunts weak points")
+	var first_choices := GameStateRules.reward_choices("unlock_choice_1",
+		["bazooka", "laser", "sword"])
+	check("unlock_minigun" in first_choices and "unlock_grenade" in first_choices,
+		"first reward offers new heavy weapons")
+	var second_choices := GameStateRules.reward_choices("unlock_choice_2",
+		["bazooka", "laser", "sword", "minigun"])
+	check("unlock_railgun" in second_choices and "unlock_cryo" in second_choices,
+		"second unlock offers railgun and cryo")
+	var build_choices := GameStateRules.reward_choices("build_choice_1",
+		["bazooka", "laser", "sword", "minigun", "grenade", "railgun"])
+	check("unlock_cryo" in build_choices,
+		"skipped heavy weapon returns in a build choice")
+	check(MonsterCombatRules.adaptation_target({"minigun": 1600.0}) == "minigun",
+		"monster can adapt to a new heavy weapon")

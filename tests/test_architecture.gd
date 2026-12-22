@@ -8,19 +8,19 @@ func _init() -> void:
 	_test_orientation_contract()
 	_test_lighting_quality()
 	_test_architecture()
-	finish("ARCHITECTURE", 124)
+	finish("ARCHITECTURE", 125)
 
 
 func _test_version_compare() -> void:
-	check(GameStateRules.VERSION == "0.5.0", "current version is 0.5.0")
+	check(GameStateRules.VERSION == "0.6.0", "current version is 0.6.0")
 	check(UpdateVersion.compare_versions("0.2.0", "0.2.0") == 0, "equal versions")
 	check(UpdateVersion.compare_versions("v0.3.0", "0.2.0") == 1, "newer minor wins")
 	check(UpdateVersion.compare_versions("0.2.0", "0.10.0") == -1,
 		"numeric compare, not string compare")
 	check(UpdateVersion.compare_versions("1.0.0", "0.9.9") == 1, "major wins")
-	check(UpdateVersion.is_newer_version("v0.5.1", GameStateRules.VERSION),
+	check(UpdateVersion.is_newer_version("v0.6.1", GameStateRules.VERSION),
 		"patch release is an update")
-	check(not UpdateVersion.is_newer_version("v0.5.0", GameStateRules.VERSION),
+	check(not UpdateVersion.is_newer_version("v0.6.0", GameStateRules.VERSION),
 		"same release is not an update")
 	check(not UpdateVersion.is_newer_version("v0.1.0", GameStateRules.VERSION),
 		"older release is not an update")
@@ -59,7 +59,9 @@ func _test_orientation_contract() -> void:
 	check(MovementRules.locomotion_clip(false, Vector2(0, -1), 7.0, true, false,
 		false) == "Jump", "jump clip")
 	check(MovementRules.locomotion_clip(true, Vector2.ZERO, 0.0, false, false,
-		true) == "Shoot", "shoot clip")
+		true) == "Idle", "shooting still settles legs to Idle")
+	check(MovementRules.upper_overlay_clip(true, true, false, false) == "Shoot",
+		"shoot clip is an upper body overlay")
 	# Monster visual forward follows its +Z root with no child flip.
 	for yaw in [0.0, 1.2, PI, -0.8]:
 		var visual := MovementRules.visual_forward(yaw, MovementRules.MONSTER_MODEL_CHILD_YAW)
@@ -119,7 +121,7 @@ func _test_architecture() -> void:
 			"res://ui/hud/hud_controller.gd", "res://systems/save/save_manager.gd",
 			"res://systems/updates/update_manager.gd", "res://factories/actor_factory.gd"]:
 		check(FileAccess.file_exists(path), "module exists: %s" % path)
-	check(GameStateRules.VERSION == "0.5.0", "version is 0.5.0")
+	check(GameStateRules.VERSION == "0.6.0", "version is 0.6.0")
 	var old_save = SaveFormat.deserialize_run(
 		JSON.stringify({"version": "0.3.0", "weapon_index": 2, "monster_hp": 3000.0}))
 	check(String(old_save.get("version", "")) == "0.3.0", "0.3.0 save version is preserved")

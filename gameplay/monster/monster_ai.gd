@@ -48,32 +48,46 @@ func _pick_monster_target() -> void:
 	var best_score := 1e9
 	var act_district := String(game_state.current_act()["district"])
 	var bounds := GameStateRules.district_bounds(act_district)
+	var monster_pos: Vector3 = monster_controller.monster_root.position
 	for entry in destruction_registry.destructibles:
 		var kind := String(entry["kind"])
-		if kind == "npc" or float(entry["damage"]) > 0.92:
+		if kind in ["npc", "road"] or float(entry["damage"]) > 0.92:
 			continue
-		var pos = destruction_manager._entry_position(entry)
-		var dist = monster_controller.monster_root.position.distance_to(pos)
-		var score = dist
+		var pos: Vector3 = destruction_manager._entry_position(entry)
+		# Reachable targets only. Side road cars and far props are
+		# never smashed from an avenue stance shadow.
+		if absf(pos.x) > 16.5:
+			continue
+		if kind == "car":
+			var car: Dictionary = entry.get("car", {})
+			if float(car.get("current_speed", 0.0)) > 3.5:
+				continue
+		if kind == "prop" and monster_pos.distance_to(pos) > 26.0:
+			continue
+		var stance := MonsterContactRules.stance_point(entry, pos, monster_pos)
+		var score := monster_pos.distance_to(stance)
 		if kind == "building":
-			score -= 26.0
+			score -= 30.0
 		elif kind == "car":
-			score -= 8.0
+			score -= 7.0
 		elif kind == "tree":
-			score -= 4.0
-		# The act district is where the fight is. Targets there win unless
-		# something else is dramatically closer.
+			score -= 3.0
 		if pos.z >= float(bounds["z_min"]) and pos.z < float(bounds["z_max"]):
-			score -= 55.0
-		score += game_state.rng.randf_range(0.0, 14.0)
+			score -= 42.0
+		score += game_state.rng.randf_range(0.0, 10.0)
 		if score < best_score:
 			best_score = score
 			best = entry
 	monster_controller.monster_target = best
+	monster_controller.target_age = 0.0
+	monster_controller.stall_timer = 0.0
+	monster_controller.target_anchor = monster_pos
+
 
 func _monster_attack_point(entry: Dictionary) -> Vector3:
-	var pos = destruction_manager._entry_position(entry)
-	return Vector3(clampf(pos.x, -8.5, 8.5), 0.0, pos.z)
+	var pos: Vector3 = destruction_manager._entry_position(entry)
+	return MonsterContactRules.stance_point(entry, pos,
+		monster_controller.monster_root.position)
 
 # --- Run director execution -------------------------------------------------------
 
@@ -303,6 +317,12 @@ func _update_monster(delta: float) -> void:
 		_run_director(delta)
 	monster_destruction._update_pending_impacts(delta)
 	monster_controller.monster_hurt_timer = maxf(monster_controller.monster_hurt_timer - delta, 0.0)
+	monster_controller.hurt_part_timer = maxf(monster_controller.hurt_part_timer - delta, 0.0)
+	if monster_controller.chill_timer > 0.0:
+		monster_controller.chill_timer -= delta
+		if monster_controller.chill_timer <= 0.0:
+			monster_controller.chill_stacks = maxi(monster_controller.chill_stacks - 1, 0)
+			monster_controller.chill_timer = 2.2 if monster_controller.chill_stacks > 0 else 0.0
 	monster_controller.attack_timer = maxf(monster_controller.attack_timer - delta, 0.0)
 	monster_controller.action_timer = maxf(monster_controller.action_timer - delta, 0.0)
 	monster_controller.ground_speed = 0.0
@@ -358,49 +378,70 @@ func _update_monster(delta: float) -> void:
 		monster_controller._pose_monster(delta, false)
 		return
 	var consequences: Dictionary = monster_controller.consequences()
-	var to_player = player_state.player.global_position - monster_controller.monster_root.position
+	var to_player: Vector3 = player_state.player.global_position - monster_controller.monster_root.position
 	to_player.y = 0.0
 	var player_distance: float = to_player.length()
-	# Provocation flips the target from city to player and back.
-	if MonsterCombatRules.provoked(monster_controller.recent_damage,
-			player_distance, monster_controller.phase) \
-			and player_state.respawn_timer <= 0.0:
-		if not monster_controller.aggro_player:
-			hud_controller.show_message("It is coming for you.", 2.0)
-		monster_controller.aggro_player = true
-	elif player_distance > 68.0 or player_state.respawn_timer > 0.0:
-		monster_controller.aggro_player = false
-	# Bite scheduling: damage lands on the jaw impact frame.
-	if monster_controller.monster_state == "walk" and monster_controller.bite_timer <= 0.0:
-		var facing := MovementRules.monster_forward(monster_controller.monster_root.rotation.y)
-		if player_distance < 13.0 and player_distance > 0.1 \
-				and facing.dot(to_player.normalized()) > 0.55:
+	monster_controller.look_target = player_state.player.global_position + Vector3(0, 1.4, 0)
+	# Provocation flips the target from city to player and back, but
+	# never interrupts a locked windup. A scheduled smash lands or
+	# whiffs on its contact frame before behavior changes.
+	if not monster_controller.attack_locked:
+		if MonsterCombatRules.provoked(monster_controller.recent_damage,
+				player_distance, monster_controller.phase) \
+				and player_state.respawn_timer <= 0.0:
+			if not monster_controller.aggro_player:
+				hud_controller.show_message("It is coming for you.", 2.0)
+			monster_controller.aggro_player = true
+		elif player_distance > 68.0 or player_state.respawn_timer > 0.0:
+			monster_controller.aggro_player = false
+	# Bite scheduling: jaw contact is rechecked on the impact frame.
+	if monster_controller.monster_state == "walk" \
+			and not monster_controller.attack_locked \
+			and monster_controller.bite_timer <= 0.0:
+		var facing_dot := MonsterContactRules.facing_dot(
+			monster_controller.monster_root.rotation.y,
+			monster_controller.monster_root.position,
+			player_state.player.global_position)
+		if player_distance < 12.0 and player_distance > 0.1 and facing_dot > 0.55:
 			monster_controller.bite_timer = 2.6 \
 				* float(consequences["bite_cooldown_multiplier"]) \
 				* MonsterCombatRules.phase_attack_cooldown_multiplier(monster_controller.phase)
 			monster_controller.attack_timer = 0.9
 			audio_manager.play_sound("roar", -8.0, 1.35)
 			monster_destruction.schedule_bite()
-	# Thrown cars in phase 2 and later, aimed at a player keeping distance.
+	# Thrown cars only when a hand can truly grab one. No teleporting
+	# a car from thirty meters away into the claw.
 	if monster_controller.phase >= 2 \
 			and monster_controller.monster_state == "walk" \
+			and not monster_controller.attack_locked \
 			and monster_controller.throw_cooldown <= 0.0 \
 			and player_distance > 18.0 and player_distance < 72.0 \
-			and player_state.respawn_timer <= 0.0:
+			and player_state.respawn_timer <= 0.0 \
+			and monster_destruction.has_throwable_car():
 		monster_controller.throw_cooldown = MonsterCombatRules.THROW_COOLDOWN \
 			* MonsterCombatRules.phase_attack_cooldown_multiplier(monster_controller.phase)
 		monster_controller.attack_timer = 1.1
 		monster_controller.action_clip = "Throw"
 		monster_controller.action_timer = 1.25
 		monster_destruction.schedule_throw()
-	monster_controller.monster_target_timer -= delta
-	if monster_controller.monster_target.is_empty() or float(monster_controller.monster_target.get("damage", 1.0)) > 0.92 \
-			or monster_controller.monster_target_timer <= 0.0:
-		_pick_monster_target()
-		monster_controller.monster_target_timer = 6.0
-	monster_controller.smash_timer -= delta
-	var move_dir := Vector3(0, 0, monster_controller.monster_direction)
+	# Target retention: keep working one reachable target until it is
+	# destroyed, times out, or the approach stalls. No six second
+	# repick abandoning a half crushed building mid windup.
+	monster_controller.target_age += delta
+	if not monster_controller.attack_locked:
+		if not monster_controller.advance_target.is_empty() \
+				and float(monster_controller.advance_target.get("damage", 1.0)) <= 0.92:
+			monster_controller.monster_target = monster_controller.advance_target
+		elif monster_controller.monster_target.is_empty() \
+				or float(monster_controller.monster_target.get("damage", 1.0)) > 0.92 \
+				or monster_controller.target_age > 16.0:
+			monster_controller.advance_target = {}
+			_pick_monster_target()
+	monster_controller.smash_timer -= delta * WeaponData.chill_speed_multiplier(monster_controller.chill_stacks)
+	var move_dir := Vector3.ZERO
+	var move_speed_scale := 1.0
 	var in_range := false
+	var face_target := Vector3.ZERO
 	var retreating: bool = monster_controller.monster_state == "retreat"
 	if retreating:
 		monster_controller.retreat_timer -= delta
@@ -413,32 +454,65 @@ func _update_monster(delta: float) -> void:
 			monster_controller.monster_target = {}
 			monster_combat._monster_roar(0.85, "return")
 			hud_controller.show_message("It is back. " + game_state.objective_text(), 3.0)
-	elif monster_controller.aggro_player and player_distance > 9.0:
-		move_dir = to_player.normalized()
-	elif not monster_controller.monster_target.is_empty():
-		var attack_point := _monster_attack_point(monster_controller.monster_target)
-		var to_point = attack_point - monster_controller.monster_root.position
-		to_point.y = 0.0
-		var reach := 8.0 if String(monster_controller.monster_target["kind"]) == "building" else 5.5
-		if to_point.length() <= reach:
-			in_range = true
-			var target_pos = destruction_manager._entry_position(monster_controller.monster_target)
-			var face = target_pos - monster_controller.monster_root.position
-			face.y = 0.0
-			if face.length() > 0.5:
-				monster_controller.monster_root.rotation.y = lerp_angle(monster_controller.monster_root.rotation.y,
-					atan2(face.x, face.z), 1.0 - exp(-3.0 * delta
-						* float(consequences["turn_multiplier"])))
+	elif monster_controller.attack_locked:
+		# Planted during windup and strike. The claw reach is the
+		# animation, not the root sliding into the facade.
+		if not monster_controller.monster_target.is_empty():
+			face_target = destruction_manager._entry_position(
+				monster_controller.monster_target)
 		else:
-			move_dir = to_point.normalized()
-	if in_range and not retreating:
+			face_target = player_state.player.global_position
+	elif monster_controller.aggro_player:
+		face_target = player_state.player.global_position
+		if player_distance > 8.2:
+			move_dir = to_player.normalized()
+	elif not monster_controller.monster_target.is_empty():
+		var target_entry: Dictionary = monster_controller.monster_target
+		var target_pos: Vector3 = destruction_manager._entry_position(target_entry)
+		face_target = target_pos
+		monster_controller.look_target = target_pos + Vector3(0, 6.0, 0)
+		var stance := _monster_attack_point(target_entry)
+		var to_stance: Vector3 = stance - monster_controller.monster_root.position
+		to_stance.y = 0.0
+		var stance_distance := to_stance.length()
+		var facing_dot := MonsterContactRules.facing_dot(
+			monster_controller.monster_root.rotation.y,
+			monster_controller.monster_root.position, target_pos)
+		if stance_distance <= 1.7 and facing_dot > 0.52:
+			in_range = true
+			monster_controller.stall_timer = 0.0
+		else:
+			move_dir = to_stance.normalized() if stance_distance > 0.05 else Vector3.ZERO
+			# Ease into the stance so the last meters lumber instead
+			# of sliding at full speed into the facade.
+			move_speed_scale = clampf(stance_distance / 7.0, 0.38, 1.0)
+			# Stall watchdog: no progress toward the stance means
+			# reposition once along the avenue, then repick.
+			monster_controller.stall_timer += delta
+			if monster_controller.stall_timer >= 3.0:
+				var displacement: float = monster_controller.monster_root.position.distance_to(
+					monster_controller.target_anchor)
+				if displacement < 1.2 and stance_distance > 2.5:
+					monster_controller.monster_root.position.z += \
+						6.0 if monster_controller.monster_root.position.z < target_pos.z else -6.0
+					monster_controller.target_age = 12.0
+				monster_controller.stall_timer = 0.0
+				monster_controller.target_anchor = monster_controller.monster_root.position
+	if face_target != Vector3.ZERO:
+		var face: Vector3 = face_target - monster_controller.monster_root.position
+		face.y = 0.0
+		if face.length() > 0.5:
+			var turn_rate := 3.2 if in_range or monster_controller.attack_locked else 2.4
+			monster_controller.monster_root.rotation.y = lerp_angle(
+				monster_controller.monster_root.rotation.y,
+				atan2(face.x, face.z),
+				1.0 - exp(-turn_rate * delta * float(consequences["turn_multiplier"])))
+	if in_range and not retreating and not monster_controller.attack_locked:
 		if monster_controller.smash_timer <= 0.0 and not game_state.game_over:
 			var cooldown_scale := MonsterCombatRules.phase_attack_cooldown_multiplier(
 				monster_controller.phase) \
 				* float(consequences["smash_cooldown_multiplier"]) \
 				* float(consequences["enrage_attack_multiplier"])
-			# Building climb slam replaces a regular smash on its cooldown
-			# in phase 2 and later. Bigger hit, longer tell.
 			if monster_controller.phase >= 2 \
 					and monster_controller.climb_cooldown <= 0.0 \
 					and String(monster_controller.monster_target.get("kind", "")) == "building":
@@ -451,7 +525,7 @@ func _update_monster(delta: float) -> void:
 				monster_destruction.schedule_climb_slam(monster_controller.monster_target)
 				hud_controller.show_message("It is climbing the building!", 1.8)
 			else:
-				monster_controller.smash_timer = game_state.rng.randf_range(2.7, 3.5) * cooldown_scale
+				monster_controller.smash_timer = game_state.rng.randf_range(2.45, 3.15) * cooldown_scale
 				monster_controller.smash_anim = 1.0
 				monster_controller.attack_timer = 0.9
 				monster_destruction._monster_smash()
@@ -459,29 +533,30 @@ func _update_monster(delta: float) -> void:
 		var speed := MonsterCombatRules.MONSTER_SPEED \
 			* MonsterCombatRules.phase_speed_multiplier(monster_controller.phase) \
 			* float(consequences["speed_multiplier"]) \
-			* float(consequences["enrage_speed_multiplier"])
+			* float(consequences["enrage_speed_multiplier"]) \
+			* move_speed_scale \
+			* WeaponData.chill_speed_multiplier(monster_controller.chill_stacks)
 		if monster_controller.limp_timer > 0.0:
 			speed *= 0.62
 		if retreating:
 			speed = 6.2
-		monster_controller.ground_speed = speed
+		if not monster_controller.advance_target.is_empty():
+			speed *= 1.32
+		var position_before: Vector3 = monster_controller.monster_root.position
 		monster_controller.monster_root.position += move_dir * speed * delta
-		monster_controller.monster_root.position.x = clampf(monster_controller.monster_root.position.x, -10.5, 10.5)
+		monster_controller.monster_root.position.x = clampf(monster_controller.monster_root.position.x, -11.5, 11.5)
 		monster_controller.monster_root.position.z = clampf(monster_controller.monster_root.position.z, -160.0, 160.0)
+		var displacement: Vector3 = monster_controller.monster_root.position - position_before
+		displacement.y = 0.0
+		monster_controller.ground_speed = displacement.length() / maxf(delta, 0.001)
 		if absf(monster_controller.monster_root.position.z) > 158.0 and not retreating:
 			monster_controller.monster_direction = -signf(monster_controller.monster_root.position.z)
 			monster_controller.monster_target = {}
-		monster_controller.monster_root.rotation.y = lerp_angle(monster_controller.monster_root.rotation.y,
-			atan2(move_dir.x, move_dir.z), 1.0 - exp(-2.6 * delta
-				* float(consequences["turn_multiplier"])))
-		# Footfalls from real speed and stride, limp asymmetry included.
+			monster_controller.advance_target = {}
 		monster_controller.walk_phase += delta * MonsterCombatRules.walk_phase_rate(
-			speed, monster_controller.part_stage("leg_left"),
+			monster_controller.ground_speed, monster_controller.part_stage("leg_left"),
 			monster_controller.part_stage("leg_right"),
 			monster_controller.walk_phase)
-		var step_sign := signf(sin(monster_controller.walk_phase))
-		if step_sign != monster_controller.last_step_sign and step_sign != 0.0:
-			monster_controller.last_step_sign = step_sign
-			monster_destruction._monster_step()
 	monster_controller._pose_monster(delta, false)
+	monster_destruction._update_foot_contacts(delta)
 	monster_controller.smash_anim = maxf(monster_controller.smash_anim - delta * 1.4, 0.0)

@@ -18,6 +18,12 @@ var aiming := false
 var shoot_timer := 0.0
 var hurt_timer := 0.0
 var last_input := Vector2.ZERO
+var horizontal_velocity := Vector3.ZERO
+var actual_velocity := Vector3.ZERO
+var ground_speed := 0.0
+var locomotion_clip := "Idle"
+var landing_timer := 0.0
+var was_on_floor := true
 # 0.4.0 risk state. Respawn downtime is when the monster eats the city,
 # invulnerability stops one smash from chaining into a death spiral, and
 # regeneration only starts after a clean break from damage.
@@ -36,6 +42,11 @@ func reset_run_state() -> void:
 	hurt_timer = 0.0
 	dash_timer = 0.0
 	dash_cooldown = 0.0
+	horizontal_velocity = Vector3.ZERO
+	actual_velocity = Vector3.ZERO
+	ground_speed = 0.0
+	locomotion_clip = "Idle"
+	landing_timer = 0.0
 
 func capture_state() -> Dictionary:
 	return {
@@ -55,6 +66,10 @@ func restore_state(data: Dictionary) -> void:
 	cam_pitch = float(data.get("cam_pitch", cam_pitch))
 	respawn_timer = 0.0
 	invuln_timer = 1.5
+	horizontal_velocity = Vector3.ZERO
+	actual_velocity = Vector3.ZERO
+	ground_speed = 0.0
+	locomotion_clip = "Idle"
 	var pos: Array = data.get("position", [])
 	if player != null and pos.size() >= 3:
 		player.position = Vector3(float(pos[0]), float(pos[1]), float(pos[2]))

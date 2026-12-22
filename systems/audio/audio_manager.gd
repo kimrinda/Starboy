@@ -20,7 +20,9 @@ const Director := preload("res://systems/progression/run_director.gd")
 const PRIORITY: Dictionary = {
 	"roar": 3, "explosion": 3, "crumble": 3,
 	"bazooka": 2, "rocket": 2, "sniper": 2, "shotgun": 2, "stomp": 2,
+	"grenade": 2, "railgun": 2,
 	"laser": 1, "bow": 1, "sword": 1, "flesh_hit": 1, "core_hit": 1,
+	"minigun": 1, "minigun_spin": 1, "cryo": 1, "cryo_hit": 1,
 	"hit": 1, "debris": 1, "glass_shatter": 1, "alarm": 1,
 	"siren": 1, "alarm_bell": 1, "unlock": 2, "checkpoint": 2,
 }
@@ -419,7 +421,8 @@ func _start_prewarm() -> void:
 		"music:enrage", "music:climax", "music:victory", "music:defeat",
 		"bow", "sword", "debris", "glass_shatter", "footstep",
 		"footstep_run", "building_creak", "siren", "unlock",
-		"checkpoint", "honk", "car_alarm", "scream", "reload"])
+		"checkpoint", "honk", "car_alarm", "scream", "reload",
+		"minigun", "minigun_spin", "grenade", "railgun", "cryo", "cryo_hit"])
 
 
 func _queue_prewarm(items: Array) -> void:

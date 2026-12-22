@@ -2,7 +2,7 @@ class_name GameStateRules
 extends RefCounted
 ## Pure data and math. No scene nodes, so headless tests can load it directly.
 
-const VERSION := "0.5.0"
+const VERSION := "0.6.0"
 
 static func pause_transition(state: String, event: String) -> String:
 	match event:
@@ -140,6 +140,14 @@ const REWARDS := {
 		"text": "Held draw charge shot. Hunts eyes and jaws."},
 	"unlock_sniper": {"name": "Sniper Rifle", "kind": "unlock", "weapon": "sniper",
 		"text": "Long range weak point deletes. Slow and loud."},
+	"unlock_minigun": {"name": "Minigun", "kind": "unlock", "weapon": "minigun",
+		"text": "Spin up, then shred a body part. It eats ammo."},
+	"unlock_grenade": {"name": "Grenade Launcher", "kind": "unlock", "weapon": "grenade",
+		"text": "Arced shells bounce once, then burst. Watch the city."},
+	"unlock_railgun": {"name": "Railgun", "kind": "unlock", "weapon": "railgun",
+		"text": "Charge a piercing line through weak points. Scarce slugs."},
+	"unlock_cryo": {"name": "Cryo Cannon", "kind": "unlock", "weapon": "cryo",
+		"text": "Chill it slow, then break the brittle part."},
 	"upgrade_current": {"name": "Weapon Upgrade", "kind": "upgrade",
 		"text": "Upgrade the equipped weapon one tier."},
 	"ammo_cache": {"name": "Ammo Cache", "kind": "ammo",
@@ -164,10 +172,10 @@ const REWARDS := {
 static func reward_choices(context: String, unlocked_ids: Array) -> Array:
 	match context:
 		"unlock_choice_1":
-			return ["unlock_rocket", "unlock_shotgun", "ammo_cache"]
+			return ["unlock_minigun", "unlock_grenade", "unlock_rocket"]
 		"unlock_choice_2":
 			var choices: Array = []
-			for reward_id in ["unlock_bow", "unlock_sniper", "unlock_rocket", "unlock_shotgun"]:
+			for reward_id in ["unlock_railgun", "unlock_cryo", "unlock_sniper", "unlock_bow", "unlock_shotgun", "unlock_minigun", "unlock_grenade", "unlock_rocket"]:
 				var weapon_id := String(REWARDS[reward_id]["weapon"])
 				if weapon_id not in unlocked_ids:
 					choices.append(reward_id)
@@ -191,7 +199,7 @@ static func reward_choices(context: String, unlocked_ids: Array) -> Array:
 	return []
 
 static func _with_locked_unlock(choices: Array, unlocked_ids: Array) -> Array:
-	for reward_id in ["unlock_rocket", "unlock_shotgun", "unlock_bow", "unlock_sniper"]:
+	for reward_id in ["unlock_cryo", "unlock_railgun", "unlock_shotgun", "unlock_bow", "unlock_sniper", "unlock_minigun", "unlock_grenade", "unlock_rocket"]:
 		if String(REWARDS[reward_id]["weapon"]) not in unlocked_ids:
 			var result := choices.duplicate()
 			result[result.size() - 1] = reward_id
