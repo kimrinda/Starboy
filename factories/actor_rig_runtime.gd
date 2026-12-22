@@ -33,6 +33,7 @@ var _frame := 0
 var _ready_done := false
 var _last_holder_local_y := 1.02
 var _current_dip_y := 0.0
+var _foot_last: Dictionary = {}
 
 
 func setup(actor_parts: Dictionary, options: Dictionary) -> void:
@@ -59,6 +60,10 @@ func setup(actor_parts: Dictionary, options: Dictionary) -> void:
 					"phase": float(secondary.size()) * 1.37,
 					"state": Vector2.ZERO,
 					"velocity": Vector2.ZERO,
+					"name": String(spec[0]),
+					"last_offset": Quaternion.IDENTITY,
+					"last_pose": Quaternion.IDENTITY,
+					"has_last": false,
 				})
 		for bone_name in ["Foot.L", "Foot.R"]:
 			var idx := skeleton.find_bone(bone_name)
@@ -109,39 +114,87 @@ func _update_blend(delta: float) -> void:
 	tree.set("parameters/Mix/blend_amount", next)
 
 
+func _joint_limits(bone_name: String) -> Vector4:
+	# x min, x max, y min, y max in radians from the animated pose.
+	match bone_name:
+		"Jaw":
+			return Vector4(-0.025, 0.11, -0.025, 0.025)
+		"Tail":
+			return Vector4(-0.07, 0.07, -0.15, 0.15)
+		"TailMid":
+			return Vector4(-0.08, 0.08, -0.19, 0.19)
+		"TailTip":
+			return Vector4(-0.09, 0.09, -0.23, 0.23)
+		"Backpack":
+			return Vector4(-0.10, 0.10, -0.09, 0.09)
+		"Hair", "HairTail":
+			return Vector4(-0.15, 0.15, -0.13, 0.13)
+		"Scarf", "ScarfTip":
+			return Vector4(-0.26, 0.26, -0.24, 0.24)
+		"Toe.L", "Toe.R":
+			return Vector4(-0.10, 0.12, -0.05, 0.05)
+		_:
+			return Vector4(-0.18, 0.18, -0.16, 0.16)
+
+
+func _base_pose(entry: Dictionary, idx: int) -> Quaternion:
+	var pose := skeleton.get_bone_pose_rotation(idx)
+	if bool(entry.get("has_last", false)):
+		var last_pose: Quaternion = entry["last_pose"]
+		var dot := absf(pose.dot(last_pose))
+		if dot > 0.9995:
+			var last_offset: Quaternion = entry["last_offset"]
+			return (pose * last_offset.inverse()).normalized()
+	return pose
+
+
 func _update_secondary(delta: float, accel: Vector3, yaw_rate: float) -> void:
 	if secondary.is_empty():
 		return
-	# Acceleration in actor local space. Hero and NPC roots face -Z,
-	# the monster root faces +Z, so the sign comes from parts.
 	var facing := float(parts.get("facing_sign", -1.0))
 	var local_accel := global_transform.basis.inverse() * accel
 	var forward_accel := local_accel.z * facing
-	var target_pitch := clampf(-forward_accel * 0.012, -0.22, 0.22)
-	var target_roll := clampf(local_accel.x * 0.010 - yaw_rate * 0.05,
-		-0.26, 0.26)
+	var target_pitch := clampf(-forward_accel * 0.010, -0.18, 0.18)
+	var target_roll := clampf(local_accel.x * 0.008 - yaw_rate * 0.04,
+		-0.20, 0.20)
 	for entry in secondary:
+		var limits := _joint_limits(String(entry.get("name", "")))
 		var state: Vector2 = entry["state"]
 		var spring_velocity: Vector2 = entry["velocity"]
 		var goal := Vector2(
 			target_pitch * float(entry["pitch_factor"])
-				+ sin(_time * 2.1 + float(entry["phase"])) * 0.018,
+				+ sin(_time * 2.1 + float(entry["phase"])) * 0.012,
 			target_roll * float(entry["roll_factor"])
-				+ cos(_time * 1.7 + float(entry["phase"])) * 0.014)
-		# Damped spring: secondary bones trail starts, stops and turns.
-		var stiffness := 42.0
-		var damping := 7.5
+				+ cos(_time * 1.7 + float(entry["phase"])) * 0.010)
+		goal.x = clampf(goal.x, limits.x, limits.y)
+		goal.y = clampf(goal.y, limits.z, limits.w)
+		var stiffness := 46.0
+		var damping := 10.5
 		spring_velocity += ((goal - state) * stiffness
 			- spring_velocity * damping) * delta
-		state += spring_velocity * delta
+		spring_velocity.x = clampf(spring_velocity.x, -1.8, 1.8)
+		spring_velocity.y = clampf(spring_velocity.y, -1.8, 1.8)
+		var next_state := state + spring_velocity * delta
+		next_state.x = clampf(next_state.x, limits.x, limits.y)
+		next_state.y = clampf(next_state.y, limits.z, limits.w)
+		# Rate limit prevents one frame flips even if acceleration spikes.
+		var max_step := 2.4 * delta
+		next_state.x = state.x + clampf(next_state.x - state.x,
+			-max_step, max_step)
+		next_state.y = state.y + clampf(next_state.y - state.y,
+			-max_step, max_step)
+		state = next_state
 		entry["state"] = state
 		entry["velocity"] = spring_velocity
 		var idx := int(entry["idx"])
-		var pose := skeleton.get_bone_pose_rotation(idx)
-		var offset := Quaternion(Vector3.RIGHT, state.x) \
-			* Quaternion(Vector3.BACK, state.y)
-		skeleton.set_bone_pose_rotation(idx, pose * offset)
-
+		var base := _base_pose(entry, idx)
+		var offset := (Quaternion(Vector3.RIGHT, state.x)
+			* Quaternion(Vector3.BACK, state.y)).normalized()
+		var applied := (base * offset).normalized()
+		skeleton.set_bone_pose_rotation(idx, applied)
+		entry["last_offset"] = offset
+		entry["last_pose"] = applied
+		entry["has_last"] = true
 
 func _update_foot_plant(delta: float) -> void:
 	if not foot_plant_enabled or model == null or foot_indices.is_empty():
@@ -192,19 +245,22 @@ func _update_foot_plant(delta: float) -> void:
 
 
 func _align_feet(normal: Vector3) -> void:
-	# Small pitch and roll toward the ground normal. This is a visual
-	# plant, not IK: knees keep the authored clip pose.
-	var pitch := clampf(asin(clampf(normal.z, -1.0, 1.0)), -0.32, 0.32)
-	var roll := clampf(-asin(clampf(normal.x, -1.0, 1.0)), -0.32, 0.32)
-	if absf(pitch) < 0.01 and absf(roll) < 0.01:
-		return
+	var pitch := clampf(asin(clampf(normal.z, -1.0, 1.0)), -0.18, 0.18)
+	var roll := clampf(-asin(clampf(normal.x, -1.0, 1.0)), -0.18, 0.18)
 	var facing := float(parts.get("facing_sign", -1.0))
 	for idx in foot_indices:
+		var key := str(idx)
 		var pose := skeleton.get_bone_pose_rotation(idx)
-		var offset := Quaternion(Vector3.RIGHT, pitch * facing * 0.55) \
-			* Quaternion(Vector3.BACK, roll * 0.55)
-		skeleton.set_bone_pose_rotation(idx, pose * offset)
-
+		var base := pose
+		if _foot_last.has(key):
+			var saved: Dictionary = _foot_last[key]
+			if absf(pose.dot(saved["pose"])) > 0.9995:
+				base = (pose * (saved["offset"] as Quaternion).inverse()).normalized()
+		var offset := (Quaternion(Vector3.RIGHT, pitch * facing * 0.45)
+			* Quaternion(Vector3.BACK, roll * 0.45)).normalized()
+		var applied := (base * offset).normalized()
+		skeleton.set_bone_pose_rotation(idx, applied)
+		_foot_last[key] = {"pose": applied, "offset": offset}
 
 func _sync_weapon(delta: float) -> void:
 	if weapon_holder == null or weapon_attachment == null:

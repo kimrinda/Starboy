@@ -1,4 +1,4 @@
-# Starboy Assets 0.4.0
+# Starboy Assets 0.5.0
 
 Original Blender assets for the Godot game. Everything is modelled from
 primitives in `blender/build_starboy_assets.py` and every texture is
@@ -9,14 +9,36 @@ only. Units are meters. Armatures export with pose_position POSE, which
 is required for the glTF exporter to keep action motion instead of the
 frozen bind pose.
 
-Total budget: 88,006 triangles across every GLB below, verified by reimport.
-Embedded textures total about 3.3 MiB of that. The largest texture is
+Total budget: 106,282 triangles across every GLB below, verified by reimport.
+Embedded textures total about 2.4 MiB of that. The largest texture is
 1024 px, opaque textures embed as JPEG, and alpha leaf cards embed as
 PNG, so the set stays light on a mid range Android phone while the
 Windows build has plenty of headroom. Exact sizes, bones, per node
 triangles, texture inventory, and clip frame ranges live in
 `docs/asset_metrics.json`. Blender sources are saved next to the build
 script as `.blend` files.
+
+## 0.5.0 asset pass
+
+Vehicles now start from locked side profiles in meters. The sedan is
+about 4.62 m long, 1.86 m wide and 1.46 m tall with a 2.84 m wheelbase;
+taxi and van keep their own length, cabin and wheelbase. Sloped hood,
+windshield, roof and rear glass, A, B and C pillars, dark tinted glass,
+interior seats, steering silhouette, panel lines, handles, mirrors,
+grille, bumpers, lights and wheel arches are separate joined parts.
+Runtime wheels no longer duplicate the kit tires: spokes and hubs spin
+on one pivot while front steering uses a parent pivot.
+
+Monster hide uses larger scale cells, weaker grooves, lower normal
+strength and darker desaturated color. Torso, pec, trap, lat, glute,
+quad, hamstring, bicep and forearm lobes are narrower or flatter so the
+silhouette reads as one animal instead of stacked balls. Beveled parts
+use two segment bevels and weighted normals. Tree canopy cores are
+smaller, smoother and less roughened, daytime building glass is less
+lit and less yellow, and sign boards attach labels to posts or facades.
+
+These are still stylized joined primitive assets, not photoreal models.
+Device screenshots remain the judge for silhouette, shading and motion.
 
 ## Orientation contract
 
@@ -47,21 +69,21 @@ bounds and fails if a model gets flipped.
 
 | File | Contents | Triangles | Size |
 | --- | --- | --- | --- |
-| `assets/models/starboy.glb` | Rigged kid hero, 22 bones, 17 clips, smooth skinning | 9,444 | 880 KiB |
-| `assets/models/giant_monster.glb` | Rigged kaiju, 23 bones, 9 clips, skin PBR, smooth skinning | 22,684 | 2.8 MiB |
-| `assets/models/npc_a.glb` | Rigged civilian, cap and messenger bag | 2,276 | 203 KiB |
-| `assets/models/npc_b.glb` | Rigged civilian, bun, skirt, scarf | 2,536 | 210 KiB |
-| `assets/models/npc_c.glb` | Rigged teen, headphones, backpack | 2,892 | 303 KiB |
-| `assets/models/npc_d.glb` | Rigged civilian, hood variant | 2,360 | 295 KiB |
-| `assets/models/npc_e.glb` | Rigged civilian, vest and hard hat | 2,360 | 295 KiB |
-| `assets/models/weapons/bazooka.glb` | Shoulder tube launcher | 1,312 | 54 KiB |
-| `assets/models/weapons/rocket_launcher.glb` | Quad tube launcher | 1,032 | 53 KiB |
-| `assets/models/weapons/laser.glb` | Laser blaster, glowing core | 1,040 | 47 KiB |
-| `assets/models/weapons/sniper.glb` | Long rifle with scope and bipod | 724 | 41 KiB |
-| `assets/models/weapons/shotgun.glb` | Pump shotgun with shells | 1,544 | 56 KiB |
+| `assets/models/starboy.glb` | Rigged kid hero, 22 bones, 17 clips, smooth skinning | 10,596 | 864 KiB |
+| `assets/models/giant_monster.glb` | Rigged kaiju, 23 bones, 9 clips, skin PBR, smooth skinning | 29,664 | 2,329 KiB |
+| `assets/models/npc_a.glb` | Rigged civilian, cap and messenger bag | 2,660 | 278 KiB |
+| `assets/models/npc_b.glb` | Rigged civilian, bun, skirt, scarf | 2,900 | 281 KiB |
+| `assets/models/npc_c.glb` | Rigged teen, headphones, backpack | 3,276 | 297 KiB |
+| `assets/models/npc_d.glb` | Rigged civilian, hood variant | 2,904 | 288 KiB |
+| `assets/models/npc_e.glb` | Rigged civilian, vest and hard hat | 2,872 | 288 KiB |
+| `assets/models/weapons/bazooka.glb` | Shoulder tube launcher | 1,568 | 52 KiB |
+| `assets/models/weapons/rocket_launcher.glb` | Quad tube launcher | 1,352 | 51 KiB |
+| `assets/models/weapons/laser.glb` | Laser blaster, glowing core | 1,360 | 45 KiB |
+| `assets/models/weapons/sniper.glb` | Long rifle with scope and bipod | 1,108 | 38 KiB |
+| `assets/models/weapons/shotgun.glb` | Pump shotgun with shells | 1,736 | 55 KiB |
 | `assets/models/weapons/bow.glb` | Recurve bow with nocked arrow | 552 | 30 KiB |
-| `assets/models/weapons/sword.glb` | Star pommel sword, glowing fuller | 950 | 35 KiB |
-| `assets/models/city_kit.glb` | 29 modular city nodes, PBR textures | 36,160 | 3,493 KiB |
+| `assets/models/weapons/sword.glb` | Star pommel sword, glowing fuller | 1,014 | 34 KiB |
+| `assets/models/city_kit.glb` | 29 modular city nodes, PBR textures | 42,720 | 3,402 KiB |
 
 ## Hero
 

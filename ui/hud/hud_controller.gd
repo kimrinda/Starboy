@@ -3,6 +3,7 @@ extends CanvasLayer
 
 const Perf := preload("res://systems/performance/performance_metrics.gd")
 const Director := preload("res://systems/progression/run_director.gd")
+const CrosshairControl := preload("res://ui/hud/crosshair.gd")
 
 signal reward_chosen(upgrade_id: String)
 signal phase_changed(phase_id: String)
@@ -51,6 +52,7 @@ var message_label: Label
 var message_timer := 0.0
 var slot_labels: Array = []
 var crosshair_label: Label
+var crosshair: Control
 var radial_wheel: Control
 var performance_label: Label
 var performance_overlay_enabled := false
@@ -128,74 +130,97 @@ func _build_hud() -> void:
 	# Top left: destruction percent, breakdown and hero health.
 	var left_box := VBoxContainer.new()
 	left_box.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	left_box.position = Vector2(16, 12)
-	left_box.add_theme_constant_override("separation", 3)
+	left_box.position = Vector2(18, 14)
+	left_box.add_theme_constant_override("separation", 7)
 	hud_root.add_child(left_box)
-	destruction_label = _label(left_box, "CITY DESTRUCTION 0.0%", 18,
+	destruction_label = _label(left_box, "CITY 0.0% / 60%", 19,
 		Color(1.0, 0.75, 0.45))
-	destruction_bar = _bar(left_box, Color(1.0, 0.55, 0.25), 250.0)
+	destruction_bar = _bar(left_box, Color(1.0, 0.55, 0.25), 230.0)
 	destruction_bar.max_value = DestructionCalculator.DESTRUCTION_LIMIT_PERCENT
 	destruction_bar.value = 0.0
-	breakdown_label = _label(left_box, "", 13, Color(1, 1, 1, 0.8))
-	_label(left_box, "STARBOY", 14, Color(1.0, 0.85, 0.4))
-	player_bar = _bar(left_box, Color(1.0, 0.75, 0.25), 250.0)
+	breakdown_label = _label(left_box, "", 12, Color(1, 1, 1, 0.8))
+	breakdown_label.visible = false
+	_label(left_box, "STARBOY", 13, Color(1.0, 0.85, 0.4))
+	player_bar = _bar(left_box, Color(1.0, 0.75, 0.25), 230.0)
 	phase_label = _label(left_box, "", 15, Color(0.65, 0.9, 1.0))
 	tracker_label = _label(left_box, "", 13, Color(1, 1, 1, 0.85))
 	tracker_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	tracker_label.custom_minimum_size = Vector2(300, 0)
-	_label(left_box, "DISTRICT INTEGRITY", 11, Color(0.7, 1.0, 0.8, 0.8))
+	tracker_label.custom_minimum_size = Vector2(335, 0)
+	var district_caption := _label(left_box, "DISTRICT", 10, Color(0.7, 1.0, 0.8, 0.8))
+	district_caption.visible = false
 	district_bar = _bar(left_box, Color(0.4, 0.95, 0.6), 250.0)
-	district_bar.custom_minimum_size = Vector2(250, 8)
+	district_bar.custom_minimum_size = Vector2(230, 7)
+	district_bar.visible = false
 	rescue_label = _label(left_box, "PEOPLE SAFE 0", 11,
 		Color(0.8, 0.9, 1.0, 0.85))
 	rescue_bar = _bar(left_box, Color(0.45, 0.8, 1.0), 250.0)
-	rescue_bar.custom_minimum_size = Vector2(250, 8)
+	rescue_bar.custom_minimum_size = Vector2(230, 7)
+	rescue_bar.visible = false
 	score_label = _label(left_box, "", 14, Color(1.0, 0.9, 0.55))
 	# Top center: objective and monster health.
 	var center_box := VBoxContainer.new()
 	center_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	center_box.position = Vector2(-230, 10)
-	center_box.custom_minimum_size = Vector2(460, 0)
+	center_box.offset_left = -280.0
+	center_box.offset_top = 12.0
+	center_box.offset_right = 280.0
+	center_box.offset_bottom = 92.0
+	center_box.custom_minimum_size = Vector2(560, 0)
 	hud_root.add_child(center_box)
-	objective_label = _label(center_box, "STOP THE MONSTER", 20, Color.WHITE)
+	objective_label = _label(center_box, "STOP THE MONSTER", 19, Color.WHITE)
 	objective_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	monster_bar = _bar(center_box, Color(1.0, 0.35, 0.25), 460.0)
+	monster_bar = _bar(center_box, Color(1.0, 0.35, 0.25), 520.0)
 	monster_bar.max_value = MonsterCombatRules.MONSTER_MAX_HP
 	monster_bar.value = monster_controller.monster_hp
 	timer_label = _label(center_box, "0:00", 14, Color(1, 1, 1, 0.75))
 	timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	crosshair_label = _label(hud_root, "+", 30, Color(1, 1, 1, 0.9))
-	crosshair_label.set_anchors_preset(Control.PRESET_CENTER)
-	crosshair_label.position = Vector2(-9, -24)
+	crosshair_label = _label(hud_root, "", 1, Color.WHITE)
+	crosshair_label.visible = false
+	crosshair = CrosshairControl.new()
+	hud_root.add_child(crosshair)
 	message_label = _label(hud_root, "", 24, Color(1.0, 0.95, 0.75))
 	message_label.set_anchors_preset(Control.PRESET_CENTER)
-	message_label.position = Vector2(-420, -160)
-	message_label.custom_minimum_size = Vector2(840, 80)
+	message_label.offset_left = -360.0
+	message_label.offset_top = -150.0
+	message_label.offset_right = 360.0
+	message_label.offset_bottom = -82.0
+	message_label.custom_minimum_size = Vector2(720, 68)
 	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	message_label.visible = false
 	banner_label = _label(hud_root, "", 42, Color(1.0, 0.88, 0.45))
 	banner_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	banner_label.position = Vector2(-420, 120)
-	banner_label.custom_minimum_size = Vector2(840, 56)
+	banner_label.offset_left = -380.0
+	banner_label.offset_top = 104.0
+	banner_label.offset_right = 380.0
+	banner_label.offset_bottom = 156.0
+	banner_label.custom_minimum_size = Vector2(760, 52)
 	banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	banner_label.visible = false
 	banner_sub_label = _label(hud_root, "", 19, Color(0.92, 0.96, 1.0))
 	banner_sub_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	banner_sub_label.position = Vector2(-420, 182)
-	banner_sub_label.custom_minimum_size = Vector2(840, 30)
+	banner_sub_label.offset_left = -380.0
+	banner_sub_label.offset_top = 158.0
+	banner_sub_label.offset_right = 380.0
+	banner_sub_label.offset_bottom = 188.0
+	banner_sub_label.custom_minimum_size = Vector2(760, 30)
 	banner_sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	banner_sub_label.visible = false
 	toast_label = _label(hud_root, "", 18, Color(0.75, 1.0, 0.85))
 	toast_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	toast_label.position = Vector2(-420, 222)
-	toast_label.custom_minimum_size = Vector2(840, 28)
+	toast_label.offset_left = -380.0
+	toast_label.offset_top = 192.0
+	toast_label.offset_right = 380.0
+	toast_label.offset_bottom = 220.0
+	toast_label.custom_minimum_size = Vector2(760, 28)
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast_label.visible = false
 	tutorial_label = _label(hud_root, "", 17, Color(1, 1, 1, 0.92))
 	tutorial_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	tutorial_label.position = Vector2(-420, -86)
-	tutorial_label.custom_minimum_size = Vector2(840, 30)
+	tutorial_label.offset_left = -360.0
+	tutorial_label.offset_top = -78.0
+	tutorial_label.offset_right = 360.0
+	tutorial_label.offset_bottom = -48.0
+	tutorial_label.custom_minimum_size = Vector2(720, 30)
 	tutorial_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tutorial_label.visible = false
 	_build_reward_panel()
@@ -203,38 +228,55 @@ func _build_hud() -> void:
 	# Bottom right: current weapon, ammo and cooldown. Clean and small.
 	var weapon_box := VBoxContainer.new()
 	weapon_box.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	weapon_box.position = Vector2(-276, -104)
-	weapon_box.custom_minimum_size = Vector2(260, 0)
+	weapon_box.offset_left = -318.0
+	weapon_box.offset_top = -238.0
+	weapon_box.offset_right = -18.0
+	weapon_box.offset_bottom = -150.0
+	weapon_box.custom_minimum_size = Vector2(300, 88)
 	hud_root.add_child(weapon_box)
-	weapon_label = _label(weapon_box, "", 24, Color(1.0, 0.9, 0.5))
+	weapon_label = _label(weapon_box, "", 22, Color(1.0, 0.9, 0.5))
 	weapon_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	ammo_label = _label(weapon_box, "", 18, Color.WHITE)
+	ammo_label = _label(weapon_box, "", 17, Color.WHITE)
 	ammo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	cooldown_bar = _bar(weapon_box, Color(0.45, 0.85, 1.0), 260.0)
-	cooldown_bar.custom_minimum_size = Vector2(260, 7)
+	cooldown_bar = _bar(weapon_box, Color(0.45, 0.85, 1.0), 300.0)
+	cooldown_bar.custom_minimum_size = Vector2(300, 7)
 	var slots := HBoxContainer.new()
 	slots.alignment = BoxContainer.ALIGNMENT_END
-	slots.add_theme_constant_override("separation", 8)
+	slots.add_theme_constant_override("separation", 4)
 	weapon_box.add_child(slots)
 	for i in WeaponData.SHORTCUT_WEAPON_COUNT:
 		var slot := _label(slots, "%d %s" % [i + 1,
 			String(WeaponData.weapon(i)["name"]).split(" ")[0]], 13,
 			Color(1, 1, 1, 0.6))
+		slot.add_theme_font_size_override("font_size", 11)
 		slot_labels.append(slot)
 	var hint := _label(hud_root,
 		"WASD move  Shift dash  Space jump  RMB aim  LMB fire  1-4 weapons  Hold Tab wheel  R reload  Esc pause",
 		14, Color(1, 1, 1, 0.55))
 	hint.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	hint.position = Vector2(16, -30)
+	hint.offset_left = 18.0
+	hint.offset_top = -34.0
+	hint.offset_right = 760.0
+	hint.offset_bottom = -10.0
+	hint.visible = OS.get_name() != "Android"
 	performance_label = _label(hud_root, "", 13, Color(0.75, 1.0, 0.85, 0.9))
 	performance_label.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	performance_label.position = Vector2(16, -92)
 	performance_label.visible = performance_overlay_enabled
 	# Weapon radial wheel, centered, hidden until Tab or touch hold.
 	radial_wheel = radial_wheel_node
-	radial_wheel.set_anchors_preset(Control.PRESET_CENTER)
-	radial_wheel.position = Vector2(-280, -280)
-	radial_wheel.size = Vector2(560, 560)
+	if radial_wheel.get_parent() != hud_root:
+		radial_wheel.reparent(hud_root)
+	radial_wheel.anchor_left = 0.5
+	radial_wheel.anchor_top = 0.5
+	radial_wheel.anchor_right = 0.5
+	radial_wheel.anchor_bottom = 0.5
+	radial_wheel.offset_left = -220.0
+	radial_wheel.offset_top = -220.0
+	radial_wheel.offset_right = 220.0
+	radial_wheel.offset_bottom = 220.0
+	radial_wheel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	radial_wheel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	radial_wheel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	radial_wheel.visible = false
 	touch_controller._build_touch_controls(hud_root)
@@ -245,8 +287,11 @@ func _build_hud() -> void:
 func _build_reward_panel() -> void:
 	reward_panel = PanelContainer.new()
 	reward_panel.set_anchors_preset(Control.PRESET_CENTER)
-	reward_panel.position = Vector2(-430, -210)
-	reward_panel.custom_minimum_size = Vector2(860, 420)
+	reward_panel.offset_left = -410.0
+	reward_panel.offset_top = -200.0
+	reward_panel.offset_right = 410.0
+	reward_panel.offset_bottom = 200.0
+	reward_panel.custom_minimum_size = Vector2(820, 400)
 	reward_panel.process_mode = Node.PROCESS_MODE_ALWAYS
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.04, 0.09, 0.18, 0.96)
@@ -470,11 +515,7 @@ func _refresh_retention_text() -> void:
 		String(act.get("district", ""))])
 	var tracker: String = game_state.objective_text() if game_state != null else ""
 	if game_state != null and float(game_state.calm_timer) > 0.0:
-		tracker += "\nCalm window: reload, rescue, reposition."
-	elif game_state != null and not game_state.pending_reward_choices.is_empty():
-		tracker += "\nChoose your reward."
-	else:
-		tracker += "\nReward after this objective."
+		tracker += "\nCalm window: reload and rescue."
 	_set_label_cached("tracker", tracker_label, tracker)
 	_set_bar_cached("district", district_bar,
 		100.0 - destruction_manager.destruction_percent)
@@ -483,9 +524,8 @@ func _refresh_retention_text() -> void:
 	_set_bar_cached("rescue", rescue_bar,
 		float(safe) / float(total_people) * 100.0)
 	_set_label_cached("rescue_label", rescue_label,
-		"PEOPLE SAFE %d / %d  (%d rescued, %d escaped, %d down)" % [
-			safe, total_people, npc_controller.npc_rescued,
-			npc_controller.npc_escaped, npc_controller.npc_casualties])
+		"PEOPLE SAFE %d / %d" % [
+			safe, total_people])
 	var score := Director.score_run({
 		"destruction_percent": destruction_manager.destruction_percent,
 		"npc_rescued": npc_controller.npc_rescued,
@@ -531,10 +571,15 @@ func _refresh_slots() -> void:
 			and not weapon_manager.is_unlocked(i)
 		slot.text = "%d %s%s" % [i + 1,
 			String(WeaponData.weapon(i)["name"]).split(" ")[0],
-			" LOCKED" if locked else ""]
+			"*" if locked else ""]
 		slot.add_theme_color_override("font_color",
 			Color(1.0, 0.85, 0.3) if i == weapon_manager.weapon_index \
 			else Color(1, 0.45, 0.4, 0.75) if locked else Color(1, 1, 1, 0.6))
+
+func show_hit_marker(strong: bool = false) -> void:
+	if crosshair != null:
+		crosshair.show_hit(strong)
+
 
 func show_message(text: String, duration: float) -> void:
 	if message_label == null:
@@ -603,14 +648,17 @@ func _update_hud(delta: float) -> void:
 		100.0 * (1.0 - clampf(weapon_manager.fire_cooldown / cooldown_total,
 			0.0, 1.0)), 0.5)
 	var crosshair_visible: bool = game_state.state == "playing"
-	if crosshair_label.visible != crosshair_visible:
-		crosshair_label.visible = crosshair_visible
+	if crosshair != null:
+		crosshair.visible = crosshair_visible
+		crosshair.tick(delta)
+		var current_weapon := WeaponData.weapon(weapon_manager.weapon_index)
+		crosshair.set_scope(bool(player_state.aiming) and String(current_weapon["id"]) == "sniper")
 	# Ammo can change on a shot, so it stays on the fast path but cached.
 	var magazine := int(weapon["magazine"])
 	var reserve := int(weapon_manager.reserve_ammo[weapon_manager.weapon_index]) \
 		if weapon_manager.reserve_ammo.size() > weapon_manager.weapon_index else 0
 	var ammo_text := "RELOADING..." if weapon_manager.reload_timer > 0.0 \
-		else "AMMO INF" if magazine <= 0 else "AMMO %d / %d  RESERVE %d" % [
+		else "INF" if magazine <= 0 else "%d / %d  RES %d" % [
 			int(weapon_manager.ammo[weapon_manager.weapon_index]), magazine, reserve]
 	if String(weapon["id"]) == "laser":
 		ammo_text += "  HEAT %d%%%s" % [int(weapon_manager.heat),
@@ -626,7 +674,7 @@ func _update_hud(delta: float) -> void:
 	if _text_timer <= 0.0:
 		_text_timer = 0.12
 		_set_label_cached("destruction", destruction_label,
-			"CITY DESTRUCTION %.1f%% / %d%%" % [
+			"CITY %.1f%% / %d%%" % [
 				destruction_manager.destruction_percent,
 				int(DestructionCalculator.DESTRUCTION_LIMIT_PERCENT)])
 		var danger: bool = destruction_manager.destruction_percent > 42.0

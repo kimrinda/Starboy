@@ -1,4 +1,4 @@
-# Reference Audit for Starboy 0.2.0
+# Reference Audit for Starboy
 
 Audit date: 2026-12-21. Scope: eight public skill repositories proposed as
 references for the 0.2.0 batch (city destruction percentage, NPC steering,
@@ -441,3 +441,80 @@ repository. Leave the installers, bridges, cloud services, and ceremony
 behind. Every adopted idea lands as original Starboy code with a headless
 test or a rendered contact sheet behind it, and the playtest on Windows and
 the phone remains the final judge.
+## 0.5.0 motion, vehicle and shading audit
+
+The Poco playtest of 0.4.1 proved the game ran, then exposed the real
+debt: hero, monster and NPCs slid with stiff feet, hair, backpack, tail
+and jaw rotated without a clear hinge, the radial sat at the top left,
+cars read as boxes, the monster read as stacked green lobes, asphalt
+moire was strong, the sky was pale, signs floated, and the hero could
+walk through street assets. Screenshots from that device drove this
+batch as much as the written bug list.
+
+No executable code, plugin, installer, model, texture, sound or text was
+copied from any reference repository. Techniques were reimplemented in
+original Starboy code and Blender script.
+
+Used:
+
+- `remi-kailli/blender-procedural-animation-skill`: golden pose thinking,
+  quaternion joint handling from the animated pose, explicit joint
+  limits, damped spring overlap with different lag per secondary bone,
+  rotation rate limits against one frame flips, contact probes for feet
+  and body clearance, and shape, scale and contact before texture. The
+  repository code and documentation are MIT, but its graphic and brand
+  assets are all rights reserved, so no example asset or media was used.
+- `EL4CTEO/blender-skills` (MIT): sample exported motion instead of only
+  checking rest pose, verify GLB reimport in the engine, and keep the
+  export skeleton separate from authoring helpers. Starboy smoke tests
+  now advance real AnimationTrees and assert foot bones move.
+- `arjun988/blender-skills` animation and vehicle artist material (MIT):
+  walk and run pose beats as a checklist, vehicle proportion blockout
+  first, locked length, width, height, wheelbase, stance and cabin
+  silhouette before panel detail, and separate body, glass, wheels,
+  lights and interior systems.
+- `matinsizen/ai-3d-animator-skill` (MIT): animation as a deterministic
+  function of time, eased keys instead of linear motion, anticipation,
+  overlap and settle, and a car side profile with wheel arches and
+  visible wheel spin. Its art style and film pipeline were skipped.
+- `octopodas/carKit` (MIT): editable dimensions in meters, one rebuild
+  command, named pivots for wheel spin and steering, and an output
+  contract checked against actual mesh bounds. Its supplied saloon model
+  and Meshopt export were not used; Godot support for that compression
+  was not assumed.
+
+Skipped:
+
+- `2409324124/blender-asset-workflow-skill` code, scripts and skill text.
+  The repository is GPL-3.0-only and its showcase material has separate
+  terms. Only generic quality ideas were noted: white preview for scale,
+  hinge travel checks, reimport comparison and independent review. The
+  implementation here is original.
+- Blender MCP bridges, plugin installers, image to 3D services, example
+  characters, brand assets, showcase renders and every bundled script.
+  Starboy keeps a headless, version controlled Blender and Godot
+  pipeline that can be audited and rebuilt.
+
+Root causes found in Starboy itself:
+
+- Every AnimationTree resolved `anim_player` from the model node instead
+  of from the tree node. The path looked for an AnimationPlayer under
+  the tree, failed silently, and froze locomotion while clip names still
+  changed in code. Direct AnimationPlayer playback moved feet, which
+  isolated the fault to the tree path.
+- Secondary motion multiplied the current bone pose by a spring offset
+  every frame. Bones without an animation track never had that offset
+  overwritten, so hair, backpack, tail, jaw and toes accumulated
+  rotation. The fix recovers the animated base pose, clamps state to
+  joint limits, clamps spring velocity, and rate limits each frame.
+- Street obstacles existed for NPC steering but mostly had no physics
+  bodies, so the player capsule passed through them. Collision now
+  follows the obstacle registry plus explicit fountain, tree, vehicle,
+  building and prop colliders, with destruction disabling colliders.
+- Vehicle and monster form problems were geometry and material problems,
+  not only texture problems: stacked box cabins, duplicate overlay
+  tires, pale metallic glass, overlapping roughened spheres, dense
+  voronoi grooves and strong normal maps. Profiles, pillars, interior
+  silhouettes, weighted normals, larger hide cells and calmer materials
+  address the silhouette first.
+

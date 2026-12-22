@@ -18,26 +18,41 @@ static func build_car(parent: Node3D, color: Color,
 		0.0, 1.0, 230.0, true)
 	var wheels: Array = []
 	var front_wheels: Array = []
-	for wx in [-0.92, 0.92]:
-		for wz in [-1.45, 1.45]:
-			var pivot := Node3D.new()
-			pivot.position = Vector3(wx, 0.38, wz)
-			root.add_child(pivot)
-			var wheel := MF.cylinder(pivot, 0.38, 0.38, 0.3,
-				Vector3.ZERO, Color(0.07, 0.07, 0.08), 14)
-			wheel.rotation.z = PI * 0.5
-			MF.cylinder(pivot, 0.17, 0.17, 0.32, Vector3.ZERO,
-				Color(0.62, 0.65, 0.7), 10).rotation.z = PI * 0.5
-			wheels.append(pivot)
+	var wheel_x := 0.94 if kit_name == "Car_C_Van" else (0.90 if kit_name == "Car_B_Taxi" else 0.88)
+	var wheel_z := 1.68 if kit_name == "Car_C_Van" else (1.52 if kit_name == "Car_B_Taxi" else 1.42)
+	var wheel_radius := 0.40 if kit_name == "Car_C_Van" else 0.36
+	for wx in [-wheel_x, wheel_x]:
+		for wz in [-wheel_z, wheel_z]:
+			var steer_pivot := Node3D.new()
+			steer_pivot.position = Vector3(wx, wheel_radius + 0.05, wz)
+			root.add_child(steer_pivot)
+			var spin_pivot := Node3D.new()
+			steer_pivot.add_child(spin_pivot)
+			if piece == null:
+				var tire := MF.cylinder(spin_pivot, wheel_radius, wheel_radius,
+					0.27, Vector3.ZERO, Color(0.07, 0.07, 0.08), 18)
+				tire.rotation.z = PI * 0.5
+			for spoke_index in 3:
+				var spoke := MF.box(spin_pivot,
+					Vector3(0.29, wheel_radius * 1.32, 0.07), Vector3.ZERO,
+					Color(0.30, 0.33, 0.38), 0.5)
+				spoke.rotation.x = float(spoke_index) * PI / 3.0
+			var hub := MF.cylinder(spin_pivot, 0.11, 0.11, 0.31,
+				Vector3.ZERO, Color(0.42, 0.46, 0.52), 12)
+			hub.rotation.z = PI * 0.5
+			wheels.append(spin_pivot)
 			if wz > 0.0:
-				front_wheels.append(pivot)
-	var alarm := MF.sphere(root, 0.13, Vector3(0, 1.72, -0.15),
+				front_wheels.append(steer_pivot)
+	var collider_size := Vector3(2.05, 1.55, 5.1) if kit_name == "Car_C_Van" else Vector3(1.95, 1.35, 4.65)
+	var collider := MF.animatable_box(root, collider_size,
+		Vector3(0.0, collider_size.y * 0.5 + 0.08, 0.0))
+	var alarm := MF.sphere(root, 0.13, Vector3(0, 2.38 if kit_name == "Car_C_Van" else 1.72, -0.15),
 		Color(1.0, 0.55, 0.15), 2.4)
 	alarm.visible = false
 	if piece != null:
 		return {"root": root, "wheels": wheels,
 			"front_wheels": front_wheels, "body": piece,
-			"alarm": alarm, "variant": kit_name}
+			"alarm": alarm, "variant": kit_name, "collider": collider}
 	# Procedural fallback body.
 	var body := MF.box(root, Vector3(1.9, 0.62, 4.4), Vector3(0, 0.62, 0),
 		color, 0.35)
@@ -52,4 +67,4 @@ static func build_car(parent: Node3D, color: Color,
 		MF.box(root, Vector3(0.42, 0.16, 0.08),
 			Vector3(side * 0.62, 0.72, -2.22), Color(1.0, 0.2, 0.15), 0.4, 1.4)
 	return {"root": root, "wheels": wheels, "front_wheels": front_wheels,
-		"body": body, "alarm": alarm, "variant": "procedural"}
+		"body": body, "alarm": alarm, "variant": "procedural", "collider": collider}

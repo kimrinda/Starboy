@@ -304,6 +304,8 @@ func _update_monster(delta: float) -> void:
 	monster_destruction._update_pending_impacts(delta)
 	monster_controller.monster_hurt_timer = maxf(monster_controller.monster_hurt_timer - delta, 0.0)
 	monster_controller.attack_timer = maxf(monster_controller.attack_timer - delta, 0.0)
+	monster_controller.action_timer = maxf(monster_controller.action_timer - delta, 0.0)
+	monster_controller.ground_speed = 0.0
 	monster_controller.limp_timer = maxf(monster_controller.limp_timer - delta, 0.0)
 	monster_controller.head_flinch_timer = maxf(monster_controller.head_flinch_timer - delta, 0.0)
 	monster_controller.bite_timer = maxf(monster_controller.bite_timer - delta, 0.0)
@@ -388,6 +390,8 @@ func _update_monster(delta: float) -> void:
 		monster_controller.throw_cooldown = MonsterCombatRules.THROW_COOLDOWN \
 			* MonsterCombatRules.phase_attack_cooldown_multiplier(monster_controller.phase)
 		monster_controller.attack_timer = 1.1
+		monster_controller.action_clip = "Throw"
+		monster_controller.action_timer = 1.25
 		monster_destruction.schedule_throw()
 	monster_controller.monster_target_timer -= delta
 	if monster_controller.monster_target.is_empty() or float(monster_controller.monster_target.get("damage", 1.0)) > 0.92 \
@@ -442,6 +446,8 @@ func _update_monster(delta: float) -> void:
 				monster_controller.smash_timer = 3.4 * cooldown_scale
 				monster_controller.smash_anim = 1.0
 				monster_controller.attack_timer = 1.9
+				monster_controller.action_clip = "Climb"
+				monster_controller.action_timer = 2.0
 				monster_destruction.schedule_climb_slam(monster_controller.monster_target)
 				hud_controller.show_message("It is climbing the building!", 1.8)
 			else:
@@ -458,6 +464,7 @@ func _update_monster(delta: float) -> void:
 			speed *= 0.62
 		if retreating:
 			speed = 6.2
+		monster_controller.ground_speed = speed
 		monster_controller.monster_root.position += move_dir * speed * delta
 		monster_controller.monster_root.position.x = clampf(monster_controller.monster_root.position.x, -10.5, 10.5)
 		monster_controller.monster_root.position.z = clampf(monster_controller.monster_root.position.z, -160.0, 160.0)

@@ -19,6 +19,7 @@ var sun: DirectionalLight3D
 var world_environment: WorldEnvironment
 var player_shadow: MeshInstance3D
 var monster_shadow: MeshInstance3D
+var cloud_layer: Node3D
 
 func _build_environment() -> void:
 	# One sun with soft shadows, sky ambient and reflections, ACES at
@@ -30,21 +31,23 @@ func _build_environment() -> void:
 	sun.light_energy = float(profile["sun_energy"])
 	sun.light_color = profile["sun_color"]
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 150.0
+	sun.directional_shadow_max_distance = 120.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.shadow_bias = 0.05
-	sun.shadow_normal_bias = 0.08
+	sun.shadow_bias = 0.14
+	sun.shadow_normal_bias = 0.32
 	sun.shadow_opacity = float(profile["shadow_opacity"])
-	sun.shadow_blur = 1.2
+	sun.shadow_blur = 1.8
 	add_child(sun)
 	var env := Environment.new()
 	var sky := Sky.new()
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.2, 0.44, 0.84)
-	sky_mat.sky_horizon_color = Color(0.58, 0.72, 0.9)
+	sky_mat.sky_top_color = Color(0.04, 0.27, 0.76)
+	sky_mat.sky_horizon_color = Color(0.42, 0.66, 0.92)
 	sky_mat.ground_bottom_color = Color(0.24, 0.26, 0.28)
-	sky_mat.ground_horizon_color = Color(0.68, 0.78, 0.9)
-	sky_mat.sun_angle_max = 16.0
+	sky_mat.ground_horizon_color = Color(0.48, 0.66, 0.88)
+	sky_mat.sun_angle_max = 4.5
+	sky_mat.sun_curve = 0.08
+	sky_mat.sky_energy_multiplier = 1.3
 	sky.sky_material = sky_mat
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
@@ -65,10 +68,50 @@ func _build_environment() -> void:
 	world_environment = WorldEnvironment.new()
 	world_environment.environment = env
 	add_child(world_environment)
+	_build_sky_dressing()
 	# Soft contact shadow discs ground the hero and monster even where the
 	# shadow map is coarse or quality scaling shortens its range.
 	player_shadow = _contact_shadow(0.55)
 	monster_shadow = _contact_shadow(6.5)
+
+func _build_sky_dressing() -> void:
+	cloud_layer = Node3D.new()
+	cloud_layer.name = "CloudLayer"
+	add_child(cloud_layer)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261222
+	var transforms: Array = []
+	for i in 34:
+		var angle := TAU * float(i) / 34.0 + rng.randf_range(-0.08, 0.08)
+		var distance := rng.randf_range(240.0, 390.0)
+		var base := Vector3(sin(angle) * distance, rng.randf_range(98.0, 150.0),
+			cos(angle) * distance)
+		for puff in 4:
+			var scale := Vector3(rng.randf_range(18.0, 34.0),
+				rng.randf_range(3.8, 6.8), rng.randf_range(8.0, 15.0))
+			var pos := base + Vector3(rng.randf_range(-13.0, 13.0),
+				rng.randf_range(-1.2, 1.8), rng.randf_range(-5.0, 5.0))
+			transforms.append(Transform3D(Basis(Vector3.UP, angle).scaled(scale), pos))
+	var cloud_mesh := SphereMesh.new()
+	cloud_mesh.radius = 1.0
+	cloud_mesh.height = 2.0
+	cloud_mesh.radial_segments = 12
+	cloud_mesh.rings = 7
+	var cloud_mat := StandardMaterial3D.new()
+	cloud_mat.albedo_color = Color(0.96, 0.98, 1.0, 0.66)
+	cloud_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cloud_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cloud_mat.no_depth_test = false
+	cloud_mesh.material = cloud_mat
+	var clouds := MF.multimesh(cloud_layer, cloud_mesh, transforms, false, 0.0)
+	clouds.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var sun_basis := Basis.from_euler(Vector3(deg_to_rad(-52.0), deg_to_rad(-32.0), 0.0))
+	var sun_pos := sun_basis.z * 360.0 + Vector3(0.0, 35.0, 0.0)
+	var sun_disc := MF.sphere(self, 13.0, sun_pos, Color(1.0, 0.9, 0.62), 3.2)
+	sun_disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var sun_glow := MF.sphere(self, 24.0, sun_pos, Color(1.0, 0.82, 0.45, 0.18), 1.4)
+	sun_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
 
 func _contact_shadow(radius: float) -> MeshInstance3D:
 	var mesh := CylinderMesh.new()
@@ -87,7 +130,9 @@ func _contact_shadow(radius: float) -> MeshInstance3D:
 	add_child(node)
 	return node
 
-func _update_world_dressing(_delta: float) -> void:
+func _update_world_dressing(delta: float) -> void:
+	if cloud_layer != null:
+		cloud_layer.rotation.y += delta * 0.0016
 	for entry in destruction_registry.destructibles:
 		if String(entry["kind"]) != "tree" or float(entry["damage"]) > 0.5:
 			continue
@@ -227,9 +272,11 @@ static func _build_trees(city: Node3D, rng: RandomNumberGenerator,
 				if piece == null:
 					build_tree(holder, rng,
 						EnvironmentData.tree_species(tree_index))
+				var tree_collider := MF.static_cylinder(holder, 0.52, 4.2,
+					Vector3(0.0, 2.1, 0.0))
 				registry.append({
 					"id": "tree_%d" % tree_index, "kind": "tree",
-					"node": holder, "weight": 3.0, "hp": 120.0,
+					"node": holder, "collider": tree_collider, "weight": 3.0, "hp": 120.0,
 					"position": holder.position, "radius": 1.7,
 					"species": piece_name,
 					"zone_id": String(zone["id"]),
@@ -289,6 +336,8 @@ static func _build_lamps(city: Node3D, obstacles: Array) -> void:
 			[Vector3(13.2, 0, -80.0), -PI * 0.5],
 			[Vector3(-13.2, 0, 156.0), PI * 0.5]]:
 		_kit_prop(city, "StreetLamp", pos_yaw[0], float(pos_yaw[1]), 1.0, 190.0)
+		obstacles.append({"position": pos_yaw[0], "radius": 0.38,
+			"kind": "lamp"})
 
 
 static func _build_traffic_lights(city: Node3D, obstacles: Array,
@@ -346,6 +395,11 @@ static func _build_district_props(city: Node3D, rng: RandomNumberGenerator,
 		for side in [-1.0, 1.0]:
 			_kit_prop(city, "CitySign", Vector3(side * 11.6, 0.0, z),
 				-side * PI * 0.5, 1.0, 180.0)
+			obstacles.append({"position": Vector3(side * 11.6, 0.0, z),
+				"radius": 0.42, "kind": "sign"})
+			var zone_board := MF.box(city, Vector3(0.18, 1.05, 5.8),
+				Vector3(side * 11.45, 4.1, z), Color(0.08, 0.12, 0.2), 0.55, 0.25)
+			zone_board.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			MF.sign_label(city, String(zone["display_name"]).to_upper(),
 				Vector3(side * 11.2, 4.1, z), -side * PI * 0.5,
 				(zone["accent"] as Color).lightened(0.3), 0.0085, 96)
@@ -356,6 +410,11 @@ static func _build_district_props(city: Node3D, rng: RandomNumberGenerator,
 			_kit_prop(city, "CrosswalkSign",
 				Vector3(side * 11.4, 0.0, cross_z - 10.5),
 				-side * PI * 0.5, 1.0, 170.0)
+			obstacles.append({"position": Vector3(side * 11.4, 0.0,
+				cross_z - 10.5), "radius": 0.38, "kind": "sign"})
+			MF.box(city, Vector3(0.16, 0.82, 4.6),
+				Vector3(side * 11.25, 3.6, cross_z - 10.5),
+				Color(0.08, 0.12, 0.2), 0.55, 0.2)
 			MF.sign_label(city, String(cross["name"]).to_upper(),
 				Vector3(side * 11.0, 3.6, cross_z - 10.5),
 				-side * PI * 0.5, Color.WHITE, 0.0075, 96)
@@ -397,6 +456,11 @@ static func _build_district_props(city: Node3D, rng: RandomNumberGenerator,
 			"kind": "market_stall"})
 	MF.multimesh(city, MF.box_mesh(Vector3(0.62, 0.6, 0.62),
 		Color(0.62, 0.46, 0.28)), crate_transforms, true, 170.0)
+	for crate_transform in crate_transforms:
+		var crate_pos: Vector3 = crate_transform.origin
+		if crate_pos.y < 0.5:
+			obstacles.append({"position": Vector3(crate_pos.x, 0.0, crate_pos.z),
+				"radius": 0.48, "kind": "crate"})
 	# Benches, planters, hydrants and bins by district.
 	var bench_spots := [
 		Vector3(12.5, 0, -60.0), Vector3(-12.5, 0, -18.0),
@@ -418,8 +482,12 @@ static func _build_district_props(city: Node3D, rng: RandomNumberGenerator,
 		var z := -140.0 + float(i) * 38.0
 		_kit_prop(city, "FireHydrant", Vector3(side * 10.8, 0.0, z),
 			0.0, 1.0, 140.0)
+		obstacles.append({"position": Vector3(side * 10.8, 0.0, z),
+			"radius": 0.34, "kind": "hydrant"})
 		_kit_prop(city, "TrashBin", Vector3(-side * 11.2, 0.0, z + 9.0),
 			0.0, 1.0, 140.0)
+		obstacles.append({"position": Vector3(-side * 11.2, 0.0, z + 9.0),
+			"radius": 0.42, "kind": "bin"})
 	# Alley dressing: dumpsters, barriers, crates and route signs.
 	for alley in EnvironmentData.ALLEYS:
 		var side := float(alley["side"])
@@ -434,6 +502,14 @@ static func _build_district_props(city: Node3D, rng: RandomNumberGenerator,
 				"radius": 1.1, "kind": "dumpster"})
 		_kit_prop(city, "RoadBarrier", Vector3(side * 15.8, 0.0, z + 2.9),
 			PI * 0.5, 1.0, 150.0)
+		obstacles.append({"position": Vector3(side * 15.8, 0.0, z + 2.9),
+			"radius": 1.15, "kind": "barrier_z"})
+		obstacles.append({"position": Vector3(side * 12.55, 0.0, z),
+			"radius": 0.32, "kind": "sign"})
+		MF.box(city, Vector3(0.16, 0.78, 3.8),
+			Vector3(side * 12.45, 3.1, z), Color(0.08, 0.12, 0.2), 0.55, 0.2)
+		MF.cylinder(city, 0.06, 0.08, 3.1, Vector3(side * 12.55, 1.55, z),
+			Color(0.35, 0.38, 0.42), 8)
 		MF.sign_label(city, "ALLEY ROUTE",
 			Vector3(side * 12.2, 3.1, z), -side * PI * 0.5,
 			Color(1.0, 0.85, 0.4), 0.0075, 96)
@@ -444,10 +520,14 @@ static func _build_district_props(city: Node3D, rng: RandomNumberGenerator,
 			Color(0.55, 0.58, 0.62), 0.6)
 	MF.box(city, Vector3(0.08, 0.1, 20.0), Vector3(-13.4, 1.12, 109.6),
 		Color(0.55, 0.58, 0.62), 0.6)
+	obstacles.append({"position": Vector3(-13.4, 0.0, 109.6),
+		"radius": 1.0, "kind": "fence_z"})
 	for i in 4:
 		_kit_prop(city, "RoadBarrier",
 			Vector3(12.9, 0.0, 103.0 + float(i) * 4.2), -PI * 0.5,
 			1.0, 150.0)
+		obstacles.append({"position": Vector3(12.9, 0.0,
+			103.0 + float(i) * 4.2), "radius": 1.15, "kind": "barrier_z"})
 
 
 static func _build_event_props(city: Node3D, rng: RandomNumberGenerator,
@@ -474,6 +554,8 @@ static func _build_event_props(city: Node3D, rng: RandomNumberGenerator,
 	for i in 4:
 		_kit_prop(city, "RoadBarrier",
 			Vector3(17.0 + float(i) * 4.6, 0.0, -79.8), 0.0, 1.0, 160.0)
+		obstacles.append({"position": Vector3(17.0 + float(i) * 4.6,
+			0.0, -79.8), "radius": 1.15, "kind": "barrier_x"})
 	# Blocked road on Market Street: wrecked car, barriers and cones.
 	var wreck := Node3D.new()
 	wreck.name = "BlockedRoadWreck"
@@ -494,6 +576,12 @@ static func _build_event_props(city: Node3D, rng: RandomNumberGenerator,
 			Vector3(14.0 + float(i) * 2.4, 0.45, -38.2)))
 		_kit_prop(city, "TrafficCone",
 			Vector3(-7.0 + float(i) * 2.3, 0.0, 39.5), 0.0, 1.0, 150.0)
+		obstacles.append({"position": Vector3(-7.0 + float(i) * 2.3,
+			0.0, 39.5), "radius": 0.34, "kind": "cone"})
+		obstacles.append({"position": Vector3(14.0 + float(i) * 2.4,
+			0.0, -21.8), "radius": 0.34, "kind": "cone"})
+		obstacles.append({"position": Vector3(14.0 + float(i) * 2.4,
+			0.0, -38.2), "radius": 0.34, "kind": "cone"})
 	var cone_mesh := CylinderMesh.new()
 	cone_mesh.top_radius = 0.05
 	cone_mesh.bottom_radius = 0.34
@@ -504,6 +592,15 @@ static func _build_event_props(city: Node3D, rng: RandomNumberGenerator,
 	for i in 3:
 		_kit_prop(city, "RoadBarrier",
 			Vector3(16.0 + float(i) * 5.0, 0.0, -21.5), 0.0, 1.0, 160.0)
+		obstacles.append({"position": Vector3(16.0 + float(i) * 5.0,
+			0.0, -21.5), "radius": 1.15, "kind": "barrier_x"})
+	MF.box(city, Vector3(5.2, 0.95, 0.18), Vector3(21.0, 3.4, -21.35),
+		Color(0.16, 0.08, 0.06), 0.55, 0.25)
+	for sign_x in [18.8, 23.2]:
+		MF.cylinder(city, 0.06, 0.08, 3.0, Vector3(sign_x, 1.5, -21.4),
+			Color(0.35, 0.38, 0.42), 8)
+		obstacles.append({"position": Vector3(sign_x, 0.0, -21.4),
+			"radius": 0.32, "kind": "sign"})
 	MF.sign_label(city, "ROAD BLOCKED", Vector3(21.0, 3.4, -21.2), PI,
 		Color(1.0, 0.55, 0.3), 0.009, 110)
 	# Market fire: flame cones, smoke, one flickering light.
@@ -568,6 +665,16 @@ static func _build_event_props(city: Node3D, rng: RandomNumberGenerator,
 		MF.city_kit_piece(garden, "PlanterBox",
 			Vector3(0.0, 0.0, -6.0 + float(i) * 4.0), PI * 0.5,
 			1.1, 170.0, true)
+		obstacles.append({"position": garden.position +
+			Vector3(0.0, 0.0, -6.0 + float(i) * 4.0),
+			"radius": 1.0, "kind": "planter"})
+	MF.box(garden, Vector3(0.18, 0.95, 5.2), Vector3(0.35, 3.6, 0.0),
+		Color(0.08, 0.16, 0.1), 0.55, 0.2)
+	for post_z in [-2.2, 2.2]:
+		MF.cylinder(garden, 0.07, 0.09, 3.6, Vector3(0.25, 1.8, post_z),
+			Color(0.35, 0.38, 0.42), 8)
+		obstacles.append({"position": garden.position +
+			Vector3(0.25, 0.0, post_z), "radius": 0.32, "kind": "sign"})
 	MF.sign_label(garden, "SOUTH GARDEN", Vector3(0.6, 3.6, 0.0),
 		PI * 0.5, Color(0.75, 0.95, 0.6), 0.009, 110)
 	events["calm_vista"] = {

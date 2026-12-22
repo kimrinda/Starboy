@@ -73,8 +73,8 @@ static func tree_species(index: int) -> Dictionary:
 const LIGHTING_PROFILE: Dictionary = {
 	"sun_energy": 1.18, "sun_color": Color(1.0, 0.93, 0.82),
 	"ambient_energy": 0.27, "exposure": 0.9, "saturation": 1.0,
-	"contrast": 1.06, "fog_density": 0.00045,
-	"fog_color": Color(0.62, 0.74, 0.88), "glow_intensity": 0.18,
+	"contrast": 1.06, "fog_density": 0.00030,
+	"fog_color": Color(0.50, 0.68, 0.88), "glow_intensity": 0.18,
 	"shadow_opacity": 0.88,
 }
 

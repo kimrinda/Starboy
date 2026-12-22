@@ -160,7 +160,7 @@ preset targets arm64, immersive landscape, package name
 `com.starboy.citydefense`, with internet permission only for the update
 check and install permission only for update installs.
 
-Tagged releases are built by GitHub Actions. Pushing a tag like `v0.4.1`
+Tagged releases are built by GitHub Actions. Pushing a tag like `v0.5.0`
 builds the Android APK and the single Windows exe, then publishes them
 on the Releases page with notes from the matching CHANGELOG section.
 Linux is not part of releases.
@@ -212,17 +212,22 @@ shaped procedural meshes and simpler clips, so the project always runs.
 
 ## Prototype status
 
-Version 0.4.1 is the Android audio crash hotfix on top of the 0.4.0 retention and feel pass: a seven act 25 to 35
-minute run with changing objectives, district defense, rescue, monster
-phases and adaptation, weapon unlocks and build rewards, checkpoints,
-score grades and replay, smooth skinning, a district city, music and
-ambience that follow the run, pooled effects, positional audio, atomic
-checksum saves, and basic release signing through GitHub secrets with
-SHA256SUMS. See [docs/SIGNING.md](docs/SIGNING.md) for what is signed,
-what is not, and why SmartScreen may warn.
+Version 0.5.0 is the Poco playtest repair pass. It fixes the frozen
+AnimationTree path that made the hero, monster and NPCs slide with stiff
+feet, bounds hair, backpack, tail, jaw, claw and other secondary motion
+with joint limits and rate limits, centers the weapon radial, cleans the
+HUD safe area, adds a real crosshair and sniper scope with camera center
+raycast and projectile convergence, gives street assets player collision,
+rebuilds vehicle profiles and monster surface shading, calms road and
+building texture moire, adds blue sky with procedural clouds and sun, and
+turns the plaza plate into a tiered fountain park with paths, lawns,
+flower beds, benches and spray. The seven act 25 to 35 minute run,
+monster phases, build rewards, checkpoints, district city, positional
+audio, atomic checksum saves and release signing from 0.4.x remain.
 
-Known limits: real clear time, balance, phone frame rate, touch feel
-and final sound still need device playtesting. The monster is stylized
+Known limits: real clear time, balance, phone frame rate, touch feel,
+motion feel, collision feel and final sound still need Poco, Infinix
+and Windows playtesting. The monster is stylized
 rather than photoreal, skinning still pinches in extreme poses, and
 rooftop routes are fire escape decks rather than full roof traversal.
 

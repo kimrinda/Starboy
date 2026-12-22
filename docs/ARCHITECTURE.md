@@ -1,6 +1,12 @@
 # Starboy architecture
 
-Version 0.4.0 keeps the 0.3.1 modular structure and adds the long
+Version 0.5.0 keeps the 0.4.0 long run and repairs the playtest
+motion, HUD, aim, collision, vehicle, sky and plaza layers inside the
+same module boundaries. AnimationTree construction stays in
+factories/actor_factory.gd, bounded secondary motion and foot planting
+stay in factories/actor_rig_runtime.gd, crosshair drawing is isolated
+in ui/hud/crosshair.gd, and obstacle collision is built from the city
+registry instead of a second hand maintained list. Version 0.4.0 keeps the 0.3.1 modular structure and adds the long
 run on top of it. The act director lives in core/game_state.gd as a
 pure state machine fed snapshots by MonsterAI, reward data lives in
 core/game_state_rules.gd, HUD timeline and grade helpers live in

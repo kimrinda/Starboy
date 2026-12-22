@@ -125,6 +125,40 @@ static func box_mesh(size: Vector3, color: Color, emission: float = 0.0) -> BoxM
 static func static_box(parent: Node3D, size: Vector3, pos: Vector3) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.position = pos
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var shape := CollisionShape3D.new()
+	var box_shape := BoxShape3D.new()
+	box_shape.size = size
+	shape.shape = box_shape
+	body.add_child(shape)
+	parent.add_child(body)
+	return body
+
+
+static func static_cylinder(parent: Node3D, radius: float, height: float,
+		pos: Vector3) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.position = pos
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var shape := CollisionShape3D.new()
+	var cylinder := CylinderShape3D.new()
+	cylinder.radius = radius
+	cylinder.height = height
+	shape.shape = cylinder
+	body.add_child(shape)
+	parent.add_child(body)
+	return body
+
+
+static func animatable_box(parent: Node3D, size: Vector3,
+		pos: Vector3) -> AnimatableBody3D:
+	var body := AnimatableBody3D.new()
+	body.position = pos
+	body.collision_layer = 1
+	body.collision_mask = 0
+	body.sync_to_physics = false
 	var shape := CollisionShape3D.new()
 	var box_shape := BoxShape3D.new()
 	box_shape.size = size
@@ -204,16 +238,35 @@ static func noise_texture(key: String, base: Color, speckle: Color,
 	var cells: Array = []
 	for i in 256:
 		cells.append(rng.randf())
+	var fine_cells: Array = []
+	for i in 4096:
+		fine_cells.append(rng.randf())
 	for y in size:
 		for x in size:
-			var coarse: float = cells[((y / 4) % 16) * 16 + ((x / 4) % 16)]
-			var fine := rng.randf()
-			var t := clampf((coarse * 0.65 + fine * 0.35 - 0.5) * contrast + 0.5, 0.0, 1.0)
+			var coarse := _smooth_cell_noise(cells, 16, float(x) / float(size) * 16.0,
+				float(y) / float(size) * 16.0)
+			var fine := _smooth_cell_noise(fine_cells, 64,
+				float(x) / float(size) * 64.0, float(y) / float(size) * 64.0)
+			var t := clampf((coarse * 0.78 + fine * 0.22 - 0.5) * contrast + 0.5, 0.0, 1.0)
 			image.set_pixel(x, y, base.lerp(speckle, t))
 	image.generate_mipmaps()
 	var texture := ImageTexture.create_from_image(image)
 	_texture_cache[key] = texture
 	return texture
+
+
+static func _smooth_cell_noise(cells: Array, grid: int, x: float, y: float) -> float:
+	var x0 := int(floor(x)) % grid
+	var y0 := int(floor(y)) % grid
+	var x1 := (x0 + 1) % grid
+	var y1 := (y0 + 1) % grid
+	var fx: float = x - floor(x)
+	var fy: float = y - floor(y)
+	fx = fx * fx * (3.0 - 2.0 * fx)
+	fy = fy * fy * (3.0 - 2.0 * fy)
+	var top := lerpf(float(cells[y0 * grid + x0]), float(cells[y0 * grid + x1]), fx)
+	var bottom := lerpf(float(cells[y1 * grid + x0]), float(cells[y1 * grid + x1]), fx)
+	return lerpf(top, bottom, fy)
 
 
 static func textured_material(key: String, base: Color, speckle: Color,

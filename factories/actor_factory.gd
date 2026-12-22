@@ -18,7 +18,7 @@ static func build_player(parent: Node3D) -> Dictionary:
 	var root := Node3D.new()
 	root.name = "StarboyVisual"
 	parent.add_child(root)
-	var glb := MF.try_load_glb(root, "res://assets/models/starboy.glb", 1.4)
+	var glb := MF.try_load_glb(root, "res://assets/models/starboy.glb", 1.58)
 	if glb != null:
 		glb.rotation.y = MovementRules.MODEL_CHILD_YAW
 	var parts := {"root": root, "glb": glb != null, "anim": _find_animation_player(glb),
@@ -240,10 +240,10 @@ static func _weak_point(parent: Node3D, pos: Vector3, radius: float) -> Node3D:
 	var node := Node3D.new()
 	node.position = pos
 	parent.add_child(node)
-	MF.sphere(node, radius * 0.38, Vector3.ZERO,
-		Color(0.92, 0.42, 0.08), 0.55)
-	var ring := MF.torus(node, radius * 0.52, radius * 0.62, Vector3.ZERO,
-		Color(0.95, 0.66, 0.18), 0.45)
+	MF.sphere(node, radius * 0.30, Vector3.ZERO,
+		Color(0.92, 0.42, 0.08), 0.45)
+	var ring := MF.torus(node, radius * 0.40, radius * 0.47, Vector3.ZERO,
+		Color(0.95, 0.66, 0.18), 0.35)
 	ring.rotation.x = PI * 0.5
 	node.set_meta("radius", radius)
 	return node
@@ -381,7 +381,7 @@ static func _build_animation_tree(model: Node3D, anim: AnimationPlayer,
 	tree.name = "ActorAnimTree"
 	model.add_child(tree)
 	tree.root_node = NodePath("..")
-	tree.anim_player = model.get_path_to(anim)
+	tree.anim_player = tree.get_path_to(anim)
 	tree.tree_root = blend
 	tree.process_priority = -20
 	tree.active = true

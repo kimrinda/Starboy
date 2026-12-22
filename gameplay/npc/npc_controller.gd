@@ -285,11 +285,12 @@ func _animate_npc(npc: Dictionary, clip: String, speed: float,
 	if bool(npc.get("glb", false)):
 		if clip in ActorFactory.UPPER_CLIPS:
 			ActorFactory.play_clip(npc, "Walk" if speed > 0.05 else "Idle",
-				clampf(speed / 1.6, 0.7, 1.6))
+				clampf(speed / 1.45, 0.65, 1.7))
 			ActorFactory.play_upper(npc, clip, 1.0)
 		else:
+			var authored := 3.35 if clip == "Panic" else 2.8 if clip == "Run" else 1.45
 			ActorFactory.play_clip(npc, clip,
-				clampf(speed / 1.6, 0.7, 1.6))
+				clampf(speed / authored, 0.65, 1.7) if speed > 0.05 else 1.0)
 		return
 	var phase := float(npc["phase"])
 	var arms: Array = npc["arms"]

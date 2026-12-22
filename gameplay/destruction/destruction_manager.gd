@@ -113,13 +113,11 @@ func _apply_entry_visual(entry: Dictionary) -> void:
 				base_rot.z + side * damage * 0.15)
 			node.position.y = -maxf(damage - 0.45, 0.0) * height * 0.42
 			node.scale = Vector3(1.0, 1.0 - maxf(damage - 0.55, 0.0) * 0.85, 1.0)
-			var collider: Node = entry.get("collider")
-			if collider != null and collider.get_child_count() > 0:
-				(collider.get_child(0) as CollisionShape3D).set_deferred(
-					"disabled", damage > 0.8)
+			_disable_collider(entry, damage > 0.8)
 		"road":
 			node.position.y = -damage * 0.14
 		"tree":
+			_disable_collider(entry, damage > 0.55)
 			var tree_base: Vector3 = entry.get("base_rotation", Vector3.ZERO)
 			node.rotation = Vector3(tree_base.x, tree_base.y,
 				tree_base.z + float(entry.get("fall_direction", 1.0))
@@ -129,17 +127,28 @@ func _apply_entry_visual(entry: Dictionary) -> void:
 				canopy.visible = damage < 0.92
 			node.position.y = -damage * 0.15
 		"car":
+			_disable_collider(entry, damage > 0.97)
 			var base_scale: Vector3 = entry.get("base_scale", Vector3.ONE)
 			node.scale = Vector3(base_scale.x, base_scale.y * (1.0 - damage * 0.5),
 				base_scale.z)
 			if damage > 0.3 and (entry["car"] as Dictionary)["velocity"] == Vector3.ZERO:
 				node.rotation.z = damage * 0.22 * float(entry.get("fall_direction", 1.0))
+		"prop":
+			_disable_collider(entry, damage > 0.75)
+			node.scale = Vector3(1.0, 1.0 - damage * 0.72, 1.0)
+			node.position.y = -damage * 0.35
 		"npc":
 			if damage >= 0.6:
 				node.rotation.x = -PI * 0.5
 				node.position.y = 0.25
 			elif damage <= 0.001:
 				node.rotation.x = 0.0
+
+func _disable_collider(entry: Dictionary, disabled: bool) -> void:
+	var collider: Node = entry.get("collider")
+	if collider != null and is_instance_valid(collider) and collider.get_child_count() > 0:
+		(collider.get_child(0) as CollisionShape3D).set_deferred("disabled", disabled)
+
 
 func _refresh_destruction() -> void:
 	destruction_percent = DestructionCalculator.destruction_percent(destruction_registry.destructibles)

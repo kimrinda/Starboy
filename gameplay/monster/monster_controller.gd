@@ -23,6 +23,9 @@ var last_step_sign := 1.0
 var smash_timer := 0.0
 var smash_anim := 0.0
 var attack_timer := 0.0
+var action_clip := ""
+var action_timer := 0.0
+var ground_speed := 0.0
 var monster_hurt_timer := 0.0
 var monster_target: Dictionary = {}
 var monster_target_timer := 0.0
@@ -86,6 +89,9 @@ func reset_combat_state() -> void:
 	smash_timer = 0.0
 	smash_anim = 0.0
 	attack_timer = 0.0
+	action_clip = ""
+	action_timer = 0.0
+	ground_speed = 0.0
 	monster_hurt_timer = 0.0
 	monster_target = {}
 	monster_direction = 1.0
@@ -208,14 +214,17 @@ func _pose_monster(delta: float, kneeling: bool) -> void:
 			clip = "Kneel"
 		elif stagger_clip_timer > 0.0:
 			clip = "Stagger"
-		elif attack_timer > 0.0 or climb_timer > 0.0:
+		elif action_timer > 0.0 and action_clip != "":
+			clip = action_clip
+		elif climb_timer > 0.0:
+			clip = "Climb"
+		elif attack_timer > 0.0:
 			clip = "Attack"
 		elif monster_hurt_timer > 0.25:
 			clip = "Hurt"
 		var speed := 0.9
 		if clip == "Walk":
-			speed = clampf(float(consequences()["speed_multiplier"])
-				* MonsterCombatRules.phase_speed_multiplier(phase), 0.45, 1.25)
+			speed = clampf(ground_speed / 4.4, 0.32, 1.55)
 		ActorFactory.play_clip(monster, clip, speed)
 		var target_y := -1.2 if kneeling else 0.0
 		if climb_timer > 0.0:

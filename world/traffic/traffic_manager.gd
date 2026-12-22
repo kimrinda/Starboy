@@ -59,7 +59,7 @@ func _make_entry(car: Dictionary, direction: float, parked: bool) -> Dictionary:
 	return {
 		"root": car["root"], "wheels": car["wheels"],
 		"front_wheels": car.get("front_wheels", []),
-		"body": car.get("body"), "alarm": car.get("alarm"),
+		"body": car.get("body"), "alarm": car.get("alarm"), "collider": car.get("collider"),
 		"alarm_timer": 0.0, "direction": direction,
 		"speed": game_state.rng.randf_range(8.0, 12.5),
 		"current_speed": 0.0,
@@ -78,7 +78,7 @@ func _register_car(entry: Dictionary, index: int) -> void:
 		"id": "car_%d" % index, "kind": "car", "node": root,
 		"weight": DestructionCalculator.destruction_weight("car"),
 		"hp": 220.0, "position": root.position, "radius": 2.6,
-		"car": entry, "parked": bool(entry["parked"]),
+		"car": entry, "parked": bool(entry["parked"]), "collider": entry.get("collider"),
 		"zone_id": String(EnvironmentData.zone_at_z(root.position.z)["id"]),
 	})
 

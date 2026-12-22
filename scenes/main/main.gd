@@ -104,7 +104,7 @@ func _run_capture_if_requested() -> bool:
 	var monster: Node = dependencies["monster"]
 	state.state = "playing"
 	dependencies["menus"].menu_panel.visible = false
-	dependencies["hud"].hud_root.visible = false
+	dependencies["hud"].hud_root.visible = capture_view in ["hud", "radial", "aim"]
 	monster.monster_root.position = Vector3(0.0, 0.0, -34.0)
 	monster.monster_root.rotation.y = 0.0
 	player_state.player.position = Vector3(2.5, 0.2, 10.0)
@@ -124,15 +124,70 @@ func _run_capture_if_requested() -> bool:
 		"roar":
 			player_state.cam_yaw = 0.0
 			player_state.player.position = Vector3(7.0, 0.2, -4.0)
+		"hud", "radial", "aim":
+			player_state.cam_yaw = 0.12
+			player_state.player.position = Vector3(2.5, 0.2, 18.0)
+		"fountain":
+			player_state.cam_yaw = 0.22
+			player_state.player.position = Vector3(4.8, 0.2, 57.5)
+			monster.monster_root.position = Vector3(0.0, 0.0, -72.0)
+		"vehicle":
+			player_state.cam_yaw = -0.55
+			player_state.player.position = Vector3(-4.5, 0.2, 58.0)
+			monster.monster_root.position = Vector3(0.0, 0.0, -72.0)
+		"locomotion":
+			player_state.cam_yaw = 0.18
+			player_state.player.position = Vector3(3.0, 0.2, 24.0)
+			monster.monster_root.position = Vector3(-2.0, 0.0, -8.0)
 		_:
 			player_state.cam_yaw = 0.08
 	player_state.cam_pitch = -0.05
 	player_state.player.rotation.y = MovementRules.facing_yaw(
 		MovementRules.camera_forward(player_state.cam_yaw))
 	await get_tree().create_timer(1.2).timeout
-	monster.monster_root.position = Vector3(0.0, 0.0, -34.0)
+	if capture_view not in ["fountain", "vehicle", "locomotion"]:
+		monster.monster_root.position = Vector3(0.0, 0.0, -34.0)
 	monster.monster_root.rotation = Vector3.ZERO
 	monster.monster_target = {}
+	if capture_view in ["hud", "radial", "aim"]:
+		dependencies["hud"].hud_root.visible = true
+		dependencies["hud"]._update_hud(0.016)
+		if capture_view == "radial":
+			dependencies["radial"]._open_radial(false)
+		if capture_view == "aim":
+			player_state.aiming = true
+			dependencies["touch"].touch_aim = true
+			dependencies["weapons"].equip_weapon(3, true)
+			dependencies["hud"]._update_hud(0.016)
+		await get_tree().create_timer(0.25).timeout
+	elif capture_view == "vehicle":
+		var capture_car: Dictionary = VehicleController.build_car(self,
+			Color(0.95, 0.65, 0.08), 1)
+		var car_root: Node3D = capture_car["root"]
+		car_root.position = Vector3(2.8, 0.05, 52.0)
+		car_root.rotation.y = 0.55
+		for wheel in capture_car["front_wheels"]:
+			(wheel as Node3D).rotation.y = -0.38
+		for wheel in capture_car["wheels"]:
+			(wheel as Node3D).rotation.x = 0.7
+		state.state = "paused"
+		await get_tree().create_timer(0.25).timeout
+	elif capture_view == "locomotion":
+		state.state = "paused"
+		ActorFactory.play_clip(player_state.player_parts, "Run", 1.0)
+		ActorFactory.play_clip(monster.monster, "Walk", 1.0)
+		var npc_parts: Dictionary = dependencies["npc"].npcs[0]
+		var npc_root: Node3D = npc_parts["root"]
+		npc_root.position = Vector3(6.2, 0.1, 18.0)
+		npc_root.rotation.y = PI
+		npc_root.visible = true
+		ActorFactory.play_clip(npc_parts, "Panic", 1.0)
+		for parts in [player_state.player_parts, monster.monster, npc_parts]:
+			(parts["anim_tree"] as AnimationTree).advance(0.34)
+		await get_tree().create_timer(0.25).timeout
+	elif capture_view == "fountain":
+		state.state = "paused"
+		await get_tree().create_timer(0.35).timeout
 	if capture_view == "weapon":
 		dependencies["weapons"].equip_weapon(0, true)
 		dependencies["player_combat"]._fire_weapon(WeaponData.weapon(0))

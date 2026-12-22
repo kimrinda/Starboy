@@ -24,14 +24,45 @@ func _muzzle_position() -> Vector3:
 	var holder: Node3D = player_state.player_parts["weapon_holder"]
 	return holder.global_position + Vector3(0, 0.12, 0)
 
-func _aim_direction(spread_deg: float) -> Vector3:
-	var dir := MovementRules.aim_direction(player_state.cam_yaw, player_state.cam_pitch)
+func _crosshair_ray(max_range: float) -> Dictionary:
+	var camera: Camera3D = player_state.camera
+	var viewport_size := camera.get_viewport().get_visible_rect().size
+	var center := viewport_size * 0.5
+	var origin := camera.project_ray_origin(center)
+	var dir := camera.project_ray_normal(center).normalized()
+	var target := origin + dir * max_range
+	var target_distance := max_range
+	var monster_hit: Dictionary = monster_combat._raycast_monster(origin, dir, max_range, 0.32)
+	if float(monster_hit["distance"]) < target_distance:
+		target = monster_hit["point"]
+		target_distance = float(monster_hit["distance"])
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + dir * max_range, 1)
+	if player_state.player != null:
+		query.exclude = [player_state.player.get_rid()]
+	var physics_hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if not physics_hit.is_empty():
+		var point: Vector3 = physics_hit["position"]
+		var distance := origin.distance_to(point)
+		if distance < target_distance - 0.05:
+			target = point
+			target_distance = distance
+	return {"origin": origin, "dir": dir, "target": target,
+		"distance": target_distance, "monster_hit": monster_hit}
+
+
+func _spread_direction(base_dir: Vector3, spread_deg: float) -> Vector3:
+	var dir := base_dir.normalized()
 	if spread_deg > 0.0:
 		var spread := deg_to_rad(spread_deg)
-		dir = dir.rotated(MovementRules.camera_right(player_state.cam_yaw),
-			game_state.rng.randf_range(-spread, spread))
+		var right := MovementRules.camera_right(player_state.cam_yaw)
+		dir = dir.rotated(right, game_state.rng.randf_range(-spread, spread))
 		dir = dir.rotated(Vector3.UP, game_state.rng.randf_range(-spread, spread))
 	return dir.normalized()
+
+
+func _aim_direction(spread_deg: float) -> Vector3:
+	var ray := _crosshair_ray(240.0)
+	return _spread_direction(ray["dir"], spread_deg)
 
 func _fire_weapon(weapon: Dictionary) -> void:
 	var weapon_id := String(weapon["id"])
@@ -42,23 +73,26 @@ func _fire_weapon(weapon: Dictionary) -> void:
 	player_state.shoot_timer = 0.28
 	audio_manager.play_sound(weapon_id, -4.0)
 	var muzzle := _muzzle_position()
-	var aim := _aim_direction(0.0)
+	var crosshair := _crosshair_ray(float(weapon["range"]))
+	var aim: Vector3 = crosshair["dir"]
 	effect_manager._flash(muzzle, weapon["color"], 1.6)
 	_muzzle_fx(weapon_id, muzzle, aim, weapon["color"])
-	var origin = player_state.camera.global_position
+	var origin: Vector3 = crosshair["origin"]
 	match weapon_id:
 		"sword":
 			weapon_manager.sword_swing = 1.0
 			_sword_arc_fx()
 			_sword_attack(weapon)
 		"bazooka", "rocket", "bow":
+			var target: Vector3 = crosshair["target"]
+			var projectile_dir := (target - muzzle).normalized()
 			projectile_system._spawn_projectile(weapon, muzzle,
-				_aim_direction(float(weapon["spread_deg"])))
+				_spread_direction(projectile_dir, float(weapon["spread_deg"])))
 			if weapon_id in ["bazooka", "rocket"]:
 				effect_manager.add_shake(0.16 if weapon_id == "bazooka" else 0.11)
 		"laser":
-			var dir := _aim_direction(float(weapon["spread_deg"]))
-			var hit = monster_combat._raycast_monster(origin, dir, float(weapon["range"]))
+			var dir := _spread_direction(aim, float(weapon["spread_deg"]))
+			var hit = monster_combat._raycast_monster(origin, dir, float(weapon["range"]), 0.32)
 			var end: Vector3 = hit["point"]
 			# Core plus wider glow sleeve so the beam reads as energy.
 			effect_manager._beam(muzzle, end, Color(0.85, 1.0, 1.0), 0.035, 0.1)
@@ -71,8 +105,8 @@ func _fire_weapon(weapon: Dictionary) -> void:
 		_: # sniper and shotgun hitscan, blocked by building facades
 			var pellets := int(weapon["pellets"])
 			for i in pellets:
-				var dir := _aim_direction(float(weapon["spread_deg"]))
-				var hit = monster_combat._raycast_monster(origin, dir, float(weapon["range"]))
+				var dir := _spread_direction(aim, float(weapon["spread_deg"]))
+				var hit = monster_combat._raycast_monster(origin, dir, float(weapon["range"]), 0.28 if weapon_id == "sniper" else 0.12)
 				var end: Vector3 = hit["point"]
 				effect_manager._beam(muzzle, end, weapon["color"],
 					0.02 if weapon_id == "sniper" else 0.014,

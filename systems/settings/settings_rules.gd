@@ -55,15 +55,15 @@ static func normalize_settings(raw: Dictionary,
 # SettingsManager; lod_bias below 1 swaps to cheaper mesh LODs sooner.
 
 const QUALITY_PROFILES: Array = [
-	{"shadow_distance": 95.0, "msaa": 0, "scaling": 0.78,
+	{"shadow_distance": 80.0, "msaa": 0, "scaling": 0.78,
 		"particle_scale": 0.45, "effect_cap": 34, "glow": false,
 		"visibility_distance": 340.0, "lod_bias": 0.65,
 		"positional_shadow_atlas": 512, "audio_voices": 16},
-	{"shadow_distance": 150.0, "msaa": 2, "scaling": 0.92,
+	{"shadow_distance": 120.0, "msaa": 2, "scaling": 0.92,
 		"particle_scale": 0.75, "effect_cap": 56, "glow": true,
 		"visibility_distance": 560.0, "lod_bias": 1.0,
 		"positional_shadow_atlas": 1024, "audio_voices": 24},
-	{"shadow_distance": 200.0, "msaa": 4, "scaling": 1.0,
+	{"shadow_distance": 170.0, "msaa": 4, "scaling": 1.0,
 		"particle_scale": 1.0, "effect_cap": 80, "glow": true,
 		"visibility_distance": 900.0, "lod_bias": 1.5,
 		"positional_shadow_atlas": 2048, "audio_voices": 32},

@@ -37,9 +37,12 @@ func _touch_button(parent: Control, text: String, pos: Vector2,
 		size: Vector2, anchor: int = Control.PRESET_BOTTOM_RIGHT) -> Button:
 	var button := Button.new()
 	button.text = text
-	button.set_anchors_preset(anchor)
-	button.position = pos
-	button.size = size
+	button.set_anchors_preset(anchor, false)
+	button.offset_left = pos.x
+	button.offset_top = pos.y
+	button.offset_right = pos.x + size.x
+	button.offset_bottom = pos.y + size.y
+	button.custom_minimum_size = size
 	button.focus_mode = Control.FOCUS_NONE
 	button.add_theme_font_size_override("font_size", 16)
 	var style := StyleBoxFlat.new()
@@ -61,9 +64,11 @@ func _build_touch_controls(root: Control) -> void:
 	touch_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(touch_root)
 	joystick_base = Panel.new()
-	joystick_base.size = Vector2(150, 150)
-	joystick_base.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	joystick_base.position = Vector2(36, -196)
+	joystick_base.set_anchors_preset(Control.PRESET_BOTTOM_LEFT, false)
+	joystick_base.offset_left = 34.0
+	joystick_base.offset_top = -190.0
+	joystick_base.offset_right = 184.0
+	joystick_base.offset_bottom = -40.0
 	joystick_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var base_style := StyleBoxFlat.new()
 	base_style.bg_color = Color(0.05, 0.1, 0.18, 0.35)

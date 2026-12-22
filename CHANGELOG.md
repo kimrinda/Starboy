@@ -8,6 +8,71 @@ matches the release tag.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-22
+
+### Fixed
+
+- Found the root cause of the statue slide from Poco playtesting: every
+  AnimationTree resolved its AnimationPlayer path from the model instead
+  of from the tree, so locomotion clips never reached the skeleton.
+  Hero, monster and NPC feet now move with Walk, Run and Panic clips,
+  clip speed follows ground speed, and monster Attack, Throw, Climb and
+  Enrage clips are selected by the pose code.
+- Secondary motion no longer accumulates rotation frame after frame.
+  Hair, backpack, scarf, ears, bag, cap brim, jaw, tail segments and
+  toes use bounded damped springs, joint limits from the animated pose,
+  velocity clamps and per frame rate limits, so the tail stays behind
+  the body and the jaw hinges instead of orbiting the neck.
+- Weapon radial is reparented to the HUD root with explicit centered
+  offsets in landscape. HUD text is compacted, objective text has room
+  to read, and weapon plus ammo stay inside the right safe area instead
+  of clipping off the phone screen.
+- Aim is now honest: a drawn crosshair is always visible in play, the
+  sniper gets a scope while aiming, shots raycast from the camera
+  center, projectiles converge from the muzzle to the crosshair target,
+  hit markers confirm monster hits, and aim assist stays small.
+- The hero no longer ghosts through the city. Buildings, cars, bus,
+  wreck, trees, lamps, traffic lights, signs, stalls, benches,
+  planters, dumpsters, barriers, crates, hydrants, bins, cones, fence,
+  fountain and garden props have slide collision. Destroyed buildings,
+  trees, cars and fountain lose their collider, and monster plus NPC
+  soft collision keeps bodies solid without trapping the player.
+
+### Changed
+
+- Vehicles are rebuilt from locked side profiles instead of stacked
+  boxes: sedan, taxi and van proportions, sloped hood, windshield, roof
+  and rear glass, pillars, dark tinted glass, interior seats and
+  steering silhouette, panel lines, handles, mirrors, grille, bumpers,
+  lights, wheel arches and visible spinning spokes with separate front
+  steering pivots. Duplicate overlay tires over kit tires are gone.
+- Monster and city shading are calmer: larger hide scale cells, weaker
+  grooves and normal maps, darker desaturated hide, less roughened
+  sphere lobes, weighted normals on beveled parts, smoother tree
+  canopies, less repetitive daytime glass, and attached sign boards.
+- Road, sidewalk and plaza textures use lower frequency, lower contrast
+  noise with anisotropic filtering, cutting the strong asphalt moire
+  seen at grazing angles on Poco screenshots.
+- Sky is deeper blue with a procedural cloud layer, sun disc and glow
+  aligned with the directional light and shadows.
+- Civic plaza is now a fountain park: tiered fountain with rim, water,
+  falling arcs and spray particles, stone paths, lawns, flower beds,
+  benches with legs and backs, flag poles, collision and a destructible
+  fountain registry entry. The hero is larger and the camera is closer
+  so the kid reads on a phone screen.
+
+### Notes
+
+- Android versionCode is 6 and the persistent release signing key is
+  unchanged, so this installs over 0.4.1.
+- Verified by headless gameplay, combat, destruction, architecture,
+  retention, audio and smoke suites, including new AnimationTree path,
+  foot movement, secondary bound, radial center, HUD safe area,
+  crosshair ray, collision, vehicle pivot and cloud checks, plus
+  software rendering staging captures. This is not device proof: Poco,
+  Infinix and Windows playtests still decide motion feel, touch,
+  collision feel, frame rate and heat.
+
 ## [0.4.1] - 2026-12-22
 
 ### Fixed
@@ -274,7 +339,8 @@ matches the release tag.
   shots pass through buildings, and balance still needs device
   playtesting.
 
-[Unreleased]: https://github.com/kimrinda/Starboy/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/kimrinda/Starboy/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.5.0
 [0.4.1]: https://github.com/kimrinda/Starboy/releases/tag/v0.4.1
 [0.4.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.4.0
 [0.3.1]: https://github.com/kimrinda/Starboy/releases/tag/v0.3.1

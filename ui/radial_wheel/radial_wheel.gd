@@ -57,12 +57,12 @@ func _draw() -> void:
 	if weapon_names.is_empty():
 		return
 	var center := size * 0.5
-	var radius := minf(size.x, size.y) * 0.36
+	var radius := minf(size.x, size.y) * 0.34
 	var count := weapon_names.size()
 	var sector := TAU / float(count)
 	# Dim backdrop disc.
-	draw_circle(center, radius + 64.0, Color(0.03, 0.05, 0.1, 0.72))
-	draw_arc(center, radius + 64.0, 0.0, TAU, 72, Color(1, 1, 1, 0.35), 2.0)
+	draw_circle(center, radius + 58.0, Color(0.03, 0.05, 0.1, 0.72))
+	draw_arc(center, radius + 58.0, 0.0, TAU, 72, Color(1, 1, 1, 0.35), 2.0)
 	draw_arc(center, radius - 58.0, 0.0, TAU, 72, Color(1, 1, 1, 0.25), 2.0)
 	var font := get_theme_default_font()
 	for i in count:
@@ -76,12 +76,12 @@ func _draw() -> void:
 			Color(0.45, 0.85, 1.0, 0.8) if is_current else Color(1, 1, 1, 0.4)
 		draw_arc(center, radius, start + 0.03, end - 0.03, 24, color,
 			34.0 if is_highlight else 22.0)
-		var offset := Vector2(sin(mid), -cos(mid)) * (radius + 34.0)
+		var offset := Vector2(sin(mid), -cos(mid)) * (radius + 30.0)
 		var text := String(weapon_names[i])
 		var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_CENTER,
-			-1, 19)
+			-1, 17)
 		draw_string(font, center + offset - Vector2(text_size.x * 0.5, -6.0),
-			text, HORIZONTAL_ALIGNMENT_CENTER, -1, 19,
+			text, HORIZONTAL_ALIGNMENT_CENTER, -1, 17,
 			Color(1.0, 0.9, 0.55) if is_highlight else Color.WHITE)
 		if i < 4:
 			var key_text := str(i + 1)

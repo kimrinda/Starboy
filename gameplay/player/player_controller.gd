@@ -32,10 +32,10 @@ func _build_player() -> void:
 	player_state.player.floor_snap_length = 0.4
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.34
-	capsule.height = 1.35
+	capsule.radius = 0.36
+	capsule.height = 1.52
 	shape.shape = capsule
-	shape.position.y = 0.72
+	shape.position.y = 0.80
 	player_state.player.add_child(shape)
 	add_child(player_state.player)
 	player_state.player_parts = ActorFactory.build_player(player_state.player)

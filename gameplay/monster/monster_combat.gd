@@ -67,7 +67,7 @@ func _monster_zones() -> Array:
 	zones.append({"zone": "armor", "center": base + Vector3(0, 21.5, 0) - facing, "radius": 4.6, "part": "body"})
 	return zones
 
-func _raycast_monster(origin: Vector3, dir: Vector3, max_range: float) -> Dictionary:
+func _raycast_monster(origin: Vector3, dir: Vector3, max_range: float, assist_radius: float = 0.0) -> Dictionary:
 	var best_t := max_range
 	var best_zone := ""
 	var best_part := ""
@@ -82,9 +82,10 @@ func _raycast_monster(origin: Vector3, dir: Vector3, max_range: float) -> Dictio
 				continue
 			var closest := origin + dir * t
 			var miss := closest.distance_to(center)
-			if miss <= radius:
+			if miss <= radius + assist_radius:
 				# Surface distance, so small front zones beat the body.
-				var surface_t := t - sqrt(maxf(radius * radius - miss * miss, 0.0))
+				var effective_radius := radius + assist_radius
+				var surface_t := t - sqrt(maxf(effective_radius * effective_radius - miss * miss, 0.0))
 				if surface_t < best_t:
 					best_t = surface_t
 					best_zone = String(zone["zone"])
@@ -165,6 +166,8 @@ func _damage_monster(base_damage: float, zone: String, point: Vector3,
 	_check_adaptation(weapon_id)
 	_apply_body_part_damage(wound, gated, core_exposed)
 	effect_manager._show_damage_number(point, gated, zone)
+	if hud_controller != null and hud_controller.has_method("show_hit_marker"):
+		hud_controller.show_hit_marker(zone in ["core", "knee", "head", "eye", "jaw"])
 	_wound_fx(wound, point, Vector3(local_x, point.y, local_z), gated)
 	if weapon_manager != null:
 		weapon_manager.award_progress(gated, zone, core_exposed)
@@ -266,7 +269,9 @@ func _check_phase_transition() -> void:
 	if new_phase <= monster_controller.phase:
 		return
 	monster_controller.phase = new_phase
-	monster_controller.stagger_clip_timer = 1.2
+	monster_controller.stagger_clip_timer = 0.0
+	monster_controller.action_clip = "Enrage"
+	monster_controller.action_timer = 1.65
 	_monster_roar(1.0, "phase")
 	effect_manager.add_shake(0.7)
 	hud_controller.show_message(

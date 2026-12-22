@@ -124,6 +124,8 @@ static func _build_one(city: Node3D, rng: RandomNumberGenerator,
 				Vector3(front_local_x - side * 0.18, sign_y - 1.25, 0.0),
 				-side * PI * 0.5, Color.WHITE, 0.009, 96)
 	else:
+		MF.box(holder, Vector3(0.2, 1.05, minf(width - 1.0, 9.5)),
+			Vector3(front_local_x, 4.9, 0.0), Color(0.08, 0.12, 0.2), 0.5, 0.28)
 		MF.sign_label(holder, display_name.to_upper(),
 			Vector3(front_local_x - side * 0.05, 4.9, 0.0),
 			-side * PI * 0.5, accent.lightened(0.35), 0.008, 96)

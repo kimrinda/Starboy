@@ -106,7 +106,8 @@ func build_city() -> Dictionary:
 	BuildingFactory.build_skyline(city, rng)
 	var props := EnvironmentGenerator.build_street_props(city, rng,
 		registry, obstacles)
-	RoadGenerator.build_plaza(city)
+	RoadGenerator.build_plaza(city, registry)
+	_build_obstacle_colliders(city, obstacles)
 
 	_animated_pickups = props.get("pickups", [])
 	_fire_nodes = props.get("fire_nodes", [])
@@ -144,6 +145,50 @@ func build_city() -> Dictionary:
 		"alleys": EnvironmentData.ALLEYS.duplicate(true),
 		"buildings": buildings,
 	}
+
+
+func _build_obstacle_colliders(city: Node3D, obstacles: Array) -> void:
+	for obstacle in obstacles:
+		var kind := String(obstacle.get("kind", ""))
+		if kind in ["tree", "fire"]:
+			continue
+		var pos: Vector3 = obstacle["position"]
+		var radius := float(obstacle.get("radius", 0.5))
+		match kind:
+			"evac_bus":
+				var bus_body := MF.static_box(city, Vector3(8.4, 3.4, 3.2),
+					pos + Vector3(0.0, 1.7, 0.0))
+				bus_body.rotation.y = 0.0
+			"wreck":
+				MF.static_box(city, Vector3(4.6, 1.5, 2.2),
+					pos + Vector3(0.0, 0.75, 0.0))
+			"market_stall":
+				MF.static_box(city, Vector3(2.0, 2.2, 3.5),
+					pos + Vector3(0.0, 1.1, 0.0))
+			"bus_stop":
+				MF.static_box(city, Vector3(1.5, 2.5, 4.2),
+					pos + Vector3(0.0, 1.25, 0.0))
+			"bench", "planter", "dumpster":
+				MF.static_box(city, Vector3(1.2, 1.0, 2.2),
+					pos + Vector3(0.0, 0.5, 0.0))
+			"barrier_x":
+				MF.static_box(city, Vector3(2.6, 1.05, 0.55),
+					pos + Vector3(0.0, 0.52, 0.0))
+			"barrier_z":
+				MF.static_box(city, Vector3(0.55, 1.05, 2.6),
+					pos + Vector3(0.0, 0.52, 0.0))
+			"fence_z":
+				MF.static_box(city, Vector3(0.28, 1.2, 20.0),
+					pos + Vector3(0.0, 0.6, 0.0))
+			"crate":
+				MF.static_box(city, Vector3(0.72, 1.25, 0.72),
+					pos + Vector3(0.0, 0.62, 0.0))
+			"hydrant", "bin", "cone":
+				MF.static_cylinder(city, radius, 0.95,
+					pos + Vector3(0.0, 0.48, 0.0))
+			_:
+				MF.static_cylinder(city, clampf(radius, 0.28, 0.85), 3.2,
+					pos + Vector3(0.0, 1.6, 0.0))
 
 
 func _process(delta: float) -> void:

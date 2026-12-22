@@ -178,7 +178,7 @@ def _rough_image(name, rough_field, size=None):
 
 def tex_mat(name, image, roughness=0.85, metallic=0.0, normal=None,
             rough_image=None, emission_image=None, emission_strength=1.0,
-            alpha_mask=False):
+            alpha_mask=False, normal_strength=0.45):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     bsdf = m.node_tree.nodes["Principled BSDF"]
@@ -201,7 +201,7 @@ def tex_mat(name, image, roughness=0.85, metallic=0.0, normal=None,
         ntex.image = normal
         ntex.extension = "REPEAT"
         nmap = m.node_tree.nodes.new("ShaderNodeNormalMap")
-        nmap.inputs["Strength"].default_value = 0.9
+        nmap.inputs["Strength"].default_value = normal_strength
         m.node_tree.links.new(ntex.outputs["Color"], nmap.inputs["Color"])
         m.node_tree.links.new(nmap.outputs["Normal"],
                               bsdf.inputs["Normal"])
@@ -225,7 +225,7 @@ def tex_mat(name, image, roughness=0.85, metallic=0.0, normal=None,
 def monster_skin_textures(prefix, base, dark, light, seed, size=1024):
     """Cracked scale hide: jittered voronoi cells with dark grooves."""
     rng = _rng(seed)
-    cells = 22
+    cells = 11
     pts = []
     ids = []
     for cy in range(-1, cells + 1):
@@ -246,24 +246,24 @@ def monster_skin_textures(prefix, base, dark, light, seed, size=1024):
         owner = _np.where(closer, ids[i], owner)
         f1 = _np.minimum(f1, d)
     edge = _np.sqrt(f2) - _np.sqrt(f1)
-    groove = _np.clip(1.0 - edge * size / 7.0, 0.0, 1.0) ** 1.6
+    groove = _np.clip(1.0 - edge * size / 11.0, 0.0, 1.0) ** 1.8
     dome = _np.clip(1.0 - _np.sqrt(f1) * cells * 1.15, 0.0, 1.0)
     grain = _fbm(size, size, seed + 7)
     speckle = (rng.random((size, size)) > 0.985).astype(_np.float32)
-    tone = 0.72 + owner * 0.5 + (grain - 0.5) * 0.35 + dome * 0.22
+    tone = 0.82 + owner * 0.28 + (grain - 0.5) * 0.22 + dome * 0.10
     arr = _np.zeros((size, size, 4), dtype=_np.float32)
     for c in range(3):
         col = base[c] * tone
-        col = col * (1 - groove * 0.75) + dark[c] * groove * 0.75
+        col = col * (1 - groove * 0.48) + dark[c] * groove * 0.48
         col = col * (1 - speckle * 0.35) + light[c] * speckle * 0.35
         arr[..., c] = _np.clip(col, 0.0, 1.0)
     arr[..., 3] = 1.0
-    height = dome * 0.8 - groove * 1.4 + grain * 0.25
+    height = dome * 0.35 - groove * 0.55 + grain * 0.14
     rough = 0.82 + groove * 0.14 - dome * 0.10 + (grain - 0.5) * 0.08
     return {
         "albedo": make_image(prefix + "_albedo", arr),
         "normal": make_image(prefix + "_normal",
-                             _normal_from_height(height, 2.6),
+                             _normal_from_height(height, 1.15),
                              "Non-Color"),
         "rough": _rough_image(prefix + "_rough", rough, size=512),
     }
@@ -318,9 +318,9 @@ def glass_facade_textures(prefix, cols, rows, seed, lit_ratio=0.16,
             x0, x1 = int(c * cw + cw * 0.10), int((c + 1) * cw - cw * 0.10)
             y0, y1 = int(r * ch + ch * 0.14), int((r + 1) * ch - ch * 0.10)
             lit = rng.random() < lit_ratio
-            blind = rng.random() < 0.30
-            shade = rng.uniform(0.72, 1.18)
-            grad = _np.linspace(1.18, 0.72, y1 - y0)[:, None]
+            blind = rng.random() < 0.16
+            shade = rng.uniform(0.82, 1.06)
+            grad = _np.linspace(1.08, 0.82, y1 - y0)[:, None]
             pane = _np.zeros((y1 - y0, x1 - x0, 3), dtype=_np.float32)
             if lit:
                 warm = (0.98, 0.76, 0.42)
@@ -332,7 +332,7 @@ def glass_facade_textures(prefix, cols, rows, seed, lit_ratio=0.16,
             else:
                 for i in range(3):
                     pane[..., i] = tint[i] * shade * grad
-                pane *= (0.82 + streak[y0:y1, x0:x1][..., None] * 0.45)
+                pane *= (0.90 + streak[y0:y1, x0:x1][..., None] * 0.20)
             if blind:
                 lines = (_np.arange(y1 - y0) % 7 < 3)[:, None]
                 pane = _np.where(lines[..., None], pane * 0.62, pane)
@@ -525,7 +525,7 @@ def leaf_card_texture(prefix, palette, seed, size=512, count=520,
         mask = (_np.abs(u) < length / 2) & (
             _np.abs(v) < width / 2 * (0.25 + taper * 0.75))
         col = palette[rng.integers(0, len(palette))]
-        shade = rng.uniform(0.72, 1.18)
+        shade = rng.uniform(0.82, 1.06)
         vein = _np.abs(v) < 1.4
         for i in range(3):
             arr[..., i] = _np.where(mask, col[i] * shade, arr[..., i])
@@ -548,15 +548,19 @@ def leaf_clump_texture(size=256):
 def finish(obj, material, group=None, smooth=False, bevel=0.0):
     if material:
         obj.data.materials.append(material)
-    if smooth:
+    if smooth or bevel > 0:
         for poly in obj.data.polygons:
             poly.use_smooth = True
     if bevel > 0:
         bpy.context.view_layer.objects.active = obj
         mod = obj.modifiers.new("soft_edges", "BEVEL")
         mod.width = bevel
-        mod.segments = 1
+        mod.segments = 2
+        mod.limit_method = "ANGLE"
         bpy.ops.object.modifier_apply(modifier=mod.name)
+        weighted = obj.modifiers.new("weighted_normals", "WEIGHTED_NORMAL")
+        weighted.keep_sharp = True
+        bpy.ops.object.modifier_apply(modifier=weighted.name)
     if group:
         vg = obj.vertex_groups.new(name=group)
         vg.add(list(range(len(obj.data.vertices))), 1.0, "REPLACE")
@@ -678,6 +682,31 @@ def tapered_box(name, loc, size_bottom, size_top, height, material,
     faces = [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5),
              (2, 3, 7, 6), (3, 0, 4, 7)]
     return custom_mesh(name, verts, faces, material, group, loc=loc)
+
+
+def profile_prism(name, profile, width, material, group=None, bevel=0.035):
+    """Extrude a vehicle side profile (y,z points) across x width."""
+    half = width / 2
+    verts = [(-half, y, z) for y, z in profile] + [(half, y, z) for y, z in profile]
+    count = len(profile)
+    faces = [tuple(range(count - 1, -1, -1)), tuple(range(count, count * 2))]
+    for i in range(count):
+        j = (i + 1) % count
+        faces.append((i, j, j + count, i + count))
+    obj = custom_mesh(name, verts, faces, material, group=group, smooth=True)
+    if bevel > 0:
+        bpy.context.view_layer.objects.active = obj
+        obj.select_set(True)
+        mod = obj.modifiers.new("panel_soft_edges", "BEVEL")
+        mod.width = bevel
+        mod.segments = 2
+        mod.limit_method = "ANGLE"
+        bpy.ops.object.modifier_apply(modifier=mod.name)
+        weighted = obj.modifiers.new("weighted_normals", "WEIGHTED_NORMAL")
+        weighted.keep_sharp = True
+        bpy.ops.object.modifier_apply(modifier=weighted.name)
+        obj.select_set(False)
+    return obj
 
 
 def join_parts(parts, name):
@@ -1681,11 +1710,11 @@ def build_monster():
     near 6.5 m and the chest core near 17.5 m as actors.gd expects.
     """
     clear_scene()
-    skin = monster_skin_textures("monster_skin", (0.30, 0.36, 0.29),
-                                 (0.10, 0.13, 0.11), (0.55, 0.58, 0.46),
+    skin = monster_skin_textures("monster_skin", (0.24, 0.30, 0.24),
+                                 (0.08, 0.11, 0.09), (0.42, 0.46, 0.36),
                                  seed=211)
     skin_dark = monster_skin_textures("monster_skin_dark",
-                                      (0.19, 0.24, 0.21),
+                                      (0.15, 0.19, 0.16),
                                       (0.06, 0.08, 0.07),
                                       (0.38, 0.42, 0.34), seed=223)
     belly_tex = belly_textures()
@@ -1741,8 +1770,8 @@ def build_monster():
     P = []
     seed = [300]
 
-    def hide_sphere(name, loc, scale, material, group, seg=18, rings=13,
-                    rough=0.035):
+    def hide_sphere(name, loc, scale, material, group, seg=22, rings=16,
+                    rough=0.012):
         seed[0] += 1
         obj = sphere(name, loc, scale, material, group=group, seg=seg,
                      rings=rings)
@@ -1755,8 +1784,8 @@ def build_monster():
     # hips up and forward, counterbalanced by the tail behind.
     hide_sphere("Pelvis", (0, 0.25, 5.30), (1.80, 1.45, 1.35), hide,
                 "Hips")
-    hide_sphere("Torso", (0, -0.42, 7.05), (2.25, 1.62, 1.95), hide,
-                "Chest", seg=20, rings=14, rough=0.045)
+    hide_sphere("Torso", (0, -0.42, 7.05), (1.95, 1.48, 2.05), hide,
+                "Chest", seg=24, rings=17, rough=0.016)
     hide_sphere("Belly", (0, -1.05, 6.05), (1.45, 0.92, 1.35), belly,
                 "Spine", rough=0.02)
     for i in range(4):
@@ -1764,13 +1793,13 @@ def build_monster():
                      (1.62 - i*0.20, 0.20, 0.44), belly,
                      rot=(D(-16), 0, 0), group="Spine", bevel=0.07))
     for s in (1, -1):
-        hide_sphere("Pec", (1.18*s, -1.55, 7.95), (1.02, 0.68, 0.82),
+        hide_sphere("Pec", (1.02*s, -1.42, 7.95), (0.82, 0.52, 0.72),
                     hide, "Chest")
-        hide_sphere("Trap", (1.05*s, 0.05, 8.45), (1.05, 0.95, 0.72),
+        hide_sphere("Trap", (0.92*s, 0.05, 8.45), (0.82, 0.78, 0.62),
                     hide, "Chest")
-        hide_sphere("Lat", (1.80*s, 0.35, 7.05), (0.72, 0.78, 1.30),
+        hide_sphere("Lat", (1.58*s, 0.35, 7.05), (0.52, 0.62, 1.18),
                     hide_dark, "Chest")
-        hide_sphere("Glute", (0.95*s, 1.05, 5.15), (0.88, 0.66, 0.88),
+        hide_sphere("Glute", (0.82*s, 0.92, 5.15), (0.68, 0.50, 0.76),
                     hide, "Hips")
         # Shoulder ridge of small thorns, no armor plates.
         for j in range(3):
@@ -1898,7 +1927,7 @@ def build_monster():
                     "UpperArm." + side)
         P.append(segment("UpperArmMesh", shoulder, elbow, 0.66, 0.52, hide,
                          group="UpperArm." + side, verts=13))
-        hide_sphere("Bicep", (2.42*s, -0.78, 7.05), (0.62, 0.58, 0.92),
+        hide_sphere("Bicep", (2.42*s, -0.66, 7.05), (0.50, 0.46, 0.84),
                     hide, "UpperArm." + side)
         hide_sphere("Elbow", elbow, (0.52, 0.52, 0.52), hide_dark,
                     "Forearm." + side, seg=12, rings=10)
@@ -1906,8 +1935,8 @@ def build_monster():
                        thorn_mat, group="Forearm." + side, verts=6))
         P.append(segment("ForearmMesh", elbow, wrist, 0.58, 0.44, hide,
                          group="Forearm." + side, verts=13))
-        hide_sphere("ForearmBulge", (2.55*s, -0.72, 5.45),
-                    (0.58, 0.55, 0.85), hide, "Forearm." + side)
+        hide_sphere("ForearmBulge", (2.55*s, -0.62, 5.45),
+                    (0.46, 0.44, 0.78), hide, "Forearm." + side)
         hide_sphere("Fist", (2.32*s, -1.18, 4.45), (0.56, 0.60, 0.62),
                     hide_dark, "Forearm." + side)
         for f in range(3):
@@ -1924,9 +1953,9 @@ def build_monster():
         ankle = (1.45*s, 0.05, 0.70)
         P.append(segment("ThighMesh", hip, knee, 1.02, 0.76, hide,
                          group="Thigh." + side, verts=14))
-        hide_sphere("Quad", (1.30*s, -0.78, 4.05), (0.84, 0.62, 1.18),
+        hide_sphere("Quad", (1.30*s, -0.62, 4.05), (0.70, 0.48, 1.12),
                     hide, "Thigh." + side)
-        hide_sphere("Hamstring", (1.30*s, 0.72, 4.10), (0.72, 0.55, 1.05),
+        hide_sphere("Hamstring", (1.30*s, 0.58, 4.10), (0.58, 0.42, 0.98),
                     hide_dark, "Thigh." + side)
         hide_sphere("KneeMesh", knee, (0.70, 0.66, 0.70), hide_dark,
                     "Shin." + side, seg=14, rings=11)
@@ -2966,9 +2995,9 @@ def build_weapons():
 
 def city_materials():
     glass_tall = glass_facade_textures("glass_tower", 8, 16, seed=307,
-                                       lit_ratio=0.15)
+                                       lit_ratio=0.08)
     glass_mid = glass_facade_textures("glass_midrise", 7, 10, seed=313,
-                                      lit_ratio=0.20,
+                                      lit_ratio=0.11,
                                       tint=(0.42, 0.56, 0.66))
     store = storefront_texture()
     stone = masonry_texture("stone_facade", (0.52, 0.55, 0.58),
@@ -3012,14 +3041,16 @@ def city_materials():
                                0.32, metallic=0.55,
                                rough_image=glass_tall["rough"],
                                emission_image=glass_tall["emissive"],
-                               emission_strength=0.85),
+                               emission_strength=0.42),
         "glass_mid": tex_mat("GlassCurtainMidrise", glass_mid["albedo"],
                              0.32, metallic=0.55,
                              rough_image=glass_mid["rough"],
                              emission_image=glass_mid["emissive"],
-                             emission_strength=0.85),
-        "glass": mat("BuildingGlass", (0.20, 0.42, 0.58), 0.16,
-                     metallic=0.55),
+                             emission_strength=0.42),
+        "glass": mat("BuildingGlass", (0.16, 0.34, 0.50), 0.18,
+                     metallic=0.35),
+        "vehicle_glass": mat("VehicleGlass", (0.05, 0.16, 0.28), 0.24,
+                             metallic=0.0, alpha=0.66),
         "glass_lit": mat("WindowLit", (0.95, 0.78, 0.42), 0.4,
                          emission=(0.9, 0.65, 0.25), emission_strength=0.7),
         "storefront": tex_mat("StorefrontGlass", store["albedo"], 0.30,
@@ -3072,7 +3103,7 @@ def city_materials():
                          emission=(0.10, 0.75, 1.0), emission_strength=1.6),
         "sign_green": mat("SignGreen", (0.35, 1.0, 0.55), 0.4,
                           emission=(0.20, 0.95, 0.42), emission_strength=1.4),
-        "taxi": mat("TaxiYellow", (0.98, 0.70, 0.08), 0.38, metallic=0.2),
+        "taxi": mat("TaxiYellow", (0.88, 0.55, 0.04), 0.46, metallic=0.05),
         "van": mat("VanWhite", (0.88, 0.89, 0.90), 0.42, metallic=0.15),
         "metal": mat("CityMetal", (0.52, 0.56, 0.60), 0.34, metallic=0.75),
         "leaf_dark": mat("LeavesDark", (0.09, 0.32, 0.15), 0.92),
@@ -3416,18 +3447,35 @@ def building_f(m):
 
 def car(m):
     P = []
-    P.append(box("CarBody", (0, 0, 0.55), (1.82, 4.25, 0.62), m["coral"],
-                 bevel=0.16))
-    P.append(box("CarNose", (0, -1.95, 0.48), (1.7, 0.65, 0.5), m["coral"],
-                 bevel=0.14))
-    P.append(box("CarCabin", (0, 0.18, 1.08), (1.62, 2.15, 0.62), m["glass"],
-                 bevel=0.14))
-    P.append(box("CarRoof", (0, 0.22, 1.43), (1.5, 1.85, 0.12), m["coral"],
-                 bevel=0.05))
+    # Locked sedan proportions: 4.62 m long, 1.86 m wide, 1.46 m tall,
+    # 2.84 m wheelbase. Side profile first, detail after silhouette.
+    P.append(profile_prism("CarBody", [(-2.31, 0.30), (-2.34, 0.58),
+        (-2.08, 0.82), (-1.25, 0.92), (1.55, 0.94), (2.18, 0.88),
+        (2.31, 0.62), (2.28, 0.30)], 1.86, m["coral"], bevel=0.055))
+    P.append(box("CarInterior", (0, 0.18, 1.02), (1.48, 2.0, 0.42),
+                 m["dark"], bevel=0.08))
+    for sx in (1, -1):
+        P.append(box("FrontSeat", (0.42*sx, -0.18, 1.08), (0.52, 0.18, 0.62),
+                     m["dark"], bevel=0.06))
+        P.append(box("RearSeat", (0.42*sx, 0.82, 1.05), (0.52, 0.18, 0.56),
+                     m["dark"], bevel=0.06))
+    P.append(torus("SteeringWheel", (-0.42, -0.62, 1.12), 0.19, 0.025,
+                   m["dark"], rot=(D(72), 0, 0)))
+    P.append(profile_prism("CarCabin", [(-1.12, 0.90), (-0.48, 1.42),
+        (0.72, 1.46), (1.38, 0.92)], 1.64, m["vehicle_glass"], bevel=0.045))
+    P.append(profile_prism("CarRoof", [(-0.52, 1.40), (0.76, 1.44),
+        (0.82, 1.50), (-0.42, 1.50)], 1.54, m["coral"], bevel=0.035))
+    for sx in (1, -1):
+        P.append(segment("APillar", (0.80*sx, -1.08, 0.92),
+                         (0.76*sx, -0.50, 1.43), 0.045, 0.040, m["coral"], verts=7))
+        P.append(segment("BPillar", (0.82*sx, 0.18, 0.92),
+                         (0.80*sx, 0.18, 1.44), 0.040, 0.038, m["dark"], verts=7))
+        P.append(segment("CPillar", (0.80*sx, 1.34, 0.94),
+                         (0.76*sx, 0.78, 1.44), 0.055, 0.045, m["coral"], verts=7))
     for sx in (1, -1):
         for sy in (1, -1):
             P.append(cyl_x("Wheel", (0.88*sx, 1.42*sy, 0.36), 0.36, 0.24,
-                           m["dark"], verts=14))
+                           m["dark"], verts=18))
             P.append(cyl_x("Hubcap", (1.01*sx, 1.42*sy, 0.36), 0.17, 0.03,
                            m["white"], verts=10))
         P.append(sphere("Headlight", (0.58*sx, -2.28, 0.62),
@@ -3465,7 +3513,7 @@ def car_wheels(P, m, xs, ys, radius=0.36):
     for sx in (1, -1):
         for sy in (1, -1):
             P.append(cyl_x("Wheel", (xs*sx, ys*sy, radius), radius, 0.26,
-                           m["dark"], verts=15))
+                           m["dark"], verts=18))
             P.append(cyl_x("Hubcap", ((xs+0.14)*sx, ys*sy, radius),
                            radius*0.48, 0.04, m["metal"], verts=10))
             P.append(torus("WheelArch", ((xs+0.04)*sx, ys*sy, radius+0.02),
@@ -3473,16 +3521,28 @@ def car_wheels(P, m, xs, ys, radius=0.36):
 
 
 def taxi(m):
-    P = [box("TaxiBody", (0, 0, 0.58), (1.86, 4.55, 0.66), m["taxi"],
-             bevel=0.15),
-         box("TaxiCabin", (0, 0.22, 1.14), (1.68, 2.35, 0.64), m["glass"],
-             bevel=0.16),
-         box("TaxiRoof", (0, 0.26, 1.50), (1.58, 2.0, 0.12), m["taxi"],
-             bevel=0.05),
-         box("TaxiSignBase", (0, 0.22, 1.62), (0.85, 0.42, 0.10), m["dark"]),
-         box("TaxiSign", (0, 0.22, 1.80), (0.95, 0.34, 0.30),
+    P = [profile_prism("TaxiBody", [(-2.36, 0.30), (-2.38, 0.60),
+             (-2.12, 0.84), (-1.30, 0.94), (1.62, 0.96), (2.24, 0.90),
+             (2.36, 0.62), (2.32, 0.30)], 1.88, m["taxi"], bevel=0.055),
+         box("TaxiInterior", (0, 0.22, 1.04), (1.50, 2.1, 0.42),
+             m["dark"], bevel=0.08),
+         profile_prism("TaxiCabin", [(-1.16, 0.92), (-0.52, 1.46),
+             (0.80, 1.50), (1.46, 0.94)], 1.66, m["vehicle_glass"], bevel=0.045),
+         profile_prism("TaxiRoof", [(-0.56, 1.44), (0.84, 1.48),
+             (0.90, 1.55), (-0.46, 1.55)], 1.56, m["taxi"], bevel=0.035),
+         box("TaxiSignBase", (0, 0.22, 1.66), (0.85, 0.42, 0.10), m["dark"]),
+         box("TaxiSign", (0, 0.22, 1.80), (0.72, 0.28, 0.22),
              m["lamp_glow"], bevel=0.04)]
     car_wheels(P, m, 0.90, 1.52)
+    for sx in (1, -1):
+        P.append(box("TaxiFrontSeat", (0.42*sx, -0.12, 1.10),
+                     (0.52, 0.18, 0.62), m["dark"], bevel=0.06))
+        P.append(segment("TaxiAPillar", (0.81*sx, -1.12, 0.94),
+                         (0.77*sx, -0.54, 1.47), 0.045, 0.040, m["taxi"], verts=7))
+        P.append(segment("TaxiBPillar", (0.83*sx, 0.22, 0.94),
+                         (0.81*sx, 0.22, 1.48), 0.040, 0.038, m["dark"], verts=7))
+        P.append(segment("TaxiCPillar", (0.81*sx, 1.42, 0.96),
+                         (0.77*sx, 0.86, 1.48), 0.055, 0.045, m["taxi"], verts=7))
     for s in (1, -1):
         for i in range(7):
             P.append(box("Checker", (0.945*s, -1.55 + i*0.46, 0.52),
@@ -3504,20 +3564,24 @@ def taxi(m):
 
 
 def van(m):
-    P = [box("VanBody", (0, 0.25, 1.08), (2.0, 4.9, 2.05), m["van"],
-             bevel=0.14),
-         box("VanNose", (0, -2.35, 0.68), (1.92, 0.75, 1.05), m["van"],
-             bevel=0.16),
-         box("VanWindshield", (0, -2.02, 1.62), (1.72, 0.14, 0.85),
-             m["glass"], rot=(D(-16), 0, 0)),
-         box("VanStripe", (0, 0.25, 0.78), (2.04, 4.94, 0.34), m["teal"]),
-         box("VanRoofRack", (0, 0.45, 2.22), (1.65, 3.2, 0.10), m["dark"])]
+    P = [profile_prism("VanBody", [(-2.72, 0.32), (-2.76, 0.78),
+             (-2.42, 1.08), (-1.92, 1.96), (-1.62, 2.12), (2.48, 2.12),
+             (2.68, 1.92), (2.68, 0.32)], 2.0, m["van"], bevel=0.06),
+         box("VanInterior", (0, -1.55, 1.48), (1.66, 1.15, 0.85),
+             m["dark"], bevel=0.08),
+         box("VanWindshield", (0, -2.08, 1.58), (1.72, 0.10, 0.92),
+             m["vehicle_glass"], rot=(D(-24), 0, 0)),
+         box("VanRoofRack", (0, 0.45, 2.20), (1.65, 3.2, 0.10), m["dark"])]
     car_wheels(P, m, 0.94, 1.68, radius=0.40)
     for s in (1, -1):
-        P.append(box("VanSideWindow", (1.02*s, -1.55, 1.68),
-                     (0.05, 1.15, 0.72), m["glass"]))
+        P.append(box("VanSideWindow", (1.015*s, -1.55, 1.68),
+                     (0.04, 1.15, 0.72), m["vehicle_glass"]))
+        P.append(box("VanStripe", (1.015*s, 0.25, 0.78),
+                     (0.04, 4.55, 0.30), m["teal"]))
+        P.append(box("VanSlidingRail", (1.025*s, 0.72, 1.24),
+                     (0.035, 2.35, 0.055), m["dark"]))
         P.append(box("VanCargoWindow", (1.02*s, 0.65, 1.68),
-                     (0.05, 2.3, 0.72), m["glass_cool"]))
+                     (0.04, 2.3, 0.72), m["vehicle_glass"]))
         P.append(box("VanDoorLine", (1.02*s, -0.55, 1.05),
                      (0.04, 0.05, 1.85), m["dark"]))
         P.append(box("VanHandle", (1.03*s, -0.85, 1.12), (0.04, 0.30, 0.07),
@@ -3533,7 +3597,7 @@ def van(m):
     P.append(box("VanPlate", (0, -2.77, 0.24), (0.58, 0.04, 0.18),
                  m["white"]))
     P.append(box("VanRearWindow", (0, 2.72, 1.72), (1.45, 0.06, 0.78),
-                 m["glass"]))
+                 m["vehicle_glass"]))
     for i in range(4):
         P.append(box("RoofRackBar", (0, -0.95 + i*0.95, 2.30),
                      (1.72, 0.09, 0.07), m["metal"]))
@@ -3618,11 +3682,11 @@ def _branch_canopy(P, m, trunk_tip, ends, leaf_keys, seed, radius=1.25):
     # Inner dark clump gives the canopy depth behind the alpha cards.
     core = sphere("CanopyCore", (trunk_tip[0], trunk_tip[1],
                                  trunk_tip[2] + 1.55),
-                  (radius * 1.02, radius * 0.92, radius * 0.80),
+                  (radius * 0.76, radius * 0.68, radius * 0.62),
                   m["leaf_clump"], seg=11, rings=8)
-    roughen(core, 0.24, seed + 99)
+    roughen(core, 0.07, seed + 99)
     for poly in core.data.polygons:
-        poly.use_smooth = False
+        poly.use_smooth = True
     P.append(core)
 
 
@@ -3681,9 +3745,9 @@ def tree_c(m):
     tip = _tree_trunk(P, m, 5.6, radius=0.24, lean=(0.05, 0.02))
     core = spike("PineCore", (0.02, 0.01, 1.55), (0.06, 0.03, 6.35), 1.28,
                  m["leaf_clump"], verts=10)
-    roughen(core, 0.20, 601)
+    roughen(core, 0.08, 601)
     for poly in core.data.polygons:
-        poly.use_smooth = False
+        poly.use_smooth = True
     P.append(core)
     for tier in range(6):
         z = 2.05 + tier * 0.72

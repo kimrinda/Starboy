@@ -4,7 +4,7 @@ extends Node
 const ActorKit := preload("res://factories/actor_factory.gd")
 const City := preload("res://world/city/city_builder.gd")
 
-const PLAYER_SPEED := 7.6
+const PLAYER_SPEED := 6.2
 const PLAYER_GRAVITY := 23.0
 const MOUSE_SENSITIVITY := 0.0026
 var audio_manager: Node
@@ -13,6 +13,8 @@ var player_state: Node
 var game_state: Node
 var touch_controller: Node
 var weapon_manager: Node
+var monster_controller: Node
+var npc_controller: Node
 
 func setup(dependencies: Dictionary) -> void:
 	audio_manager = dependencies["audio"]
@@ -21,6 +23,8 @@ func setup(dependencies: Dictionary) -> void:
 	game_state = dependencies["state"]
 	touch_controller = dependencies["touch"]
 	weapon_manager = dependencies["weapons"]
+	monster_controller = dependencies.get("monster")
+	npc_controller = dependencies.get("npc")
 
 
 func _move_input() -> Vector2:
@@ -81,6 +85,7 @@ func _update_player(delta: float) -> void:
 		horizontal = player_state.dash_direction * 19.0
 	player_state.player.velocity = Vector3(horizontal.x, player_state.velocity_y, horizontal.z)
 	player_state.player.move_and_slide()
+	_apply_actor_collision()
 	player_state.player.position.x = clampf(player_state.player.position.x, -46.0, 46.0)
 	player_state.player.position.z = clampf(player_state.player.position.z, -166.0, 166.0)
 	if player_state.player.position.y < -4.0:
@@ -108,6 +113,37 @@ func _update_player(delta: float) -> void:
 		player_state.player_hp = minf(player_state.player_hp + delta * 3.0,
 			player_state.max_hp)
 
+func _apply_actor_collision() -> void:
+	var pos: Vector3 = player_state.player.position
+	if monster_controller != null and monster_controller.monster_root != null \
+			and monster_controller.monster_state != "dead" and pos.y < 9.0:
+		var monster_pos: Vector3 = monster_controller.monster_root.position
+		var away := Vector2(pos.x - monster_pos.x, pos.z - monster_pos.z)
+		var min_dist := 4.35
+		if away.length() < min_dist:
+			if away.length() < 0.01:
+				away = Vector2(0.0, 1.0)
+			away = away.normalized() * min_dist
+			pos.x = monster_pos.x + away.x
+			pos.z = monster_pos.z + away.y
+	if npc_controller != null:
+		for npc in npc_controller.npcs:
+			if String(npc.get("state", "")) in ["fallen", "escaped", "rescued", "inside"]:
+				continue
+			var root: Node3D = npc.get("root", null)
+			if root == null or not root.visible:
+				continue
+			var away := Vector2(pos.x - root.position.x, pos.z - root.position.z)
+			var min_dist := 0.72
+			if away.length() < min_dist:
+				if away.length() < 0.01:
+					away = Vector2(0.0, 1.0)
+				away = away.normalized() * min_dist
+				pos.x = root.position.x + away.x
+				pos.z = root.position.z + away.y
+	player_state.player.position = pos
+
+
 func _animate_player(speed: float, delta: float) -> void:
 	weapon_manager.holder_dip = maxf(weapon_manager.holder_dip - delta * 3.2, 0.0)
 	var holder: Node3D = player_state.player_parts["weapon_holder"]
@@ -127,7 +163,7 @@ func _animate_player(speed: float, delta: float) -> void:
 		if player_state.hurt_timer > 0.0:
 			clip = "Hurt"
 		ActorFactory.play_clip(player_state.player_parts, clip,
-			clampf(speed / PLAYER_SPEED, 0.7, 1.3))
+			clampf(speed / 4.0, 0.65, 1.65))
 		return
 	var swing := sin(player_state.run_phase) * clampf(speed / PLAYER_SPEED, 0.0, 1.0) * 0.85
 	var leg_left: Node3D = player_state.player_parts["leg_left"]
@@ -161,9 +197,9 @@ func _update_camera(delta: float) -> void:
 	if player_state.dash_timer > 0.0:
 		target_fov += 7.0
 	player_state.camera.fov = lerpf(player_state.camera.fov, target_fov, 1.0 - exp(-10.0 * delta))
-	var distance := 4.6 if player_state.aiming else 7.2
-	var shoulder := 1.05 if player_state.aiming else 0.55
-	var pivot = player_state.player.global_position + Vector3(0, 1.75, 0)
+	var distance := 3.9 if player_state.aiming else 5.7
+	var shoulder := 0.92 if player_state.aiming else 0.48
+	var pivot = player_state.player.global_position + Vector3(0, 1.58, 0)
 	var back := Vector3(sin(player_state.cam_yaw) * cos(player_state.cam_pitch), -sin(player_state.cam_pitch),
 		cos(player_state.cam_yaw) * cos(player_state.cam_pitch))
 	var right := MovementRules.camera_right(player_state.cam_yaw)
