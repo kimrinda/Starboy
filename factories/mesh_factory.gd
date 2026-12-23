@@ -402,10 +402,38 @@ static func city_kit_aabb(piece_name: String) -> AABB:
 	var template := city_kit_template()
 	if template == null or not template.has_node(piece_name):
 		return AABB()
-	var piece := template.get_node(piece_name)
-	if piece is MeshInstance3D:
-		return (piece as MeshInstance3D).get_aabb()
-	return AABB()
+	var piece := template.get_node(piece_name) as Node3D
+	if piece == null:
+		return AABB()
+	# Authored pieces are single joined meshes, while reprocessed
+	# clean fleet and filler pieces keep body, wheel and prop child
+	# nodes. Merge every mesh bound in piece local space so vehicle
+	# colliders and building placement use the visible body.
+	var result := AABB()
+	var has_result := false
+	var stack: Array = [piece]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		for child in node.get_children():
+			stack.append(child)
+		if node is MeshInstance3D:
+			var mesh_instance := node as MeshInstance3D
+			var local := mesh_instance.get_aabb()
+			# Template is not inside the tree, so global_transform
+			# errors. Accumulate local transforms up to the piece.
+			var relative := Transform3D.IDENTITY
+			var cursor: Node = mesh_instance
+			while cursor != null and cursor != piece:
+				if cursor is Node3D:
+					relative = (cursor as Node3D).transform * relative
+				cursor = cursor.get_parent()
+			var transformed := relative * local
+			if has_result:
+				result = result.merge(transformed)
+			else:
+				result = transformed
+				has_result = true
+	return result if has_result else AABB()
 
 
 static func _tuned_city_material(source: Material,

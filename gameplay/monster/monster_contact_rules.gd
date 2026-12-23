@@ -125,8 +125,8 @@ static func entry_bounds(entry: Dictionary, live_position: Vector3) -> Dictionar
 ## from the facade put the jaw inside the glass while the
 ## synthesized forearm fell short, and a 10.3 stance let the real
 ## hand punch several meters through the facade.
-const HAND_STRIKE_FORWARD := 14.8
-const SNOUT_FORWARD := 7.4
+const HAND_STRIKE_FORWARD := 8.5
+const SNOUT_FORWARD := 7.0
 const JAW_CLEARANCE_MIN := 1.2
 const HAND_CONTACT_TOLERANCE := 0.3
 const FACADE_X := 15.4
@@ -179,13 +179,13 @@ static func stance_point(entry: Dictionary, live_position: Vector3,
 	to_monster.y = 0.0
 	if to_monster.length() < 0.1:
 		to_monster = Vector3(0.0, 0.0, -1.0)
-	var reach := 4.3
+	var reach := 7.5
 	if kind == "tree":
-		reach = 4.0
+		reach = 7.0
 	elif kind == "car":
-		reach = 4.3
+		reach = 7.5
 	elif kind == "prop":
-		reach = 4.0 + float(entry.get("radius", 1.0)) * 0.3
+		reach = 7.0 + float(entry.get("radius", 1.0)) * 0.3
 	var stance := live_position + to_monster.normalized() * reach
 	stance.x = clampf(stance.x, -11.5, 11.5)
 	stance.y = 0.0

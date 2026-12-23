@@ -27,7 +27,7 @@ static func build_npc(parent: Node3D, rng: RandomNumberGenerator,
 		var path: String = NPC_GLB_PATHS[(variant_index + offset) % NPC_GLB_PATHS.size()]
 		if not ResourceLoader.exists(path):
 			continue
-		var glb := MF.try_load_glb(root, path, rng.randf_range(1.58, 1.78))
+		var glb := MF.try_load_glb(root, path, rng.randf_range(1.66, 1.84))
 		if glb != null:
 			glb.rotation.y = MovementRules.MODEL_CHILD_YAW
 			var parts := {"root": root, "arms": [], "legs": [], "glb": true,
@@ -47,9 +47,11 @@ static func build_npc(parent: Node3D, rng: RandomNumberGenerator,
 			parts["foot_plant_far_skip"] = true
 			return parts
 	var palette: Array = [
-		Color(0.85, 0.4, 0.35), Color(0.35, 0.55, 0.9), Color(0.95, 0.8, 0.3),
-		Color(0.45, 0.8, 0.5), Color(0.8, 0.55, 0.9), Color(0.95, 0.95, 0.95),
-		Color(0.2, 0.7, 0.75), Color(0.9, 0.55, 0.25), Color(0.4, 0.4, 0.75),
+		Color(0.62, 0.34, 0.30), Color(0.30, 0.42, 0.62),
+		Color(0.72, 0.60, 0.32), Color(0.36, 0.55, 0.42),
+		Color(0.55, 0.44, 0.62), Color(0.82, 0.82, 0.80),
+		Color(0.24, 0.52, 0.55), Color(0.68, 0.45, 0.28),
+		Color(0.34, 0.36, 0.55),
 	]
 	var pants_palette: Array = [
 		Color(0.25, 0.27, 0.34), Color(0.45, 0.35, 0.25), Color(0.2, 0.3, 0.5),

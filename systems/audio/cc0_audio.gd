@@ -29,8 +29,8 @@ const EFFECTS: Dictionary = {
 	"crumble": ["layer", -5.0, 0.82, ["collapse_01", "collapse_02", "collapse_03", "rock_break_01"]],
 	"building_creak": ["layer", -10.0, 0.8, ["wood_break_01", "wood_hit", "wood_break_02", "collapse_02"]],
 	"flesh_hit": ["layer", -8.0, 0.9, ["flesh_01", "flesh_02", "flesh_03", "flesh_01"]],
-	"armor_hit": ["layer", -7.0, 1.0, ["metal_hit_01", "metal_hit_02", "metal_02", "metal_hit_01"]],
-	"thock": ["layer", -8.0, 0.9, ["wood_hit", "metal_hit_01", "rock_break_02", "wood_break_02"]],
+	"armor_hit": ["layer", -7.0, 1.0, ["metal_hit_01", "metal_hit_02", "impact_metal_01", "impact_metal_heavy_01"]],
+	"thock": ["layer", -8.0, 0.9, ["impact_wood_01", "impact_plate_01", "rock_break_02", "wood_break_02"]],
 	"sizzle": ["layer", -12.0, 1.0, ["fire_01", "fire_02", "fire_01", "fire_02"]],
 	"roar": ["layer", -4.0, 0.68, ["roar_01", "roar_02", "roar_03", "monster_voice_02"]],
 	"stomp": ["layer", -4.0, 0.8, ["stomp"]],
@@ -38,9 +38,17 @@ const EFFECTS: Dictionary = {
 	"crowd_gasp": ["layer", -10.0, 1.0, ["human_02", "human_01", "human_02", "human_01"]],
 	"honk": ["replace", -5.0, 1.0, ["honk"]],
 	"siren": ["layer", -12.0, 1.0, ["siren_layer"]],
-	"ui_click": ["replace", -8.0, 1.0, ["ui_click"]],
-	"unlock": ["layer", -8.0, 1.0, ["ui_unlock"]],
-	"checkpoint": ["layer", -9.0, 1.0, ["ui_unlock"]],
+	"ui_click": ["replace", -9.0, 1.0, ["ui_click_kenney", "ui_click", "ui_select_kenney", "ui_click_kenney"]],
+	"ui_select": ["replace", -10.0, 1.0, ["ui_select_kenney"]],
+	"ui_back": ["replace", -10.0, 1.0, ["ui_back_kenney"]],
+	"ui_error": ["replace", -10.0, 1.0, ["ui_error_kenney"]],
+	"ui_open": ["replace", -10.0, 1.0, ["ui_open_kenney"]],
+	"ui_close": ["replace", -10.0, 1.0, ["ui_close_kenney"]],
+	"unlock": ["layer", -9.0, 1.0, ["ui_confirm_kenney", "stinger_pizzi_00", "ui_unlock", "ui_confirm_kenney"]],
+	"checkpoint": ["layer", -10.0, 1.0, ["stinger_steel_00", "ui_confirm_kenney", "stinger_steel_04", "ui_unlock"]],
+	"act_clear": ["layer", -9.0, 1.0, ["stinger_steel_04", "stinger_steel_00"]],
+	"victory_stinger": ["layer", -8.0, 1.0, ["stinger_steel_00", "stinger_pizzi_00"]],
+	"defeat_stinger": ["layer", -9.0, 0.92, ["stinger_steel_04"]],
 	"shell_clink": ["layer", -10.0, 1.25, ["lock_01", "lock_02", "lock_03", "metal_03"]],
 	"sniper_bolt": ["layer", -8.0, 1.0, ["lock_02", "metal_01", "lock_03", "metal_02"]],
 	"reload": ["layer", -8.0, 1.0, ["lock_01", "metal_02", "lock_03", "metal_01"]],
@@ -48,22 +56,27 @@ const EFFECTS: Dictionary = {
 	"reload_mag_in": ["layer", -9.0, 1.0, ["metal_02", "lock_03", "metal_01", "lock_01"]],
 	"reload_rack": ["layer", -8.0, 1.0, ["metal_01", "lock_02", "metal_03", "lock_03"]],
 	"reload_shell": ["layer", -9.0, 1.1, ["lock_03", "metal_03", "lock_01", "metal_02"]],
+	"footstep": ["layer", -13.0, 1.0, ["footstep_concrete_01", "footstep_concrete_02", "footstep_concrete_03", "footstep_concrete_04"]],
+	"footstep_run": ["layer", -12.0, 1.04, ["footstep_concrete_02", "footstep_concrete_04", "footstep_concrete_01", "footstep_concrete_03"]],
 	"footstep_debris": ["layer", -10.0, 1.0, ["rubble_step_01", "rubble_step_02", "rubble_step_03", "rubble_step_01"]],
 }
 
 ## Extra one shot layers for the monster voice. The roar synth sub and
 ## the CC0 roar carry the body; a grunt at lower gain adds throat.
 const EXTRA_LAYERS: Dictionary = {
+	"sword": ["sword_draw_01"],
 	"roar": ["monster_grunt_01", "monster_grunt_02", "monster_attack", "monster_voice_03", "monster_voice_01"],
 	"explosion": ["crackle_01", "crackle_02", "glass_fall_01", "rock_fall_02"],
 	"crumble": ["glass_fall_02", "rock_fall_01", "glass_fall_03", "metal_fall"],
+	"glass_shatter": ["impact_glass_01", "impact_glass_heavy_01"],
 }
 
 ## Music states served by CC0 loops. Combat, enrage and climax share
 ## one orchestral loop so intensity changes never restart the track;
 ## AudioManager only moves level and lowpass between those states.
-## Victory and defeat keep the synth stems, because no coherent CC0
-## stinger pair was found and a mismatched track would cheapen both.
+## Victory and defeat keep the synth stems for the long tail, with
+## short Kenney steel and pizzicato stingers layered at the result
+## screen only, so the ear fatigue guard stays intact.
 const MUSIC: Dictionary = {
 	"menu": "music_menu",
 	"calm": "music_calm",

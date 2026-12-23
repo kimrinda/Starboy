@@ -123,7 +123,7 @@ func _test_monster_contact_rules() -> void:
 		"claw reaching the facade registers contact")
 	var stance := MonsterContactRules.stance_point(
 		building, building["position"], Vector3(0, 0, 20))
-	check(absf(stance.x - 0.4) < 0.01, "building stance keeps hand reach honest")
+	check(absf(stance.x - 6.7) < 0.01, "building stance keeps hand reach honest")
 	check(absf(stance.z) < 0.01,
 		"building stance aligns along the facade")
 	check(MonsterContactRules.facing_dot(PI * 0.5, Vector3.ZERO,
@@ -139,7 +139,7 @@ func _test_monster_contact_rules() -> void:
 	var tree := {"kind": "tree", "position": Vector3(-13.9, 0, -4.0), "radius": 1.2}
 	var tree_stance := MonsterContactRules.stance_point(
 		tree, tree["position"], Vector3(0, 0, 0))
-	check(absf(tree_stance.x + 10.05) < 0.05,
+	check(absf(tree_stance.x + 7.17) < 0.05,
 		"tree stance is inside arm reach, not a remote touch")
 	check(MonsterContactRules.contact_accepted(0.35, 0.35),
 		"contact expansion boundary is inclusive")

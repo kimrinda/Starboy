@@ -6,7 +6,8 @@ walks. Shoot its glowing knees until it kneels, then blast the exposed
 core. If weighted city destruction reaches 60 percent, the city is lost.
 
 Starboy is a 3D city defense game built with Godot 4.8 and GDScript. It
-runs offline on Android and Windows, with original Blender models and
+runs offline on Android and Windows, with original Blender models,
+reprocessed clean CC0 assets and
 synthesized sound effects and music. No account and no ads. The main menu
 checks GitHub once for a newer release; everything else works offline.
 
@@ -184,7 +185,8 @@ Linux is not part of releases.
 - `ui/` - HUD, menus, radial weapon wheel, and touch controls
 - `systems/` - save, settings, audio, and the update notifier
 - `factories/` - shared mesh building and actor model building
-- `assets/models/` - original rigged Blender models: hero, monster, NPC
+- `assets/models/` - rigged models: original hero and NPCs, CC0
+  Cethiel kaiju, clean CC0 fleet and filler, monster, NPC
   variants, weapons, and city kit. See [docs/ASSETS.md](docs/ASSETS.md)
 - `blender/` - Blender source files and the asset build script
 - `tests/` - headless suites for gameplay, combat, destruction, and
@@ -216,7 +218,11 @@ shaped procedural meshes and simpler clips, so the project always runs.
 
 ## Prototype status
 
-Version 0.9.0 layers verified CC0 recordings over the original
+Version 0.10.0 ships the full stylized serious asset batch: CC0
+Cethiel kaiju with original Roar, Hurt, Stagger, Kneel and TailSweep
+clips, reprocessed clean CC0 fleet, filler, road props, bow, sword
+and blasters, ambientCG PBR, Poly Haven sky and selective Kenney
+audio. Version 0.9.0 layers verified CC0 recordings over the original
 synth audio: recorded glass, concrete, sword and honk, cannon and
 bang bodies for heavy weapons, monster voice and stomp, collapse
 and metal destruction, plus CC0 menu, calm, combat and kneel music
@@ -244,6 +250,10 @@ and Windows playtesting. The monster is stylized rather than
 photoreal, skinning still pinches in extreme poses, and rooftop
 routes are fire escape decks rather than full roof traversal.
 
-All characters and models are original. Sound mixes original
-synthesis with CC0 recordings credited in docs/AUDIO_LICENSES.md. Starboy is not
+The hero, NPC crowd, hero avenue buildings, bus and six heavy
+weapons are original. The kaiju, fleet, distant filler, road props,
+bow, sword, blasters, PBR maps and sky are clean CC0 assets
+reprocessed into one visual language and credited in
+docs/ASSET_LICENSES.md. Sound mixes original synthesis with CC0
+recordings credited in docs/AUDIO_LICENSES.md. Starboy is not
 affiliated with any existing animated series or film.

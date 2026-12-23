@@ -47,12 +47,12 @@ func _monster_zones() -> Array:
 	var side := Vector3(cos(monster_controller.monster_root.rotation.y), 0.0,
 		-sin(monster_controller.monster_root.rotation.y))
 	var base = monster_controller.monster_root.global_position
-	var knee_left: Vector3 = monster_controller.marker_position("leg_left") + facing * 1.5 + Vector3(0, 0.3, 0)
-	var knee_right: Vector3 = monster_controller.marker_position("leg_right") + facing * 1.5 + Vector3(0, 0.3, 0)
-	var core: Vector3 = monster_controller.marker_position("core") + facing * 3.4 + Vector3(0, 1.0, 0)
-	var head: Vector3 = monster_controller.marker_position("head") + facing * 1.0 + Vector3(0, 1.6, 0)
-	var eye: Vector3 = monster_controller.marker_position("head") + facing * 2.4 + side * 1.05 + Vector3(0, 2.2, 0)
-	var jaw: Vector3 = monster_controller.marker_position("jaw") + facing * 2.2 + Vector3(0, -0.2, 0)
+	var knee_left: Vector3 = monster_controller.marker_position("arm_left") + facing * 0.6
+	var knee_right: Vector3 = monster_controller.marker_position("arm_right") + facing * 0.6
+	var core: Vector3 = monster_controller.marker_position("core") + facing * 5.2 + Vector3(0, -1.2, 0)
+	var head: Vector3 = monster_controller.marker_position("head") + facing * 0.8
+	var eye: Vector3 = monster_controller.marker_position("head") + facing * 1.8 + side * 0.8 + Vector3(0, 0.7, 0)
+	var jaw: Vector3 = monster_controller.marker_position("jaw") + facing * 1.4
 	var arm_left: Vector3 = monster_controller.marker_position("arm_left")
 	var arm_right: Vector3 = monster_controller.marker_position("arm_right")
 	zones.append({"zone": "knee", "center": knee_left, "radius": 1.9, "part": "leg_left"})
@@ -85,9 +85,9 @@ func _monster_zones() -> Array:
 	if arm_zones_added == 0:
 		zones.append({"zone": "body", "center": arm_left, "radius": 2.6, "part": "arm_left"})
 		zones.append({"zone": "body", "center": arm_right, "radius": 2.6, "part": "arm_right"})
-	zones.append({"zone": "body", "radius": 5.4, "part": "body",
+	zones.append({"zone": "body", "radius": 5.8, "part": "body",
 		"center": monster_controller.marker_position("body") + Vector3(0, 1.6, 0)})
-	zones.append({"zone": "armor", "radius": 4.4, "part": "body",
+	zones.append({"zone": "armor", "radius": 4.6, "part": "body",
 		"center": monster_controller.marker_position("core")
 			+ Vector3(0, 3.4, 0) - facing})
 	return zones

@@ -6,7 +6,7 @@ extends "res://tests/test_harness.gd"
 const Synth := preload("res://systems/audio/synth_audio.gd")
 const AudioManagerScript := preload("res://systems/audio/audio_manager.gd")
 const Cc0 := preload("res://systems/audio/cc0_audio.gd")
-const CC0_CHECK_COUNT := 344
+const CC0_CHECK_COUNT := 426
 
 
 func _init() -> void:
@@ -138,7 +138,7 @@ func _test_music_and_weapon_stages() -> void:
 
 func _test_cc0_catalog() -> void:
 	var stems := Cc0.shipped_stems()
-	check(stems.size() == 85, "CC0 shipping set is lean at 85 files")
+	check(stems.size() == 106, "CC0 shipping set is lean at 106 files")
 	var ledger := FileAccess.get_file_as_string(
 		"res://docs/AUDIO_LICENSES.md")
 	for stem in stems:

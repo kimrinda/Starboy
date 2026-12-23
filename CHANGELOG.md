@@ -8,6 +8,75 @@ matches the release tag.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-23
+
+### Added
+
+- Full stylized serious asset batch in one visual language. The kaiju
+  is now the CC0 Cethiel Dragon, recolored toward slate, olive and
+  charcoal, scaled to the avenue, with a recessed fissure crystal
+  weak point instead of a plus sticker. Idle, Walk, Attack and Death
+  are preserved with measured ground lift. Roar, Hurt, Stagger, Kneel
+  and TailSweep are original clips authored on the same 32 bone rig.
+  Contact destruction uses jaw, front leg claw and tail segments with
+  stance, whiff and blacklist rules. Secondary motion stays bounded
+  on tail, wings and neck.
+- Clean CC0 city fleet and filler, reprocessed before shipping:
+  sedan, taxi, van, police, ambulance, delivery, firetruck, garbage
+  truck, truck, hatchback and sports car at adult proportions, each
+  with exactly four wheel nodes for spin and steer. The evacuation
+  bus stays an original Starboy model because no clean CC0 bus was
+  selected. Kenney and KayKit buildings ship only as muted distant
+  filler, side road backdrop and skyline. The hero avenue frontage
+  stays authored glass, stone, brick and storefront buildings.
+  Construction barriers, cones, lights, fences, stop signs, curved
+  street lamps and electricity poles join the obstacle and
+  destruction registry.
+- Clean CC0 bow, sword, laser, railgun and cryo silhouettes,
+  reprocessed with muted atlases, adult scale, grip and muzzle or tip
+  markers. Bazooka, rocket launcher, sniper, shotgun, minigun and
+  grenade launcher stay original. Per weapon target sizes keep the
+  bow and sword from shrinking to toy scale in the holder.
+- ambientCG asphalt, concrete and rubble PBR at 512 px for road,
+  sidewalk and destruction rubble. Poly Haven pure sky at 1K with
+  procedural sky fallback. Natural fog and act lighting stay.
+- Selective Kenney CC0 audio layers for UI, concrete footsteps,
+  glass, metal, wood and plate impacts, sword draw, act clear,
+  victory and defeat stingers. Shipping CC0 audio is now 106 files.
+  Synth body, music stems, Android Audio Safe Mode and ear fatigue
+  guards stay.
+- Asset license ledger in docs/ASSET_LICENSES.md and matching in
+  game Credits. Only clean CC0 enters the public repo. Conditional
+  Quaternius material was used as proportion reference only and no
+  raw or standalone derivative Quaternius asset ships.
+
+### Changed
+
+- Python asset builder split by cohesion and responsibility. The old
+  5176 line builder and 574 line verifier become the starboy_assets
+  package: core config, context, rng and scene; materials, geometry,
+  rigging, animation, export and validation; domains for hero,
+  Cethiel monster, NPCs, weapons, vehicles, props, city and clean
+  external assets; thin pipeline and CLI orchestration. Dependency
+  direction is one way and covered by pure unit tests. CLI supports
+  full build, subset build and verify, including a pure Python
+  glTF only verify. Output asset contract, node names, wheel names,
+  clip names and orientation stay explicit in validation.
+- NPC crowd stays original modern people with muted palette and adult
+  height range, varied outfit, skin, hair, scale, speed, route,
+  panic, phone, chat, wave and point behavior. No chibi crowd pack
+  ships. The hero stays the custom stylized kid.
+
+### Notes
+
+- Android versionCode 11, same persistent signing key, installs over
+  0.9.0. Windows remains one standalone exe. No Linux build, no zip,
+  no ABI variants.
+- Staging captures are software rendering, not device proof. FPS,
+  heat, touch, foot skating, contact feel, destruction feel, weapon
+  feel and music fatigue still need Poco X6 Pro, Infinix ZERO X NEO
+  and Windows 11 playtesting.
+
 ## [0.9.0] - 2026-12-23
 
 ### Added
@@ -622,7 +691,8 @@ matches the release tag.
   shots pass through buildings, and balance still needs device
   playtesting.
 
-[Unreleased]: https://github.com/kimrinda/Starboy/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/kimrinda/Starboy/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.10.0
 [0.9.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.9.0
 [0.8.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.8.0
 [0.7.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.7.0

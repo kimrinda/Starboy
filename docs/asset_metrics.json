@@ -1,12 +1,16 @@
 {
   "generator": "blender/build_starboy_assets.py",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "units": "meters",
   "fps": 24,
   "assets": {
     "starboy": {
       "file": "assets/models/starboy.glb",
       "objects": [
+        "StarboyRig",
+        "Starboy"
+      ],
+      "nodes": [
         "StarboyRig",
         "Starboy"
       ],
@@ -176,9 +180,9 @@
       },
       "skinning": {
         "vertices": 5566,
-        "multi_influence_vertices": 1526,
-        "multi_influence_fraction": 0.2742,
-        "average_influences": 1.495,
+        "multi_influence_vertices": 1968,
+        "multi_influence_fraction": 0.3536,
+        "average_influences": 1.628,
         "max_influences": 4
       },
       "bytes": 887048,
@@ -206,303 +210,276 @@
         "Glove",
         "GadgetCyan",
         "BackpackRed"
-      ],
-      "animation_names": [
-        "Aim",
-        "Backpedal",
-        "Dash",
-        "Death",
-        "Equip",
-        "Hurt",
-        "Idle",
-        "Jump",
-        "Landing",
-        "Reload",
-        "Run",
-        "Shoot",
-        "StrafeLeft",
-        "StrafeRight",
-        "TurnLeft",
-        "TurnRight",
-        "Walk"
-      ],
-      "embedded_images": 0
+      ]
     },
     "giant_monster": {
       "file": "assets/models/giant_monster.glb",
       "objects": [
-        "GiantMonsterRig",
-        "GiantMonster"
+        "CethielDragonRig",
+        "CethielDragon",
+        "WeakPoint"
       ],
       "nodes": [
-        "GiantMonsterRig",
-        "GiantMonster"
+        "tail3",
+        "tail2",
+        "tail1",
+        "back2",
+        "leg_back_foot.L",
+        "leg_back_lower.L",
+        "leg_back_upper.L",
+        "leg_back_hip.L",
+        "leg_back_foot.R",
+        "leg_back_lower.R",
+        "leg_back_upper.R",
+        "leg_back_hip.R",
+        "back1",
+        "leg_front_foot.L",
+        "leg_front_lower.L",
+        "leg_front_upper.L",
+        "leg_front_shoulder.L",
+        "leg_front_foot.R",
+        "leg_front_lower.R",
+        "leg_front_upper.R",
+        "leg_front_shoulder.R",
+        "jaw_lower",
+        "jaw_upper",
+        "tongue",
+        "neck3",
+        "neck2",
+        "neck1",
+        "wing_upper.L",
+        "wing_lower.L",
+        "wing_upper.R",
+        "wing_lower.R",
+        "base",
+        "CethielDragon",
+        "WeakPoint",
+        "CethielDragonRig"
       ],
-      "object_triangles": {
-        "GiantMonster": 30720
-      },
-      "triangles": 30720,
+      "object_triangles": {},
+      "triangles": 1380,
       "bbox_min": [
-        -3.181,
-        -4.214,
-        0.01
+        -4.467,
+        0.224,
+        -16.543
       ],
       "bbox_max": [
-        3.181,
-        11.283,
-        10.825
+        4.467,
+        16.894,
+        9.793
       ],
       "size_m": [
-        6.362,
-        15.497,
-        10.815
+        8.934,
+        16.669,
+        26.336
       ],
       "bones": [
-        "Hips",
-        "Spine",
-        "Chest",
-        "Neck",
-        "Head",
-        "Jaw",
-        "Ear.L",
-        "Ear.R",
-        "UpperArm.L",
-        "Forearm.L",
-        "Hand.L",
-        "UpperArm.R",
-        "Forearm.R",
-        "Hand.R",
-        "Tail",
-        "TailMid",
-        "TailMid2",
-        "TailTip",
-        "Thigh.L",
-        "Shin.L",
-        "Foot.L",
-        "Toe.L",
-        "Thigh.R",
-        "Shin.R",
-        "Foot.R",
-        "Toe.R"
+        "base",
+        "neck1",
+        "neck2",
+        "neck3",
+        "jaw_upper",
+        "jaw_lower",
+        "tongue",
+        "leg_front_shoulder.L",
+        "leg_front_upper.L",
+        "leg_front_lower.L",
+        "leg_front_foot.L",
+        "wing_lower.L",
+        "wing_upper.L",
+        "leg_front_shoulder.R",
+        "leg_front_upper.R",
+        "leg_front_lower.R",
+        "leg_front_foot.R",
+        "wing_lower.R",
+        "wing_upper.R",
+        "back1",
+        "back2",
+        "tail1",
+        "tail2",
+        "tail3",
+        "leg_back_hip.L",
+        "leg_back_upper.L",
+        "leg_back_lower.L",
+        "leg_back_foot.L",
+        "leg_back_hip.R",
+        "leg_back_upper.R",
+        "leg_back_lower.R",
+        "leg_back_foot.R"
       ],
       "clips": {
-        "Idle": {
-          "frames": [
-            1,
-            85
-          ],
-          "seconds": 3.5
-        },
-        "Walk": {
-          "frames": [
-            1,
-            54
-          ],
-          "seconds": 2.208
-        },
-        "Stagger": {
-          "frames": [
-            1,
-            37
-          ],
-          "seconds": 1.5
-        },
-        "Kneel": {
-          "frames": [
-            1,
-            49
-          ],
-          "seconds": 2.0
-        },
-        "Hurt": {
-          "frames": [
-            1,
-            25
-          ],
-          "seconds": 1.0
-        },
         "Attack": {
           "frames": [
             1,
-            39
+            41
           ],
-          "seconds": 1.583
-        },
-        "Attack_Swipe_L": {
-          "frames": [
-            1,
-            39
-          ],
-          "seconds": 1.583
-        },
-        "Attack_Swipe_R": {
-          "frames": [
-            1,
-            39
-          ],
-          "seconds": 1.583
-        },
-        "Attack_Stomp": {
-          "frames": [
-            1,
-            34
-          ],
-          "seconds": 1.375
-        },
-        "Attack_Bite": {
-          "frames": [
-            1,
-            32
-          ],
-          "seconds": 1.292
-        },
-        "Attack_TailSweep": {
-          "frames": [
-            1,
-            44
-          ],
-          "seconds": 1.792
-        },
-        "Roar": {
-          "frames": [
-            1,
-            54
-          ],
-          "seconds": 2.208
+          "duration_s": 1.667
         },
         "Death": {
           "frames": [
             1,
-            68
+            60
           ],
-          "seconds": 2.792
+          "duration_s": 2.458
         },
-        "Throw": {
+        "Hurt": {
+          "frames": [
+            0,
+            18
+          ],
+          "duration_s": 0.75
+        },
+        "Idle": {
           "frames": [
             1,
-            43
+            102
           ],
-          "seconds": 1.75
+          "duration_s": 4.208
         },
-        "Climb": {
+        "Kneel": {
+          "frames": [
+            0,
+            60
+          ],
+          "duration_s": 2.5
+        },
+        "Roar": {
+          "frames": [
+            0,
+            60
+          ],
+          "duration_s": 2.5
+        },
+        "Stagger": {
+          "frames": [
+            0,
+            42
+          ],
+          "duration_s": 1.75
+        },
+        "TailSweep": {
+          "frames": [
+            0,
+            48
+          ],
+          "duration_s": 2.0
+        },
+        "Walk": {
           "frames": [
             1,
-            49
+            41
           ],
-          "seconds": 2.0
-        },
-        "Enrage": {
-          "frames": [
-            1,
-            40
-          ],
-          "seconds": 1.625
+          "duration_s": 1.667
         }
       },
-      "skinning": {
-        "vertices": 15820,
-        "multi_influence_vertices": 11721,
-        "multi_influence_fraction": 0.7409,
-        "average_influences": 2.252,
-        "max_influences": 4
-      },
-      "bytes": 2590344,
+      "bytes": 1136472,
       "forward_godot": "+Z",
       "child_yaw_rad": 0.0,
+      "materials": [
+        "CethielDragonBody",
+        "WeakPointCrystal",
+        "WeakPointBasalt"
+      ],
+      "source": "Cethiel Dragon CC0 reprocessed, original clips and fissure weak point, see docs/ASSET_LICENSES.md",
+      "author_facts": {
+        "source": "Cethiel Dragon CC0 source blend, recolored and scaled for Starboy",
+        "existing_clip_ground_lift": {
+          "Idle": {
+            "max_lift_m": 0.015,
+            "frames_lifted": 21,
+            "sole_min_after_m": -0.001,
+            "overall_min_after_m": -0.001
+          },
+          "Walk": {
+            "max_lift_m": 0.473,
+            "frames_lifted": 25,
+            "sole_min_after_m": -0.02,
+            "overall_min_after_m": -0.02
+          },
+          "Attack": {
+            "max_lift_m": 0.008,
+            "frames_lifted": 3,
+            "sole_min_after_m": -0.01,
+            "overall_min_after_m": -0.01
+          },
+          "Death": {
+            "max_lift_m": 2.131,
+            "frames_lifted": 46,
+            "sole_min_after_m": -0.02,
+            "overall_min_after_m": -0.04
+          }
+        },
+        "new_clips": {
+          "Roar": {
+            "duration_s": 2.5,
+            "frames": [
+              0,
+              60
+            ],
+            "max_ground_lift_m": 0.499,
+            "frames_lifted": 60
+          },
+          "Hurt": {
+            "duration_s": 0.75,
+            "frames": [
+              0,
+              18
+            ],
+            "max_ground_lift_m": 0.322,
+            "frames_lifted": 17
+          },
+          "Stagger": {
+            "duration_s": 1.75,
+            "frames": [
+              0,
+              42
+            ],
+            "max_ground_lift_m": 0.652,
+            "frames_lifted": 42
+          },
+          "Kneel": {
+            "duration_s": 2.5,
+            "frames": [
+              0,
+              60
+            ],
+            "max_ground_lift_m": 1.61,
+            "frames_lifted": 61
+          },
+          "TailSweep": {
+            "duration_s": 2.0,
+            "frames": [
+              0,
+              48
+            ],
+            "max_ground_lift_m": 0.47,
+            "frames_lifted": 47
+          }
+        },
+        "weak_point": {
+          "design": "recessed vertical zigzag fissure crystal, 8 shards, 6 basalt lips, dark crack backing, skinned rigid to neck1",
+          "tris": 118,
+          "verts": 91,
+          "front_tip_y_idle": -6.38,
+          "chest_surface_y_idle": -5.4
+        }
+      },
       "images": [
         {
-          "width": 1024,
-          "height": 1024,
-          "colorspace": "Non-Color",
-          "format": "JPEG",
-          "name": "monster_skin_normal",
-          "mime": "image/jpeg",
-          "embedded_bytes": 52672
-        },
-        {
-          "width": 1024,
-          "height": 1024,
-          "colorspace": "sRGB",
-          "format": "JPEG",
-          "name": "monster_skin_albedo",
-          "mime": "image/jpeg",
-          "embedded_bytes": 102550
-        },
-        {
-          "width": 512,
-          "height": 512,
-          "colorspace": "Non-Color",
-          "format": "JPEG",
-          "name": "monster_skin_rough",
+          "name": "dragon",
           "mime": "image/png",
-          "embedded_bytes": 116901
-        },
-        {
-          "width": 1024,
-          "height": 1024,
-          "colorspace": "Non-Color",
-          "format": "JPEG",
-          "name": "monster_skin_dark_normal",
-          "mime": "image/jpeg",
-          "embedded_bytes": 50862
-        },
-        {
-          "width": 1024,
-          "height": 1024,
-          "colorspace": "sRGB",
-          "format": "JPEG",
-          "name": "monster_skin_dark_albedo",
-          "mime": "image/jpeg",
-          "embedded_bytes": 115923
-        },
-        {
-          "width": 512,
-          "height": 512,
-          "colorspace": "Non-Color",
-          "format": "JPEG",
-          "name": "monster_skin_dark_rough",
-          "mime": "image/png",
-          "embedded_bytes": 113647
-        },
-        {
-          "name": "belly_scale_tmp_normal",
-          "mime": "image/jpeg",
-          "embedded_bytes": 22306
-        },
-        {
-          "width": 512,
-          "height": 512,
-          "colorspace": "sRGB",
-          "format": "JPEG",
-          "name": "monster_belly_albedo",
-          "mime": "image/jpeg",
-          "embedded_bytes": 41668
-        },
-        {
-          "name": "belly_scale_tmp_rough",
-          "mime": "image/png",
-          "embedded_bytes": 115725
+          "embedded_bytes": 645902
         }
       ],
-      "embedded_texture_bytes": 732254,
-      "materials": [
-        "MonsterHide",
-        "MonsterHideDark",
-        "MonsterThorn",
-        "MonsterBelly",
-        "ChestCore",
-        "MonsterScar",
-        "DorsalEmber",
-        "MonsterMouth",
-        "MonsterEye",
-        "MonsterBone",
-        "MonsterTongue",
-        "WeakPoint"
-      ]
+      "embedded_texture_bytes": 645902
     },
     "npc_a": {
       "file": "assets/models/npc_a.glb",
       "objects": [
+        "NPC_A_RiggedRig",
+        "NPC_A_Rigged"
+      ],
+      "nodes": [
         "NPC_A_RiggedRig",
         "NPC_A_Rigged"
       ],
@@ -612,9 +589,9 @@
       },
       "skinning": {
         "vertices": 1392,
-        "multi_influence_vertices": 432,
-        "multi_influence_fraction": 0.3103,
-        "average_influences": 1.517,
+        "multi_influence_vertices": 455,
+        "multi_influence_fraction": 0.3269,
+        "average_influences": 1.588,
         "max_influences": 4
       },
       "bytes": 284860,
@@ -628,23 +605,15 @@
         "NPC_A_RiggedDark",
         "NPC_A_RiggedSkin",
         "NPC_A_RiggedHair"
-      ],
-      "animation_names": [
-        "Chat",
-        "Fall",
-        "Idle",
-        "Panic",
-        "Phone",
-        "Point",
-        "Run",
-        "Walk",
-        "Wave"
-      ],
-      "embedded_images": 0
+      ]
     },
     "npc_b": {
       "file": "assets/models/npc_b.glb",
       "objects": [
+        "NPC_B_RiggedRig",
+        "NPC_B_Rigged"
+      ],
+      "nodes": [
         "NPC_B_RiggedRig",
         "NPC_B_Rigged"
       ],
@@ -753,9 +722,9 @@
       },
       "skinning": {
         "vertices": 1516,
-        "multi_influence_vertices": 620,
-        "multi_influence_fraction": 0.409,
-        "average_influences": 1.606,
+        "multi_influence_vertices": 716,
+        "multi_influence_fraction": 0.4723,
+        "average_influences": 1.794,
         "max_influences": 4
       },
       "bytes": 287452,
@@ -769,23 +738,15 @@
         "NPC_B_RiggedSkin",
         "NPC_B_RiggedDark",
         "NPC_B_RiggedHair"
-      ],
-      "animation_names": [
-        "Chat",
-        "Fall",
-        "Idle",
-        "Panic",
-        "Phone",
-        "Point",
-        "Run",
-        "Walk",
-        "Wave"
-      ],
-      "embedded_images": 0
+      ]
     },
     "npc_c": {
       "file": "assets/models/npc_c.glb",
       "objects": [
+        "NPC_C_RiggedRig",
+        "NPC_C_Rigged"
+      ],
+      "nodes": [
         "NPC_C_RiggedRig",
         "NPC_C_Rigged"
       ],
@@ -894,9 +855,9 @@
       },
       "skinning": {
         "vertices": 1712,
-        "multi_influence_vertices": 435,
-        "multi_influence_fraction": 0.2541,
-        "average_influences": 1.555,
+        "multi_influence_vertices": 491,
+        "multi_influence_fraction": 0.2868,
+        "average_influences": 1.626,
         "max_influences": 4
       },
       "bytes": 303536,
@@ -910,23 +871,15 @@
         "NPC_C_RiggedWhite",
         "NPC_C_RiggedDark",
         "NPC_C_RiggedHair"
-      ],
-      "animation_names": [
-        "Chat",
-        "Fall",
-        "Idle",
-        "Panic",
-        "Phone",
-        "Point",
-        "Run",
-        "Walk",
-        "Wave"
-      ],
-      "embedded_images": 0
+      ]
     },
     "npc_d": {
       "file": "assets/models/npc_d.glb",
       "objects": [
+        "NPC_D_RiggedRig",
+        "NPC_D_Rigged"
+      ],
+      "nodes": [
         "NPC_D_RiggedRig",
         "NPC_D_Rigged"
       ],
@@ -1036,9 +989,9 @@
       },
       "skinning": {
         "vertices": 1516,
-        "multi_influence_vertices": 582,
-        "multi_influence_fraction": 0.3839,
-        "average_influences": 1.721,
+        "multi_influence_vertices": 639,
+        "multi_influence_fraction": 0.4215,
+        "average_influences": 1.804,
         "max_influences": 4
       },
       "bytes": 294900,
@@ -1052,23 +1005,15 @@
         "NPC_D_RiggedSkin",
         "NPC_D_RiggedDark",
         "NPC_D_RiggedHair"
-      ],
-      "animation_names": [
-        "Chat",
-        "Fall",
-        "Idle",
-        "Panic",
-        "Phone",
-        "Point",
-        "Run",
-        "Walk",
-        "Wave"
-      ],
-      "embedded_images": 0
+      ]
     },
     "npc_e": {
       "file": "assets/models/npc_e.glb",
       "objects": [
+        "NPC_E_RiggedRig",
+        "NPC_E_Rigged"
+      ],
+      "nodes": [
         "NPC_E_RiggedRig",
         "NPC_E_Rigged"
       ],
@@ -1178,9 +1123,9 @@
       },
       "skinning": {
         "vertices": 1506,
-        "multi_influence_vertices": 425,
-        "multi_influence_fraction": 0.2822,
-        "average_influences": 1.473,
+        "multi_influence_vertices": 448,
+        "multi_influence_fraction": 0.2975,
+        "average_influences": 1.539,
         "max_influences": 4
       },
       "bytes": 294748,
@@ -1194,23 +1139,14 @@
         "NPC_E_RiggedDark",
         "NPC_E_RiggedSkin",
         "NPC_E_RiggedHair"
-      ],
-      "animation_names": [
-        "Chat",
-        "Fall",
-        "Idle",
-        "Panic",
-        "Phone",
-        "Point",
-        "Run",
-        "Walk",
-        "Wave"
-      ],
-      "embedded_images": 0
+      ]
     },
     "weapon_bazooka": {
       "file": "assets/models/weapons/bazooka.glb",
       "objects": [
+        "Bazooka"
+      ],
+      "nodes": [
         "Bazooka"
       ],
       "object_triangles": {
@@ -1232,7 +1168,7 @@
         1.39,
         0.442
       ],
-      "bytes": 53312,
+      "bytes": 53332,
       "forward_godot": "+Z muzzle",
       "child_yaw_rad": 3.141592653589793,
       "materials": [
@@ -1243,12 +1179,14 @@
         "LaserCyan",
         "WeaponDark",
         "WeaponYellow"
-      ],
-      "embedded_images": 0
+      ]
     },
     "weapon_rocket_launcher": {
       "file": "assets/models/weapons/rocket_launcher.glb",
       "objects": [
+        "RocketLauncher"
+      ],
+      "nodes": [
         "RocketLauncher"
       ],
       "object_triangles": {
@@ -1281,49 +1219,14 @@
         "WeaponWhite",
         "Olive",
         "LaserCyan"
-      ],
-      "embedded_images": 0
-    },
-    "weapon_laser": {
-      "file": "assets/models/weapons/laser.glb",
-      "objects": [
-        "LaserBlaster"
-      ],
-      "object_triangles": {
-        "LaserBlaster": 1360
-      },
-      "triangles": 1360,
-      "bbox_min": [
-        -0.158,
-        -0.752,
-        -0.227
-      ],
-      "bbox_max": [
-        0.158,
-        0.214,
-        0.25
-      ],
-      "size_m": [
-        0.316,
-        0.966,
-        0.477
-      ],
-      "bytes": 46080,
-      "forward_godot": "+Z muzzle",
-      "child_yaw_rad": 3.141592653589793,
-      "materials": [
-        "WeaponWhite",
-        "LaserCyan",
-        "WeaponBlue",
-        "WeaponYellow",
-        "WeaponDark",
-        "Gunmetal"
-      ],
-      "embedded_images": 0
+      ]
     },
     "weapon_sniper": {
       "file": "assets/models/weapons/sniper.glb",
       "objects": [
+        "SniperRifle"
+      ],
+      "nodes": [
         "SniperRifle"
       ],
       "object_triangles": {
@@ -1354,12 +1257,14 @@
         "Olive",
         "WeaponDark",
         "LaserCyan"
-      ],
-      "embedded_images": 0
+      ]
     },
     "weapon_shotgun": {
       "file": "assets/models/weapons/shotgun.glb",
       "objects": [
+        "Shotgun"
+      ],
+      "nodes": [
         "Shotgun"
       ],
       "object_triangles": {
@@ -1381,7 +1286,7 @@
         1.433,
         0.363
       ],
-      "bytes": 55936,
+      "bytes": 55940,
       "forward_godot": "+Z muzzle",
       "child_yaw_rad": 3.141592653589793,
       "materials": [
@@ -1391,180 +1296,515 @@
         "WeaponDark",
         "WeaponOrange",
         "WeaponRed"
+      ]
+    },
+    "weapon_minigun": {
+      "file": "assets/models/weapons/minigun.glb",
+      "objects": [
+        "Minigun"
       ],
-      "embedded_images": 0
+      "nodes": [
+        "Minigun"
+      ],
+      "object_triangles": {
+        "Minigun": 1940
+      },
+      "triangles": 1940,
+      "bbox_min": [
+        -0.175,
+        -1.23,
+        -0.36
+      ],
+      "bbox_max": [
+        0.39,
+        0.4,
+        0.32
+      ],
+      "size_m": [
+        0.565,
+        1.63,
+        0.68
+      ],
+      "bytes": 67868,
+      "forward_godot": "+Z muzzle",
+      "child_yaw_rad": 3.141592653589793,
+      "materials": [
+        "Gunmetal",
+        "WeaponDark",
+        "Steel",
+        "WeaponYellow",
+        "Olive",
+        "WeaponRed"
+      ]
+    },
+    "weapon_grenade_launcher": {
+      "file": "assets/models/weapons/grenade_launcher.glb",
+      "objects": [
+        "GrenadeLauncher"
+      ],
+      "nodes": [
+        "GrenadeLauncher"
+      ],
+      "object_triangles": {
+        "GrenadeLauncher": 1808
+      },
+      "triangles": 1808,
+      "bbox_min": [
+        -0.246,
+        -0.92,
+        -0.38
+      ],
+      "bbox_max": [
+        0.246,
+        0.663,
+        0.378
+      ],
+      "size_m": [
+        0.492,
+        1.583,
+        0.758
+      ],
+      "bytes": 59196,
+      "forward_godot": "+Z muzzle",
+      "child_yaw_rad": 3.141592653589793,
+      "materials": [
+        "Olive",
+        "Gunmetal",
+        "GrenadeGreen",
+        "WeaponDark",
+        "WeaponYellow",
+        "Tan"
+      ]
     },
     "weapon_bow": {
       "file": "assets/models/weapons/bow.glb",
       "objects": [
-        "Bow"
+        "StarBow"
       ],
-      "object_triangles": {
-        "Bow": 552
-      },
-      "triangles": 552,
+      "nodes": [
+        "StarBow",
+        "Grip",
+        "ArrowRest"
+      ],
+      "object_triangles": {},
+      "triangles": 684,
       "bbox_min": [
-        -0.046,
-        -0.805,
-        -0.815
+        -0.056,
+        -0.714,
+        -0.264
       ],
       "bbox_max": [
-        0.095,
-        0.165,
-        0.815
+        0.056,
+        0.714,
+        0.092
       ],
       "size_m": [
-        0.141,
-        0.97,
-        1.63
+        0.112,
+        1.428,
+        0.356
       ],
-      "bytes": 30532,
-      "forward_godot": "+Z muzzle",
-      "child_yaw_rad": 3.141592653589793,
+      "bytes": 59476,
       "materials": [
-        "Wood",
-        "WeaponDark",
-        "WeaponYellow",
-        "WeaponWhite",
-        "Tan",
-        "Steel",
-        "WeaponRed"
+        "CleanCC0MutedAtlas"
       ],
-      "embedded_images": 0
+      "source": "clean CC0 reprocessed, see docs/ASSET_LICENSES.md",
+      "images": [
+        {
+          "name": "muted_atlas_256",
+          "mime": "image/png",
+          "embedded_bytes": 8378
+        }
+      ],
+      "embedded_texture_bytes": 8378,
+      "forward_godot": "+Z muzzle or tip",
+      "child_yaw_rad": 3.141592653589793
     },
     "weapon_sword": {
       "file": "assets/models/weapons/sword.glb",
       "objects": [
-        "StarSword"
+        "IronSword"
       ],
-      "object_triangles": {
-        "StarSword": 1014
-      },
-      "triangles": 1014,
+      "nodes": [
+        "IronSword",
+        "Grip",
+        "Tip"
+      ],
+      "object_triangles": {},
+      "triangles": 412,
       "bbox_min": [
-        -0.192,
-        -0.98,
-        -0.053
+        -0.231,
+        -0.068,
+        -0.001
       ],
       "bbox_max": [
-        0.192,
-        0.338,
-        0.065
+        0.231,
+        0.068,
+        1.3
       ],
       "size_m": [
-        0.384,
-        1.318,
-        0.118
+        0.461,
+        0.136,
+        1.301
       ],
-      "bytes": 35288,
-      "forward_godot": "+Z muzzle",
-      "child_yaw_rad": 3.141592653589793,
+      "bytes": 29064,
       "materials": [
-        "Steel",
-        "LaserCyan",
-        "WeaponYellow",
-        "WeaponBlue",
-        "WeaponDark"
+        "CleanCC0MutedAtlas"
       ],
-      "embedded_images": 0
+      "source": "clean CC0 reprocessed, see docs/ASSET_LICENSES.md",
+      "images": [
+        {
+          "name": "muted_atlas_256",
+          "mime": "image/png",
+          "embedded_bytes": 7557
+        }
+      ],
+      "embedded_texture_bytes": 7557,
+      "forward_godot": "+Z muzzle or tip",
+      "child_yaw_rad": 3.141592653589793
+    },
+    "weapon_laser": {
+      "file": "assets/models/weapons/laser.glb",
+      "objects": [
+        "LaserBlaster"
+      ],
+      "nodes": [
+        "LaserBlaster",
+        "magazine",
+        "Grip",
+        "Muzzle"
+      ],
+      "object_triangles": {},
+      "triangles": 470,
+      "bbox_min": [
+        -0.087,
+        -0.303,
+        -0.426
+      ],
+      "bbox_max": [
+        0.087,
+        0.153,
+        0.494
+      ],
+      "size_m": [
+        0.175,
+        0.456,
+        0.92
+      ],
+      "bytes": 51996,
+      "materials": [
+        "CleanCC0MutedAtlas"
+      ],
+      "source": "clean CC0 reprocessed, see docs/ASSET_LICENSES.md",
+      "images": [
+        {
+          "name": "muted_atlas_256",
+          "mime": "image/png",
+          "embedded_bytes": 6714
+        }
+      ],
+      "embedded_texture_bytes": 6714,
+      "forward_godot": "+Z muzzle or tip",
+      "child_yaw_rad": 3.141592653589793
+    },
+    "weapon_railgun": {
+      "file": "assets/models/weapons/railgun.glb",
+      "objects": [
+        "RailgunBlaster"
+      ],
+      "nodes": [
+        "RailgunBlaster",
+        "scope",
+        "magazine",
+        "Grip",
+        "Muzzle"
+      ],
+      "object_triangles": {},
+      "triangles": 802,
+      "bbox_min": [
+        -0.128,
+        -0.226,
+        -0.48
+      ],
+      "bbox_max": [
+        0.038,
+        0.199,
+        0.702
+      ],
+      "size_m": [
+        0.166,
+        0.425,
+        1.182
+      ],
+      "bytes": 82456,
+      "materials": [
+        "CleanCC0MutedAtlas"
+      ],
+      "source": "clean CC0 reprocessed, see docs/ASSET_LICENSES.md",
+      "images": [
+        {
+          "name": "muted_atlas_256",
+          "mime": "image/png",
+          "embedded_bytes": 6714
+        }
+      ],
+      "embedded_texture_bytes": 6714,
+      "forward_godot": "+Z muzzle or tip",
+      "child_yaw_rad": 3.141592653589793
+    },
+    "weapon_cryo_cannon": {
+      "file": "assets/models/weapons/cryo_cannon.glb",
+      "objects": [
+        "CryoBlaster"
+      ],
+      "nodes": [
+        "CryoBlaster",
+        "magazine",
+        "Grip",
+        "Muzzle"
+      ],
+      "object_triangles": {},
+      "triangles": 524,
+      "bbox_min": [
+        -0.094,
+        -0.179,
+        -0.462
+      ],
+      "bbox_max": [
+        0.095,
+        0.262,
+        0.29
+      ],
+      "size_m": [
+        0.189,
+        0.441,
+        0.752
+      ],
+      "bytes": 55924,
+      "materials": [
+        "CleanCC0MutedAtlas"
+      ],
+      "source": "clean CC0 reprocessed, see docs/ASSET_LICENSES.md",
+      "images": [
+        {
+          "name": "muted_atlas_256",
+          "mime": "image/png",
+          "embedded_bytes": 6714
+        }
+      ],
+      "embedded_texture_bytes": 6714,
+      "forward_godot": "+Z muzzle or tip",
+      "child_yaw_rad": 3.141592653589793
     },
     "city_kit": {
       "file": "assets/models/city_kit.glb",
       "objects": [
+        "ACUnit",
+        "Bench",
         "Building_A_Tower",
         "Building_B_Midrise",
         "Building_C_Shop",
         "Building_D_GlassTower",
         "Building_E_BrickWalkup",
         "Building_F_Cafe",
-        "Car",
-        "Car_B_Taxi",
-        "Car_C_Van",
+        "BusStop",
+        "CitySign",
+        "CrosswalkSign",
         "EvacuationBus",
+        "FireHydrant",
         "NPC_A",
         "NPC_B",
+        "PlanterBox",
+        "RoadBarrier",
+        "RoadSegment",
+        "StreetLamp",
+        "TrafficCone",
+        "TrafficLight",
+        "TrashBin",
         "Tree",
         "Tree_B_Blossom",
         "Tree_C_Pine",
         "Tree_D_Palm",
-        "StreetLamp",
-        "CitySign",
-        "TrafficLight",
-        "RoadSegment",
-        "BusStop",
-        "FireHydrant",
-        "TrashBin",
-        "RoadBarrier",
-        "Bench",
-        "PlanterBox",
-        "CrosswalkSign",
         "WaterTower",
-        "ACUnit",
-        "TrafficCone"
+        "Car",
+        "Car_B_Taxi",
+        "Car_C_Van",
+        "Car_Police",
+        "Car_Ambulance",
+        "Car_Delivery",
+        "Car_Firetruck",
+        "Car_Garbage",
+        "Car_Truck",
+        "Car_Hatchback",
+        "Car_Sports",
+        "Filler_LowA",
+        "Filler_LowB",
+        "Filler_LowC",
+        "Filler_LowD",
+        "Filler_LowE",
+        "Filler_LowF",
+        "Filler_LowG",
+        "Filler_WideA",
+        "Filler_WideB",
+        "Filler_SkyscraperA",
+        "Filler_SkyscraperB",
+        "Filler_SkyscraperC",
+        "Filler_SkyscraperD",
+        "Filler_SkyscraperE",
+        "Filler_KayKitA",
+        "Filler_KayKitB",
+        "Filler_KayKitC",
+        "Filler_KayKitD",
+        "Filler_KayKitE",
+        "Filler_KayKitF",
+        "Filler_KayKitG",
+        "Filler_KayKitH",
+        "ConstructionBarrier",
+        "ConstructionCone",
+        "ConstructionLight",
+        "ConstructionFence",
+        "StopSign",
+        "CurvedStreetLamp",
+        "ElectricityPole"
       ],
       "nodes": [
+        "ACUnit",
+        "Bench",
         "Building_A_Tower",
         "Building_B_Midrise",
         "Building_C_Shop",
         "Building_D_GlassTower",
         "Building_E_BrickWalkup",
         "Building_F_Cafe",
-        "Car",
-        "Car_B_Taxi",
-        "Car_C_Van",
+        "BusStop",
+        "CitySign",
+        "CrosswalkSign",
+        "Fender_FL",
+        "Fender_FR",
+        "Fender_RL",
+        "Fender_RR",
+        "Wheel_FL",
+        "Wheel_FR",
+        "Wheel_RL",
+        "Wheel_RR",
         "EvacuationBus",
+        "FireHydrant",
         "NPC_A",
         "NPC_B",
+        "PlanterBox",
+        "RoadBarrier",
+        "RoadSegment",
+        "StreetLamp",
+        "TrafficCone",
+        "TrafficLight",
+        "TrashBin",
         "Tree",
         "Tree_B_Blossom",
         "Tree_C_Pine",
         "Tree_D_Palm",
-        "StreetLamp",
-        "CitySign",
-        "TrafficLight",
-        "RoadSegment",
-        "BusStop",
-        "FireHydrant",
-        "TrashBin",
-        "RoadBarrier",
-        "Bench",
-        "PlanterBox",
-        "CrosswalkSign",
         "WaterTower",
-        "ACUnit",
-        "TrafficCone",
-        "Fender_FL",
-        "Fender_FR",
-        "Fender_RL",
-        "Fender_RR",
-        "Wheel_FL",
         "Wheel_FR",
+        "body",
         "Wheel_RL",
         "Wheel_RR",
-        "Fender_FL",
-        "Fender_FR",
-        "Fender_RL",
-        "Fender_RR",
         "Wheel_FL",
+        "Car",
+        "body",
         "Wheel_FR",
+        "Wheel_FL",
         "Wheel_RL",
         "Wheel_RR",
-        "Fender_FL",
-        "Fender_FR",
-        "Fender_RL",
-        "Fender_RR",
-        "Wheel_FL",
+        "Car_B_Taxi",
         "Wheel_FR",
-        "Wheel_RL",
+        "Wheel_FL",
         "Wheel_RR",
-        "Fender_FL",
-        "Fender_FR",
-        "Fender_RL",
-        "Fender_RR",
+        "Wheel_RL",
+        "body",
+        "Car_C_Van",
+        "Wheel_RL",
+        "Wheel_FL",
+        "Wheel_RR",
+        "body",
+        "grill",
+        "Wheel_FR",
+        "Car_Police",
+        "body",
+        "Wheel_FR",
+        "Wheel_FL",
+        "Wheel_RR",
+        "Wheel_RL",
+        "door-right",
+        "door-left",
+        "Car_Ambulance",
+        "door",
+        "Wheel_FR",
+        "Wheel_FL",
+        "Wheel_RR",
+        "Wheel_RL",
+        "body",
+        "Car_Delivery",
+        "body",
+        "grill",
+        "Wheel_FR",
+        "Wheel_FL",
+        "Wheel_RR",
+        "Wheel_RL",
+        "Car_Firetruck",
+        "arm",
         "Wheel_FL",
         "Wheel_FR",
+        "Wheel_RR",
         "Wheel_RL",
-        "Wheel_RR"
+        "body",
+        "trash",
+        "Car_Garbage",
+        "body",
+        "Wheel_FR",
+        "Wheel_FL",
+        "Wheel_RR",
+        "Wheel_RL",
+        "Car_Truck",
+        "Wheel_FR",
+        "Wheel_FL",
+        "Wheel_RR",
+        "Wheel_RL",
+        "body",
+        "Car_Hatchback",
+        "Wheel_RR",
+        "body",
+        "spoiler",
+        "Wheel_RL",
+        "Wheel_FL",
+        "Wheel_FR",
+        "Car_Sports",
+        "Filler_LowA",
+        "Filler_LowB",
+        "Filler_LowC",
+        "Filler_LowD",
+        "Filler_LowE",
+        "Filler_LowF",
+        "Filler_LowG",
+        "Filler_WideA",
+        "Filler_WideB",
+        "Filler_SkyscraperA",
+        "Filler_SkyscraperB",
+        "Filler_SkyscraperC",
+        "Filler_SkyscraperD",
+        "Filler_SkyscraperE",
+        "Filler_KayKitA",
+        "Filler_KayKitB",
+        "Filler_KayKitC",
+        "Filler_KayKitD",
+        "Filler_KayKitE",
+        "Filler_KayKitF",
+        "Filler_KayKitG",
+        "Filler_KayKitH",
+        "ConstructionBarrier",
+        "ConstructionCone",
+        "ConstructionLight",
+        "ConstructionFence",
+        "StopSign",
+        "CurvedStreetLamp",
+        "ElectricityPole"
       ],
       "object_triangles": {
         "Building_A_Tower": 2318,
@@ -1573,9 +1813,6 @@
         "Building_D_GlassTower": 1730,
         "Building_E_BrickWalkup": 3934,
         "Building_F_Cafe": 2366,
-        "Car": 2508,
-        "Car_B_Taxi": 2020,
-        "Car_C_Van": 1396,
         "EvacuationBus": 1744,
         "NPC_A": 1200,
         "NPC_B": 1328,
@@ -1604,33 +1841,9 @@
         "Wheel_FL": 452,
         "Wheel_FR": 452,
         "Wheel_RL": 452,
-        "Wheel_RR": 452,
-        "Fender_FL.001": 144,
-        "Fender_FR.001": 144,
-        "Fender_RL.001": 144,
-        "Fender_RR.001": 144,
-        "Wheel_FL.001": 452,
-        "Wheel_FR.001": 452,
-        "Wheel_RL.001": 452,
-        "Wheel_RR.001": 452,
-        "Fender_FL.002": 144,
-        "Fender_FR.002": 144,
-        "Fender_RL.002": 144,
-        "Fender_RR.002": 144,
-        "Wheel_FL.002": 452,
-        "Wheel_FR.002": 452,
-        "Wheel_RL.002": 452,
-        "Wheel_RR.002": 452,
-        "Fender_FL.003": 144,
-        "Fender_FR.003": 144,
-        "Fender_RL.003": 144,
-        "Fender_RR.003": 144,
-        "Wheel_FL.003": 452,
-        "Wheel_FR.003": 452,
-        "Wheel_RL.003": 452,
-        "Wheel_RR.003": 452
+        "Wheel_RR": 452
       },
-      "triangles": 51728,
+      "triangles": 81573,
       "bbox_min": [
         -36.1,
         -16.532,
@@ -1646,7 +1859,7 @@
         38.632,
         31.01
       ],
-      "bytes": 4254108,
+      "bytes": 7125104,
       "forward_godot": "+Z all pieces, NPC_A NPC_B child yaw PI",
       "child_yaw_rad": 0.0,
       "images": [
@@ -1835,9 +2048,9 @@
           "height": 512,
           "colorspace": "sRGB",
           "format": "JPEG",
-          "name": "vehicle_car_paint_albedo",
+          "name": "vehicle_bus_paint_albedo",
           "mime": "image/jpeg",
-          "embedded_bytes": 40211
+          "embedded_bytes": 40357
         },
         {
           "width": 512,
@@ -1847,33 +2060,6 @@
           "name": "vehicle_panel_paint_rough",
           "mime": "image/png",
           "embedded_bytes": 38072
-        },
-        {
-          "width": 512,
-          "height": 512,
-          "colorspace": "sRGB",
-          "format": "JPEG",
-          "name": "vehicle_taxi_paint_albedo",
-          "mime": "image/jpeg",
-          "embedded_bytes": 47462
-        },
-        {
-          "width": 512,
-          "height": 512,
-          "colorspace": "sRGB",
-          "format": "JPEG",
-          "name": "vehicle_van_paint_albedo",
-          "mime": "image/jpeg",
-          "embedded_bytes": 37170
-        },
-        {
-          "width": 512,
-          "height": 512,
-          "colorspace": "sRGB",
-          "format": "JPEG",
-          "name": "vehicle_bus_paint_albedo",
-          "mime": "image/jpeg",
-          "embedded_bytes": 40357
         },
         {
           "width": 1024,
@@ -1966,7 +2152,7 @@
           "embedded_bytes": 91281
         }
       ],
-      "embedded_texture_bytes": 1902013,
+      "embedded_texture_bytes": 1777170,
       "materials": [
         "CityMetal",
         "CityDark",
@@ -1992,14 +2178,11 @@
         "BuildingGlass",
         "WindowCool",
         "WheelWellDark",
-        "CarPaint",
+        "BusPaint",
         "TireRubber",
         "WheelMetal",
         "VehicleGlass",
         "LampGlow",
-        "TaxiPaint",
-        "VanPaint",
-        "BusPaint",
         "TrafficAmber",
         "HydrantRed",
         "NpcPantsA",
@@ -2019,139 +2202,67 @@
         "LeavesLightWindAlpha",
         "BlossomWindAlpha",
         "PineNeedlesWindAlpha",
-        "PalmFrondsWindAlpha"
-      ]
-    },
-    "weapon_minigun": {
-      "file": "assets/models/weapons/minigun.glb",
-      "triangles": 1940,
-      "bytes": 67848,
-      "materials": [
-        "Gunmetal",
-        "WeaponDark",
-        "Steel",
-        "WeaponYellow",
-        "Olive",
-        "WeaponRed"
+        "PalmFrondsWindAlpha",
+        "CleanCC0MutedAtlas",
+        "CleanCC0MutedAtlas",
+        "CleanCC0MutedAtlas",
+        "CleanCC0MutedAtlas"
       ],
-      "embedded_images": 0
-    },
-    "weapon_grenade_launcher": {
-      "file": "assets/models/weapons/grenade_launcher.glb",
-      "triangles": 1808,
-      "bytes": 59180,
-      "materials": [
-        "Olive",
-        "Gunmetal",
-        "GrenadeGreen",
-        "WeaponDark",
-        "WeaponYellow",
-        "Tan"
+      "clean_pieces": [
+        "Car",
+        "Car_B_Taxi",
+        "Car_C_Van",
+        "Car_Police",
+        "Car_Ambulance",
+        "Car_Delivery",
+        "Car_Firetruck",
+        "Car_Garbage",
+        "Car_Truck",
+        "Car_Hatchback",
+        "Car_Sports",
+        "Filler_LowA",
+        "Filler_LowB",
+        "Filler_LowC",
+        "Filler_LowD",
+        "Filler_LowE",
+        "Filler_LowF",
+        "Filler_LowG",
+        "Filler_WideA",
+        "Filler_WideB",
+        "Filler_SkyscraperA",
+        "Filler_SkyscraperB",
+        "Filler_SkyscraperC",
+        "Filler_SkyscraperD",
+        "Filler_SkyscraperE",
+        "Filler_KayKitA",
+        "Filler_KayKitB",
+        "Filler_KayKitC",
+        "Filler_KayKitD",
+        "Filler_KayKitE",
+        "Filler_KayKitF",
+        "Filler_KayKitG",
+        "Filler_KayKitH",
+        "ConstructionBarrier",
+        "ConstructionCone",
+        "ConstructionLight",
+        "ConstructionFence",
+        "StopSign",
+        "CurvedStreetLamp",
+        "ElectricityPole"
       ],
-      "embedded_images": 0
-    },
-    "weapon_railgun": {
-      "file": "assets/models/weapons/railgun.glb",
-      "triangles": 2128,
-      "bytes": 64372,
-      "materials": [
-        "Gunmetal",
-        "Steel",
-        "RailViolet",
-        "WeaponWhite",
-        "WeaponDark"
-      ],
-      "embedded_images": 0
-    },
-    "weapon_cryo_cannon": {
-      "file": "assets/models/weapons/cryo_cannon.glb",
-      "triangles": 1468,
-      "bytes": 51760,
-      "materials": [
-        "WeaponWhite",
-        "Steel",
-        "CryoIce",
-        "LaserCyan",
-        "WeaponBlue",
-        "WeaponDark",
-        "Gunmetal"
-      ],
-      "embedded_images": 0
+      "source": "authored hero kit plus clean CC0 fleet, filler and road props, see docs/ASSET_LICENSES.md"
     }
   },
   "textures": {
-    "monster_skin_normal": {
-      "width": 1024,
-      "height": 1024,
-      "colorspace": "Non-Color",
-      "format": "JPEG",
-      "name": "monster_skin_normal",
-      "mime": "image/jpeg",
-      "embedded_bytes": 52672
-    },
-    "monster_skin_albedo": {
-      "width": 1024,
-      "height": 1024,
-      "colorspace": "sRGB",
-      "format": "JPEG",
-      "name": "monster_skin_albedo",
-      "mime": "image/jpeg",
-      "embedded_bytes": 102550
-    },
-    "monster_skin_rough": {
-      "width": 512,
-      "height": 512,
-      "colorspace": "Non-Color",
-      "format": "JPEG",
-      "name": "monster_skin_rough",
+    "dragon": {
+      "name": "dragon",
       "mime": "image/png",
-      "embedded_bytes": 116901
+      "embedded_bytes": 645902
     },
-    "monster_skin_dark_normal": {
-      "width": 1024,
-      "height": 1024,
-      "colorspace": "Non-Color",
-      "format": "JPEG",
-      "name": "monster_skin_dark_normal",
-      "mime": "image/jpeg",
-      "embedded_bytes": 50862
-    },
-    "monster_skin_dark_albedo": {
-      "width": 1024,
-      "height": 1024,
-      "colorspace": "sRGB",
-      "format": "JPEG",
-      "name": "monster_skin_dark_albedo",
-      "mime": "image/jpeg",
-      "embedded_bytes": 115923
-    },
-    "monster_skin_dark_rough": {
-      "width": 512,
-      "height": 512,
-      "colorspace": "Non-Color",
-      "format": "JPEG",
-      "name": "monster_skin_dark_rough",
+    "muted_atlas_256": {
+      "name": "muted_atlas_256",
       "mime": "image/png",
-      "embedded_bytes": 113647
-    },
-    "belly_scale_tmp_normal": {
-      "name": "belly_scale_tmp_normal",
-      "mime": "image/jpeg",
-      "embedded_bytes": 22306
-    },
-    "monster_belly_albedo": {
-      "width": 512,
-      "height": 512,
-      "colorspace": "sRGB",
-      "format": "JPEG",
-      "name": "monster_belly_albedo",
-      "mime": "image/jpeg",
-      "embedded_bytes": 41668
-    },
-    "belly_scale_tmp_rough": {
-      "name": "belly_scale_tmp_rough",
-      "mime": "image/png",
-      "embedded_bytes": 115725
+      "embedded_bytes": 6714
     },
     "concrete_dark_normal": {
       "width": 512,
@@ -2333,14 +2444,14 @@
       "mime": "image/jpeg",
       "embedded_bytes": 21591
     },
-    "vehicle_car_paint_albedo": {
+    "vehicle_bus_paint_albedo": {
       "width": 512,
       "height": 512,
       "colorspace": "sRGB",
       "format": "JPEG",
-      "name": "vehicle_car_paint_albedo",
+      "name": "vehicle_bus_paint_albedo",
       "mime": "image/jpeg",
-      "embedded_bytes": 40211
+      "embedded_bytes": 40357
     },
     "vehicle_panel_paint_rough": {
       "width": 512,
@@ -2350,33 +2461,6 @@
       "name": "vehicle_panel_paint_rough",
       "mime": "image/png",
       "embedded_bytes": 38072
-    },
-    "vehicle_taxi_paint_albedo": {
-      "width": 512,
-      "height": 512,
-      "colorspace": "sRGB",
-      "format": "JPEG",
-      "name": "vehicle_taxi_paint_albedo",
-      "mime": "image/jpeg",
-      "embedded_bytes": 47462
-    },
-    "vehicle_van_paint_albedo": {
-      "width": 512,
-      "height": 512,
-      "colorspace": "sRGB",
-      "format": "JPEG",
-      "name": "vehicle_van_paint_albedo",
-      "mime": "image/jpeg",
-      "embedded_bytes": 37170
-    },
-    "vehicle_bus_paint_albedo": {
-      "width": 512,
-      "height": 512,
-      "colorspace": "sRGB",
-      "format": "JPEG",
-      "name": "vehicle_bus_paint_albedo",
-      "mime": "image/jpeg",
-      "embedded_bytes": 40357
     },
     "asphalt_normal": {
       "width": 1024,
@@ -2469,10 +2553,22 @@
       "embedded_bytes": 91281
     }
   },
-  "total_triangles": 123690,
-  "total_bytes": 9752876,
+  "clean_textures": [
+    "assets/textures/Asphalt033_Color_512.jpg",
+    "assets/textures/Asphalt033_NormalGL_512.jpg",
+    "assets/textures/Asphalt033_Roughness_512.jpg",
+    "assets/textures/Concrete034_Color_512.jpg",
+    "assets/textures/Concrete034_NormalGL_512.jpg",
+    "assets/textures/Concrete034_Roughness_512.jpg",
+    "assets/textures/Ground111_Color_512.jpg",
+    "assets/textures/Ground111_NormalGL_512.jpg",
+    "assets/textures/Ground111_Roughness_512.jpg",
+    "assets/textures/kloofendal_puresky_1k.hdr"
+  ],
+  "total_triangles": 120565,
+  "total_bytes": 11220944,
   "npc_usage": "Load npc_a.glb through npc_e.glb per civilian; each has its own rig, secondary bones and Idle Walk Run Panic Fall Phone Chat Wave Point clips. NPC_A and NPC_B inside city_kit.glb stay as static backdrop figures for compatibility.",
-  "city_usage": "Extract city_kit.glb nodes by name, reset the preview grid node translation to zero, then place the piece; every origin is its ground center. Buildings cars and props face +Z in Godot: east side of a Z avenue yaw -PI/2, west side yaw +PI/2. NPC_A and NPC_B face +Z, child yaw PI. Car, Car_B_Taxi, Car_C_Van and EvacuationBus each carry exactly four wheel child nodes Wheel_FL, Wheel_FR, Wheel_RL, Wheel_RR with origins on the axle hubs, front +Z and left +X in Godot local space, plus thin top half Fender_FL, Fender_FR, Fender_RL, Fender_RR nodes. Spin wheels around local X, steer around vehicle Y. Loading the whole kit shows the preview grid.",
+  "city_usage": "Extract city_kit.glb nodes by name, reset the preview grid node translation to zero, then place the piece; every origin is its ground center. Buildings cars and props face +Z in Godot: east side of a Z avenue yaw -PI/2, west side yaw +PI/2. NPC_A and NPC_B face +Z, child yaw PI. Every fleet vehicle and the original EvacuationBus carry exactly four wheel child nodes Wheel_FL, Wheel_FR, Wheel_RL, Wheel_RR with origins on the axle hubs, front +Z and left +X in Godot local space. Spin wheels around local X, steer around vehicle Y. Authored buildings are the hero avenue face; Filler pieces are reprocessed clean CC0 backdrop and skyline only. Loading the whole kit shows the preview grid.",
   "orientation": {
     "starboy_npc_weapons": "face +Z in Godot, gameplay child yaw PI, do not flip the GLB",
     "giant_monster": "faces +Z in Godot, child yaw 0, weak points +Z",
@@ -2480,14 +2576,14 @@
     "road_segment": "length along Godot Z, 9 m carriageway along X",
     "vehicle_wheels": "Wheel_FL front left, Wheel_FR front right, Wheel_RL rear left, Wheel_RR rear right in Godot local space: front +Z, left +X, up +Y, axle along X, spin around local X"
   },
-  "tree_wind": "COLOR_0 red channel is wind sway weight, 0 at trunk and roots, 1 at leaf card tips. The Godot foliage wind shader reads it at runtime with gust and flutter. Leaf materials are alpha MASK: LeavesWindAlpha, LeavesLightWindAlpha, BlossomWindAlpha, PineNeedlesWindAlpha, PalmFrondsWindAlpha.",
+  "tree_wind": "COLOR_0 red channel is wind sway weight, 0 at trunk and roots, 1 at leaf card tips. Leaf materials are alpha MASK: LeavesWindAlpha, LeavesLightWindAlpha, BlossomWindAlpha, PineNeedlesWindAlpha, PalmFrondsWindAlpha.",
   "limitations": [
-    "Smooth skinning blends two to four influences at major joints, wider and softer at shoulder, elbow, hip and knee since 0.7.0; parts are still joined primitives, so silhouettes stay stylized and extreme poses can pinch.",
+    "Smooth skinning blends two to four influences at major joints; parts are still joined primitives, so silhouettes stay stylized and extreme poses can pinch at elbows and knees.",
     "No facial blendshapes or cloth simulation; scarf, backpack, hair, ears, bags and hands ride secondary bones with keyed lag plus runtime spring motion in the actor factory.",
-    "Monster and city textures are procedural and embedded in the GLB files; the largest texture is 1024 px, so Android VRAM stays bounded. Godot import compression still applies on export.",
+    "Authored textures are procedural and embedded in the GLB files. Clean CC0 atlases are muted and reduced to 256 px, PBR maps ship at 512 px and the sky at 1K, so Android VRAM stays bounded. Godot import compression still applies.",
     "Weapons are separate GLB files with grip origins and muzzles toward +Z in Godot; gameplay child yaw PI turns them to aim.",
     "City kit pieces arrive in a preview grid; extract, reset node translation, and reposition the named nodes when building.",
-    "Leaf cards are alpha MASK planes with COLOR_0 red wind weights; the Godot foliage wind shader reads them at runtime.",
-    "Monster Death is a grounded collapse keyed on the hips; verify_assets.py samples Idle, Walk and Death foot vertices and fails below z -0.06 m in native scale."
+    "Cethiel monster clips are ground corrected per frame; verify_assets.py samples foot vertices in every clip and fails below the sole tolerance in native scale. Walk is in place, so runtime ground speed matching carries foot plant.",
+    "Leaf cards are alpha MASK planes with COLOR_0 red wind weights; the Godot foliage wind shader reads them at runtime."
   ]
 }

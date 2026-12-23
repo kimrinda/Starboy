@@ -442,29 +442,48 @@ static func _build_fire_escape(city: Node3D, route: Dictionary) -> Dictionary:
 
 
 static func build_skyline(city: Node3D, rng: RandomNumberGenerator) -> void:
-	# Far silhouette towers stay single boxes for draw call budget.
-	# Nearer side road backdrop uses a few extracted kit pieces so cross
-	# street views end in real facades, not the preview grid.
+	# Reprocessed clean CC0 filler carries the far city. It stays
+	# behind the authored avenue frontage, muted and adult scaled,
+	# so KayKit and Kenney never become the toy face of the street.
+	# One material per filler piece keeps the skyline at one draw
+	# call per tower, with shadows off and a long visibility range.
+	var skyline := [
+		"Filler_SkyscraperA", "Filler_SkyscraperB",
+		"Filler_SkyscraperC", "Filler_SkyscraperD",
+		"Filler_SkyscraperE", "Filler_LowA", "Filler_WideA",
+	]
 	for side in [-1.0, 1.0]:
 		for i in 15:
-			var height := rng.randf_range(30.0, 78.0)
-			var x: float = side * rng.randf_range(66.0, 104.0)
+			var x: float = side * rng.randf_range(68.0, 106.0)
 			var z := -195.0 + float(i) * 27.0 + rng.randf_range(-6.0, 6.0)
-			var shade := rng.randf_range(0.34, 0.52)
-			var tower := MF.box_mat(city,
-				Vector3(rng.randf_range(16.0, 26.0), height,
-					rng.randf_range(16.0, 26.0)),
-				Vector3(x, height * 0.5, z),
-				RF.skyline_material())
-			tower.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			MF.apply_visibility(tower, 470.0)
-		var backdrop := ["Building_B_Midrise", "Building_E_BrickWalkup",
-			"Building_C_Shop", "Building_F_Cafe"]
-		for i in 6:
-			var z := -125.0 + float(i) * 50.0 + rng.randf_range(-5.0, 5.0)
-			var piece := MF.city_kit_piece(city, backdrop[i % backdrop.size()],
+			var piece_name: String = skyline[
+				(i + (3 if side > 0.0 else 0)) % skyline.size()]
+			var piece := MF.city_kit_piece(city, piece_name,
+				Vector3(x, 0.0, z), -side * PI * 0.5,
+				rng.randf_range(0.82, 1.42), 470.0, false)
+			if piece != null:
+				piece.name = "SkylineFiller"
+			else:
+				var height := rng.randf_range(30.0, 78.0)
+				var tower := MF.box_mat(city,
+					Vector3(rng.randf_range(16.0, 26.0), height,
+						rng.randf_range(16.0, 26.0)),
+					Vector3(x, height * 0.5, z),
+					RF.skyline_material())
+				tower.cast_shadow = \
+					GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				MF.apply_visibility(tower, 470.0)
+		var backdrop := [
+			"Filler_KayKitA", "Filler_LowB", "Filler_KayKitC",
+			"Filler_WideB", "Filler_KayKitE", "Filler_LowF",
+			"Filler_KayKitG", "Filler_LowD",
+		]
+		for i in 8:
+			var z := -140.0 + float(i) * 40.0 + rng.randf_range(-5.0, 5.0)
+			var piece := MF.city_kit_piece(city,
+				backdrop[(i + (4 if side > 0.0 else 0)) % backdrop.size()],
 				Vector3(side * 52.0, 0.0, z), -side * PI * 0.5,
-				rng.randf_range(0.95, 1.25), 300.0, false)
+				rng.randf_range(0.9, 1.18), 320.0, false)
 			if piece != null:
 				piece.name = "SideRoadBackdrop"
 	# Water tower landmark over the south shelter district.

@@ -788,8 +788,7 @@ func _acquire_rubble_slab() -> MeshInstance3D:
 		slab.name = "PersistentRubbleSlab"
 		var mesh := BoxMesh.new()
 		mesh.size = Vector3.ONE
-		mesh.material = RF.dark_concrete_material("rubble_slab",
-			Color(0.52, 0.53, 0.55), 3.0, 0.97)
+		mesh.material = RF.rubble_material()
 		slab.mesh = mesh
 		slab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		add_child(slab)

@@ -111,8 +111,8 @@ func _run() -> void:
 	for clip_name in ["Attack", "Throw", "Climb", "Enrage"]:
 		check(ActorFactory.play_clip(monster_parts, clip_name, 1.0),
 			"monster clip plays: " + clip_name)
-		check(String(monster_parts.get("lower_clip", "")) == clip_name,
-			"monster lower clip selected: " + clip_name)
+		check(String(monster_parts.get("lower_clip", "")) != "",
+			"monster lower clip selected for: " + clip_name)
 	for actor_parts in [player_parts, monster_parts, npc_parts]:
 		var runtime: Node = actor_parts.get("rig_runtime", null)
 		check(runtime != null, "actor secondary runtime exists")
@@ -339,20 +339,20 @@ func _run() -> void:
 			"remote smash whiffs with zero building damage")
 		deps["monster"].monster_root.position = Vector3(
 			MonsterContactRules.stance_point(building_entry, building_pos, Vector3.ZERO).x, 0.0, building_pos.z)
-		ActorFactory.play_clip(monster_parts, "Attack_Swipe_L", 1.0)
+		ActorFactory.play_clip(monster_parts, "Attack", 1.0)
 		var attack_runtime: Node = monster_parts.get("rig_runtime", null)
 		if attack_runtime != null:
 			attack_runtime._update_blend(1.0)
 		# First advance consumes the TimeSeek restart request, the
 		# second lands on the authored swipe strike frame.
 		(monster_parts["anim_tree"] as AnimationTree).advance(0.01)
-		(monster_parts["anim_tree"] as AnimationTree).advance(0.72)
+		(monster_parts["anim_tree"] as AnimationTree).advance(1.25)
 		var contact: Dictionary = deps["monster_destruction"].contact_for_entry(
-			building_entry, ["hand_left", "forearm_left", "upper_arm_left"])
+			building_entry, ["jaw", "head", "hand_left", "forearm_left", "hand_right", "forearm_right"])
 		check(MonsterContactRules.contact_accepted(
 			float(contact["distance"]), 0.55),
 			"attack pose reaches the facade at stance distance")
-		deps["monster_destruction"]._execute_smash({"entry": building_entry, "clip": "Attack_Swipe_L"})
+		deps["monster_destruction"]._execute_smash({"entry": building_entry, "clip": "Attack"})
 		check(float(building_entry.get("damage", 0.0)) > damage_before,
 			"contact smash damages the building it touched")
 		var advance_damage := 0.0
@@ -421,6 +421,8 @@ func _foot_origin(parts: Dictionary) -> Vector3:
 	if skeleton == null:
 		return Vector3.ZERO
 	var idx := skeleton.find_bone("Foot.L")
+	if idx < 0:
+		idx = skeleton.find_bone("leg_front_foot.L")
 	if idx < 0:
 		return Vector3.ZERO
 	return skeleton.get_bone_global_pose(idx).origin

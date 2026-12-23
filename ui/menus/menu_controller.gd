@@ -146,11 +146,17 @@ func _build_menus() -> void:
 		"weapon wheel, R reload, Esc pause.\n\n" +
 		"Android: left joystick, drag to look, FIRE, JUMP, DASH, AIM, hold " +
 		"WEAPON for the wheel, pause button top right.\n\n" +
-		"Credits: models and code made for Starboy. Sound mixes " +
-		"original synthesis with CC0 recordings by rubberduck, yd, " +
+		"Credits: Starboy original models and code, plus clean CC0 " +
+		"assets reprocessed into one stylized serious city: Cethiel " +
+		"Dragon by Drummyfish, city, vehicle, prop and blaster pieces " +
+		"by Kenney, city filler and bow and sword pieces by Kay " +
+		"Lousberg, PBR surfaces by ambientCG, sky by Greg Zaal and " +
+		"Jarod Guest through Poly Haven. Sound mixes original " +
+		"synthesis with CC0 recordings by Kenney, rubberduck, yd, " +
 		"Emma_MA, Akikazer, StarNinjas, Yaroslav_Novikov, TinyWorlds, " +
-		"qubodup and cynicmusic. Full ledger: docs/AUDIO_LICENSES.md " +
-		"in the repository. Built with Godot 4.8.") %
+		"qubodup and cynicmusic. Full ledgers: docs/ASSET_LICENSES.md " +
+		"and docs/AUDIO_LICENSES.md in the repository. Built with " +
+		"Godot 4.8.") %
 		int(DestructionCalculator.DESTRUCTION_LIMIT_PERCENT), 18, Color(0.92, 0.95, 1.0))
 	help_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	help_text.custom_minimum_size = Vector2(640, 0)
@@ -229,6 +235,9 @@ func show_run_results(stats: Dictionary) -> void:
 	over_panel.visible = true
 	if audio_manager != null and audio_manager.has_method("set_music_state"):
 		audio_manager.set_music_state("victory" if won else "defeat")
+	if audio_manager != null and audio_manager.has_method("play_sound"):
+		audio_manager.play_sound(
+			"victory_stinger" if won else "defeat_stinger", -9.0)
 
 func _build_settings_panel(is_android: bool) -> void:
 	var panel := _make_panel("SETTINGS")

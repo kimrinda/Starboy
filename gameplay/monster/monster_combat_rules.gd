@@ -229,32 +229,31 @@ const IMPACT_DELAYS := {
 	# 0.8.0 attack set. Delays land on the strike frames of the new
 	# clips: swipe strike at 0.45 to 0.70, stomp slam, bite lunge,
 	# tail whip after the pivot.
-	"Attack_Swipe_L": 0.72,
-	"Attack_Swipe_R": 0.72,
-	"Attack_Stomp": 0.72,
-	"Attack_Bite": 0.62,
-	"Attack_TailSweep": 0.95,
-	"Roar": 0.4,
+	"Attack_Swipe_L": 1.25,
+	"Attack_Swipe_R": 1.25,
+	"Attack_Stomp": 1.25,
+	"Attack_Bite": 1.25,
+	"Attack_TailSweep": 1.10,
+	"Roar": 0.70,
 }
 
 ## Clip durations and the body segments allowed to deal damage for
 ## each attack. Contact stays honest per limb: a stomp cannot damage
 ## with the jaw, a tail sweep cannot damage with the hand.
 const ATTACK_PROFILES := {
-	"Attack_Swipe_L": {"duration": 1.6,
-		"segments": ["hand_left", "forearm_left", "upper_arm_left"]},
-	"Attack_Swipe_R": {"duration": 1.6,
-		"segments": ["hand_right", "forearm_right", "upper_arm_right"]},
-	"Attack_Stomp": {"duration": 1.4,
-		"segments": ["foot_left", "foot_right", "shin_left",
-			"shin_right"]},
+	"Attack_Swipe_L": {"duration": 1.67,
+		"segments": ["jaw", "head", "hand_left", "forearm_left"]},
+	"Attack_Swipe_R": {"duration": 1.67,
+		"segments": ["jaw", "head", "hand_right", "forearm_right"]},
+	"Attack_Stomp": {"duration": 1.67,
+		"segments": ["hand_left", "hand_right", "forearm_left",
+			"forearm_right", "jaw"]},
 	"Attack_Bite": {"duration": 1.3, "segments": ["jaw", "head"]},
-	"Attack_TailSweep": {"duration": 1.8,
+	"Attack_TailSweep": {"duration": 2.0,
 		"segments": ["tail", "tail_mid"]},
-	"Roar": {"duration": 2.2, "segments": []},
-	"Attack": {"duration": 1.2,
-		"segments": ["forearm_left", "forearm_right",
-			"upper_arm_left", "upper_arm_right"]},
+	"Roar": {"duration": 2.5, "segments": []},
+	"Attack": {"duration": 1.67,
+		"segments": ["jaw", "head", "forearm_left", "forearm_right"]},
 }
 
 

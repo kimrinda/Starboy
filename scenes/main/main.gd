@@ -142,7 +142,7 @@ func _run_capture_if_requested() -> bool:
 		"contact":
 			player_state.cam_yaw = -0.55
 			player_state.player.position = Vector3(-2.0, 0.2, 16.0)
-			monster.monster_root.position = Vector3(9.6, 0.0, -6.0)
+			monster.monster_root.position = Vector3(6.9, 0.0, -6.0)
 		"road":
 			player_state.cam_yaw = 0.30
 			player_state.player.position = Vector3(-3.5, 0.2, 22.0)
@@ -162,7 +162,7 @@ func _run_capture_if_requested() -> bool:
 		"destruction":
 			player_state.cam_yaw = -0.55
 			player_state.player.position = Vector3(-4.0, 0.2, 18.0)
-			monster.monster_root.position = Vector3(9.6, 0.0, -6.0)
+			monster.monster_root.position = Vector3(6.9, 0.0, -6.0)
 		_:
 			player_state.cam_yaw = 0.08
 	player_state.cam_pitch = 0.42 if capture_view == "sky" else (-0.38 if capture_view == "road" else (0.22 if capture_view == "monster" else -0.05))
@@ -212,13 +212,13 @@ func _run_capture_if_requested() -> bool:
 	elif capture_view == "contact":
 		# Staging proof of contact gated destruction: stance, facing,
 		# attack pose at impact time, then the real execute path.
-		monster.monster_root.position = Vector3(9.6, 0.0, -6.0)
+		monster.monster_root.position = Vector3(6.9, 0.0, -6.0)
 		monster.monster_root.rotation.y = PI * 0.5
 		ActorFactory.play_clip(monster.monster, "Attack", 1.0)
 		var contact_runtime: Node = monster.monster.get("rig_runtime", null)
 		if contact_runtime != null:
 			contact_runtime._update_blend(0.35)
-		(monster.monster["anim_tree"] as AnimationTree).advance(0.66)
+		(monster.monster["anim_tree"] as AnimationTree).advance(1.25)
 		var building_entry: Dictionary = {}
 		for entry in dependencies["registry"].destructibles:
 			if String(entry.get("kind", "")) == "building" \
@@ -229,7 +229,7 @@ func _run_capture_if_requested() -> bool:
 		if not building_entry.is_empty():
 			var building_pos: Vector3 = dependencies["destruction"] \
 				._entry_position(building_entry)
-			monster.monster_root.position = Vector3(9.6, 0.0, building_pos.z)
+			monster.monster_root.position = Vector3(6.9, 0.0, building_pos.z)
 			player_state.player.position = Vector3(-3.0, 0.2, building_pos.z - 30.0)
 			player_state.cam_yaw = PI - 0.12
 			dependencies["monster_destruction"]._execute_smash(
@@ -245,7 +245,7 @@ func _run_capture_if_requested() -> bool:
 		await get_tree().create_timer(0.35).timeout
 	elif capture_view == "monster":
 		dependencies["monster_combat"]._damage_monster(90.0, "head",
-			monster.monster_root.position + Vector3(1.2, 25.6, 2.2))
+			monster.monster_root.position + Vector3(1.2, 15.0, 6.5))
 		state.state = "paused"
 		await get_tree().create_timer(0.2).timeout
 	elif capture_view == "roar":
@@ -290,6 +290,71 @@ func _run_capture_if_requested() -> bool:
 			monster.monster_root.position = Vector3(0.0, 0.0, ruined_pos.z - 75.0)
 		await get_tree().create_timer(0.35).timeout
 		state.state = "paused"
+	elif capture_view == "sequence":
+		# Scripted staging sequence, not device gameplay proof.
+		var building_entry: Dictionary = {}
+		for entry in dependencies["registry"].destructibles:
+			if String(entry.get("kind", "")) == "building" and float(entry.get("position", Vector3.ZERO).x) > 0.0 and absf(float(entry.get("position", Vector3.ZERO).z) + 6.0) < 14.0:
+				building_entry = entry
+				break
+		var building_z := -6.0
+		if not building_entry.is_empty():
+			building_z = dependencies["destruction"]._entry_position(building_entry).z
+		state.state = "paused"
+		for frame in 56:
+			var t := float(frame) * 0.2
+			if frame < 16:
+				player_state.player.position = Vector3(6.0, 0.2, -2.0)
+				player_state.cam_yaw = 0.12
+				player_state.cam_pitch = 0.10
+				monster.monster_root.position = Vector3(0.0, 0.0, lerpf(-52.0, -30.0, float(frame) / 15.0))
+				monster.monster_root.rotation.y = 0.0
+				monster.ground_speed = 4.4
+				ActorFactory.play_clip(monster.monster, "Walk", 0.85)
+			elif frame < 28:
+				player_state.player.position = Vector3(-3.0, 0.2, building_z - 30.0)
+				player_state.cam_yaw = PI - 0.12
+				player_state.cam_pitch = 0.08
+				monster.monster_root.position = Vector3(6.9, 0.0, building_z)
+				monster.monster_root.rotation.y = PI * 0.5
+				monster.ground_speed = 0.0
+				if frame == 16:
+					ActorFactory.play_clip(monster.monster, "Attack", 1.0)
+				if frame == 22 and not building_entry.is_empty():
+					dependencies["monster_destruction"]._execute_smash({"entry": building_entry, "clip": "Attack_Swipe_R"})
+			elif frame < 42:
+				player_state.player.position = Vector3(6.0, 0.2, -2.0)
+				player_state.cam_yaw = 0.12
+				player_state.cam_pitch = 0.10
+				monster.monster_root.position = Vector3(0.0, 0.0, -34.0)
+				monster.monster_root.rotation.y = 0.0
+				monster.ground_speed = 0.0
+				if frame == 28:
+					ActorFactory.play_clip(monster.monster, "Idle", 1.0)
+					dependencies["weapons"].equip_weapon(0, true)
+				if frame == 31:
+					var hit: Vector3 = monster.monster_root.position + Vector3(0.0, 7.2, 7.4)
+					dependencies["effects"].burst_kind("fire", hit, Vector3.UP, 1.6)
+					dependencies["effects"].burst_kind("sparks", hit)
+					dependencies["monster_combat"]._damage_monster(180.0, "core", hit, "bazooka", "core")
+					monster.monster_hurt_timer = 0.55
+			else:
+				player_state.player.position = Vector3(7.0, 0.2, -4.0)
+				player_state.cam_yaw = 0.18
+				player_state.cam_pitch = 0.08
+				monster.monster_root.position = Vector3(0.0, 0.0, -34.0)
+				monster.monster_root.rotation.y = 0.35
+				if frame == 42:
+					monster.monster_state = "dead"
+					ActorFactory.play_clip(monster.monster, "Death", 1.0)
+			monster.monster_target = {}
+			(monster.monster["anim_tree"] as AnimationTree).advance(0.2)
+			await get_tree().create_timer(0.05).timeout
+			await RenderingServer.frame_post_draw
+			var seq_image := get_viewport().get_texture().get_image()
+			seq_image.save_png(capture_path + ("_%03d.png" % frame))
+		get_tree().quit()
+		return true
 	await RenderingServer.frame_post_draw
 	var image := get_viewport().get_texture().get_image()
 	image.save_png(capture_path)

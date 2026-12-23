@@ -1,8 +1,8 @@
 # Audio Licenses
 
-Starboy 0.9.0 ships a lean set of CC0 recordings layered with the
-original synthesized audio. Every recording below is CC0 1.0 Universal,
-accessed 2026-12-23 from OpenGameArt. CC0 does not require credit;
+Starboy 0.10.0 ships a lean set of 106 CC0 recordings layered with
+the original synthesized audio. Every recording below is CC0 1.0
+Universal, accessed 2026-12-23 from OpenGameArt or Kenney. CC0 does not require credit;
 this ledger is kept anyway so the provenance of every shipped file
 can be checked. No Sonniss, Pixabay, Mixkit, CC BY, CC BY-NC,
 CC BY-SA or GPL audio ships in Starboy. The gunshot pack with
@@ -10,7 +10,8 @@ conflicting license text found during curation was excluded.
 
 Synthesized music stems, ambience beds and effect bodies that are
 not listed here remain original to Starboy. Victory and defeat keep
-synth stems because no coherent CC0 stinger pair was found.
+synth stems, with short Kenney steel and pizzicato stingers layered
+only at the result screen so they do not fatigue the ear in a run.
 Combat, enrage and climax share one CC0 orchestral loop so
 intensity changes move level and lowpass instead of restarting a
 different track.
@@ -102,5 +103,27 @@ different track.
 | `assets/audio/cc0/wood_break_01.ogg` | 75 CC0 breaking / falling / hit sfx (`bfh1_wood_breaking_01.ogg`) | rubberduck | CC0 1.0 | https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx | Trimmed silence, mono 44.1 kHz OGG Vorbis q5, peak gain -1.4 dB to about -3 dBFS, 30 ms fade out. |
 | `assets/audio/cc0/wood_break_02.ogg` | 75 CC0 breaking / falling / hit sfx (`bfh1_wood_breaking_03.ogg`) | rubberduck | CC0 1.0 | https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx | Trimmed silence, mono 44.1 kHz OGG Vorbis q5, peak gain -0.9 dB to about -3 dBFS, 30 ms fade out. |
 | `assets/audio/cc0/wood_hit.ogg` | 75 CC0 breaking / falling / hit sfx (`bfh1_hit_01.ogg`) | rubberduck | CC0 1.0 | https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx | Trimmed silence, mono 44.1 kHz OGG Vorbis q5, peak gain +0.0 dB to about -3 dBFS, 30 ms fade out. |
+
+| `assets/audio/cc0/ui_click_kenney.ogg` | Interface Sounds (`click_001.ogg`) | Kenney (Kenney Vleugels) | CC0 1.0 | https://kenney.nl/assets/interface-sounds | Trimmed, gain -2 dB, 44.1 kHz OGG Vorbis, mono except stingers. Layered under synth at low gain for ear fatigue control. |
+| `assets/audio/cc0/ui_select_kenney.ogg` | Interface Sounds (`select_001.ogg`) | Kenney (Kenney Vleugels) | CC0 1.0 | https://kenney.nl/assets/interface-sounds | Trimmed, gain -2 dB, 44.1 kHz OGG Vorbis, mono except stingers. Layered under synth at low gain for ear fatigue control. |
+| `assets/audio/cc0/ui_confirm_kenney.ogg` | Interface Sounds (`confirmation_001.ogg`) | Kenney (Kenney Vleugels) | CC0 1.0 | https://kenney.nl/assets/interface-sounds | Trimmed, gain -2 dB, 44.1 kHz OGG Vorbis, mono except stingers. Layered under synth at low gain for ear fatigue control. |
+| `assets/audio/cc0/ui_back_kenney.ogg` | Interface Sounds (`back_001.ogg`) | Kenney (Kenney Vleugels) | CC0 1.0 | https://kenney.nl/assets/interface-sounds | Trimmed, gain -2 dB, 44.1 kHz OGG Vorbis, mono except stingers. Layered under synth at low gain for ear fatigue control. |
+| `assets/audio/cc0/ui_error_kenney.ogg` | Interface Sounds (`error_001.ogg`) | Kenney (Kenney Vleugels) | CC0 1.0 | https://kenney.nl/assets/interface-sounds | Trimmed, gain -2 dB, 44.1 kHz OGG Vorbis, mono except stingers. Layered under synth at low gain for ear fatigue control. |
+| `assets/audio/cc0/ui_open_kenney.ogg` | Interface Sounds (`open_001.ogg`) | Kenney (Kenney Vleugels) | CC0 1.0 | https://kenney.nl/assets/interface-sounds | Trimmed, gain -2 dB, 44.1 kHz OGG Vorbis, mono except stingers. Layered under synth at low gain for ear fatigue control. |
+| `assets/audio/cc0/ui_close_kenney.ogg` | Interface Sounds (`close_001.ogg`) | Kenney (Kenney Vleugels) | CC0 1.0 | https://kenney.nl/assets/interface-sounds | Trimmed, gain -2 dB, 44.1 kHz OGG Vorbis, mono except stingers. Layered under synth at low gain for ear fatigue control. |
+| `assets/audio/cc0/footstep_concrete_01.ogg` | Impact Sounds (`footstep_concrete_000.ogg`) | Kenney (Kenney Vleugels) | CC0 1.0 | https://kenney.nl/assets/impact-sounds | Trimmed, gain -2 dB, 44.1 kHz OGG Vorbis, mono except stingers. Layered under synth at low gain for ear fatigue control. |
+| `assets/audio/cc0/footstep_concrete_02.ogg` | Impact Sounds (`footstep_concrete_001.ogg`) | Kenney (Kenney Vleugels) | CC0 1.0 | https://kenney.nl/assets/impact-sounds | Trimmed, gain -2 dB, 44.1 kHz OGG Vorbis, mono except stingers. Layered under synth at low gain for ear fatigue control. |
+| `assets/audio/cc0/footstep_concrete_03.ogg` | Impact Sounds (`footstep_concrete_002.ogg`) | Kenney (Kenney Vleugels) | CC0 1.0 | https://kenney.nl/assets/impact-sounds | Trimmed, gain -2 dB, 44.1 kHz OGG Vorbis, mono except stingers. Layered under synth at low gain for ear fatigue control. |
+| `assets/audio/cc0/footstep_concrete_04.ogg` | Impact Sounds (`footstep_concrete_003.ogg`) | Kenney (Kenney Vleugels) | CC0 1.0 | https://kenney.nl/assets/impact-sounds | Trimmed, gain -2 dB, 44.1 kHz OGG Vorbis, mono except stingers. Layered under synth at low gain for ear fatigue control. |
+| `assets/audio/cc0/impact_glass_01.ogg` | Impact Sounds (`impactGlass_medium_000.ogg`) | Kenney (Kenney Vleugels) | CC0 1.0 | https://kenney.nl/assets/impact-sounds | Trimmed, gain -2 dB, 44.1 kHz OGG Vorbis, mono except stingers. Layered under synth at low gain for ear fatigue control. |
+| `assets/audio/cc0/impact_glass_heavy_01.ogg` | Impact Sounds (`impactGlass_heavy_000.ogg`) | Kenney (Kenney Vleugels) | CC0 1.0 | https://kenney.nl/assets/impact-sounds | Trimmed, gain -2 dB, 44.1 kHz OGG Vorbis, mono except stingers. Layered under synth at low gain for ear fatigue control. |
+| `assets/audio/cc0/impact_metal_01.ogg` | Impact Sounds (`impactMetal_medium_000.ogg`) | Kenney (Kenney Vleugels) | CC0 1.0 | https://kenney.nl/assets/impact-sounds | Trimmed, gain -2 dB, 44.1 kHz OGG Vorbis, mono except stingers. Layered under synth at low gain for ear fatigue control. |
+| `assets/audio/cc0/impact_metal_heavy_01.ogg` | Impact Sounds (`impactMetal_heavy_000.ogg`) | Kenney (Kenney Vleugels) | CC0 1.0 | https://kenney.nl/assets/impact-sounds | Trimmed, gain -2 dB, 44.1 kHz OGG Vorbis, mono except stingers. Layered under synth at low gain for ear fatigue control. |
+| `assets/audio/cc0/impact_wood_01.ogg` | Impact Sounds (`impactWood_medium_000.ogg`) | Kenney (Kenney Vleugels) | CC0 1.0 | https://kenney.nl/assets/impact-sounds | Trimmed, gain -2 dB, 44.1 kHz OGG Vorbis, mono except stingers. Layered under synth at low gain for ear fatigue control. |
+| `assets/audio/cc0/impact_plate_01.ogg` | Impact Sounds (`impactPlate_medium_000.ogg`) | Kenney (Kenney Vleugels) | CC0 1.0 | https://kenney.nl/assets/impact-sounds | Trimmed, gain -2 dB, 44.1 kHz OGG Vorbis, mono except stingers. Layered under synth at low gain for ear fatigue control. |
+| `assets/audio/cc0/sword_draw_01.ogg` | RPG Audio (`drawKnife1.ogg`) | Kenney (Kenney Vleugels) | CC0 1.0 | https://kenney.nl/assets/rpg-audio | Trimmed, gain -2 dB, 44.1 kHz OGG Vorbis, mono except stingers. Layered under synth at low gain for ear fatigue control. |
+| `assets/audio/cc0/stinger_steel_00.ogg` | Music Jingles (`jingles_STEEL00.ogg`) | Kenney (Kenney Vleugels) | CC0 1.0 | https://kenney.nl/assets/music-jingles | Trimmed, gain -2 dB, 44.1 kHz OGG Vorbis, mono except stingers. Layered under synth at low gain for ear fatigue control. |
+| `assets/audio/cc0/stinger_steel_04.ogg` | Music Jingles (`jingles_STEEL04.ogg`) | Kenney (Kenney Vleugels) | CC0 1.0 | https://kenney.nl/assets/music-jingles | Trimmed, gain -2 dB, 44.1 kHz OGG Vorbis, mono except stingers. Layered under synth at low gain for ear fatigue control. |
+| `assets/audio/cc0/stinger_pizzi_00.ogg` | Music Jingles (`jingles_PIZZI00.ogg`) | Kenney (Kenney Vleugels) | CC0 1.0 | https://kenney.nl/assets/music-jingles | Trimmed, gain -2 dB, 44.1 kHz OGG Vorbis, mono except stingers. Layered under synth at low gain for ear fatigue control. |
 
 Access date for every source above: 2026-12-23.

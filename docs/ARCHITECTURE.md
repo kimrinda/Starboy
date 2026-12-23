@@ -1,6 +1,17 @@
 # Starboy architecture
 
-Version 0.9.0 keeps the same module boundaries and adds a shared
+Version 0.10.0 keeps the runtime module boundaries and replaces the
+asset pipeline shape. The Python builder is now the
+blender/starboy_assets package, split by cohesion: core config and
+context, materials, geometry, rigging, animation, export, validation,
+asset domains, thin pipeline and CLI. Clean CC0 reprocessing is pure
+Python in domains/external_clean.py. The Cethiel kaiju domain builds
+from clean source in blender/source/clean and authors the missing
+clips on the existing rig. Runtime contracts stay explicit: monster
+forward +Z with child yaw 0, hero, NPC and weapon child yaw PI,
+exactly four wheel nodes per vehicle, grip and muzzle markers, and
+destruction registry entries for visible playable props. Version
+0.9.0 keeps the same module boundaries and adds a shared
 realism factory in factories/realism_factory.gd: PBR ground materials,
 sky and foliage shaders, flipbook and stain textures, weak point
 fissure material and particle materials, all cached and generated or

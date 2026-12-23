@@ -30,9 +30,9 @@ var _act_time_target := 0.0
 var _quality_profile: Dictionary = {}
 
 func _build_environment() -> void:
-	# One sun, procedural sky shader, depth fog and AgX. The sky shader
-	# owns gradient, sun disc, halo and drifting clouds, so no sphere
-	# dressing floats over the avenue. Depth fog starts past normal
+	# One sun, a downscaled 1K clean CC0 Poly Haven pure sky, depth
+	# fog and AgX. The procedural sky shader remains the fallback if
+	# the HDR ever fails to import. Depth fog starts past normal
 	# combat range, which separates skyline and far avenue without
 	# washing the hero or the monster.
 	var profile: Dictionary = EnvironmentData.LIGHTING_PROFILE
@@ -59,10 +59,20 @@ func _build_environment() -> void:
 	var env := Environment.new()
 	var sky := Sky.new()
 	sky_material = RF.sky_material()
-	sky.sky_material = sky_material
+	var panorama_path := "res://assets/textures/kloofendal_puresky_1k.hdr"
+	if ResourceLoader.exists(panorama_path):
+		var panorama := load(panorama_path) as Texture2D
+		if panorama != null:
+			var panorama_material := PanoramaSkyMaterial.new()
+			panorama_material.panorama = panorama
+			panorama_material.energy_multiplier = 0.82
+			sky.sky_material = panorama_material
+	if sky.sky_material == null:
+		sky.sky_material = sky_material
 	sky.process_mode = Sky.PROCESS_MODE_AUTOMATIC
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
+	env.sky_rotation = Vector3(0.0, -0.62, 0.0)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_energy = float(profile["ambient_energy"])
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
@@ -448,13 +458,23 @@ static func _build_lamps(city: Node3D, obstacles: Array) -> void:
 		obstacle["mm_pole"] = pole_mm
 		obstacle["mm_head"] = dark_head_mm \
 			if bool(obstacle["mm_head_dark"]) else head_mm
-	# Plaza and shelter kit lamps as hero props.
-	for pos_yaw in [[Vector3(-11.5, 0, 38.0), PI * 0.5],
-			[Vector3(11.5, 0, 58.0), -PI * 0.5],
-			[Vector3(13.2, 0, -80.0), -PI * 0.5],
-			[Vector3(-13.2, 0, 156.0), PI * 0.5]]:
-		_kit_prop(city, "StreetLamp", pos_yaw[0], float(pos_yaw[1]),
-			1.0, 190.0, obstacles, "lamp", 0.38, 6.8)
+	# Plaza and shelter lamps use the reprocessed clean curved lamp.
+	# Its arm reaches toward local minus Z, so the yaw points the arm
+	# back over the avenue from either sidewalk.
+	for pos_yaw in [[Vector3(-11.5, 0, 38.0), -PI * 0.5],
+			[Vector3(11.5, 0, 58.0), PI * 0.5],
+			[Vector3(13.2, 0, -80.0), PI * 0.5],
+			[Vector3(-13.2, 0, 156.0), -PI * 0.5]]:
+		_kit_prop(city, "CurvedStreetLamp", pos_yaw[0], float(pos_yaw[1]),
+			1.0, 190.0, obstacles, "lamp", 0.38, 6.0)
+	# Utility poles line the side streets behind the hero frontage.
+	# They stay sparse for the Android Low draw call budget and carry
+	# the same topple obstacle contract as lamps.
+	for i in 8:
+		var side := 1.0 if i % 2 == 0 else -1.0
+		_kit_prop(city, "ElectricityPole",
+			Vector3(side * 27.0, 0.0, -140.0 + float(i) * 40.0),
+			0.0, 1.0, 220.0, obstacles, "lamp", 0.5, 6.8)
 
 
 static func _build_traffic_lights(city: Node3D, obstacles: Array,
@@ -534,6 +554,13 @@ static func _build_district_props(city: Node3D, rng: RandomNumberGenerator,
 				Vector3(0.0, 3.6, 0.15), Color(0.08, 0.12, 0.2), 0.55, 0.2)
 			MF.sign_label(cross_holder, String(cross["name"]).to_upper(),
 				Vector3(0.0, 3.6, 0.4), PI, Color.WHITE, 0.0075, 96)
+	# Stop signs face avenue traffic at each cross street corner.
+	for cross in EnvironmentData.CROSS_STREETS:
+		var stop_z := float(cross["z"])
+		for side in [-1.0, 1.0]:
+			_kit_prop(city, "StopSign",
+				Vector3(side * 11.3, 0.0, stop_z + side * 10.8),
+				PI * 0.5, 1.0, 170.0, obstacles, "sign", 0.38, 2.4)
 	# Transit: bus stops, taxi rank sign, benches, bins.
 	for pos_yaw in [[Vector3(12.6, 0, -98.0), -PI * 0.5],
 			[Vector3(-12.6, 0, -80.0), PI * 0.5],
@@ -682,9 +709,9 @@ static func _build_event_props(city: Node3D, rng: RandomNumberGenerator,
 	obstacles.append({"position": bus.position, "radius": 3.2,
 		"kind": "evac_bus", "size": bus_size})
 	for i in 4:
-		_kit_prop(city, "RoadBarrier",
-			Vector3(17.0 + float(i) * 4.6, 0.0, -79.8), 0.0, 1.0,
-			160.0, obstacles, "barrier_x", 1.15, 1.05)
+		_kit_prop(city, "ConstructionBarrier",
+			Vector3(17.0 + float(i) * 4.6, 0.0, -79.8), PI * 0.5, 1.0,
+			160.0, obstacles, "barrier_x", 1.15, 1.0)
 	# Blocked road on Market Street: wrecked car, barriers and cones.
 	var wreck := Node3D.new()
 	wreck.name = "BlockedRoadWreck"
@@ -728,9 +755,24 @@ static func _build_event_props(city: Node3D, rng: RandomNumberGenerator,
 	for cone_obstacle in cone_obstacles:
 		cone_obstacle["mm_cone"] = cone_mm
 	for i in 3:
-		_kit_prop(city, "RoadBarrier",
-			Vector3(16.0 + float(i) * 5.0, 0.0, -21.5), 0.0, 1.0,
-			160.0, obstacles, "barrier_x", 1.15, 1.05)
+		_kit_prop(city, "ConstructionBarrier",
+			Vector3(16.0 + float(i) * 5.0, 0.0, -21.5), PI * 0.5, 1.0,
+			160.0, obstacles, "barrier_x", 1.15, 1.0)
+	# Construction dressing around the blocked road. Every visible
+	# piece enters the obstacle registry so contact destruction can
+	# topple it instead of leaving a ghost prop standing.
+	for i in 3:
+		_kit_prop(city, "ConstructionFence",
+			Vector3(15.5 + float(i) * 3.1, 0.0, -39.2), PI * 0.5, 1.0,
+			160.0, obstacles, "barrier_x", 1.5, 1.4)
+	_kit_prop(city, "ConstructionLight", Vector3(13.6, 0.0, -20.6),
+		0.0, 1.0, 160.0, obstacles, "sign", 0.4, 1.8)
+	_kit_prop(city, "ConstructionLight", Vector3(28.4, 0.0, -39.4),
+		PI, 1.0, 160.0, obstacles, "sign", 0.4, 1.8)
+	for i in 5:
+		_kit_prop(city, "ConstructionCone",
+			Vector3(13.8 + float(i) * 3.4, 0.0, -19.7), 0.0, 1.0,
+			150.0, obstacles, "cone", 0.34, 0.75)
 	var blocked_sign := Node3D.new()
 	blocked_sign.name = "RoadBlockedSign"
 	blocked_sign.position = Vector3(21.0, 0.0, -21.4)

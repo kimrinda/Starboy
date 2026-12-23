@@ -1,10 +1,10 @@
 class_name RealismFactory
 extends RefCounted
-## Shared realism materials and procedural textures for the 0.8.0 pass.
-## Everything here is generated in code or loaded from the original city
-## kit PBR maps already shipped with the game. No external assets, no
-## renderer specific features, and every material is safe in the
-## Compatibility renderer used on Android.
+## Shared realism materials for the stylized serious city.
+## Road, sidewalk and rubble use downscaled clean CC0 ambientCG PBR
+## maps listed in docs/ASSET_LICENSES.md. Other maps are generated
+## in code or loaded from the original city kit. Every material is
+## safe in the Compatibility renderer used on Android.
 
 static var _material_cache: Dictionary = {}
 static var _texture_cache: Dictionary = {}
@@ -58,19 +58,19 @@ static func pbr_material(key: String, albedo_path: String,
 
 
 static func asphalt_material() -> StandardMaterial3D:
-	return pbr_material("asphalt",
-		"res://assets/models/city_kit_asphalt_albedo.jpg",
-		"res://assets/models/city_kit_asphalt_normal.jpg",
-		"res://assets/models/city_kit_asphalt_rough.png",
-		Color(1.02, 1.03, 1.08), 3.1, 0.92, 0.0, 1.0)
+	return pbr_material("asphalt_cc0",
+		"res://assets/textures/Asphalt033_Color_512.jpg",
+		"res://assets/textures/Asphalt033_NormalGL_512.jpg",
+		"res://assets/textures/Asphalt033_Roughness_512.jpg",
+		Color(0.92, 0.94, 1.0), 4.2, 0.94, 0.0, 0.82)
 
 
 static func asphalt_patch_material() -> StandardMaterial3D:
-	return pbr_material("asphalt_patch",
-		"res://assets/models/city_kit_asphalt_albedo.jpg",
-		"res://assets/models/city_kit_asphalt_normal.jpg",
-		"res://assets/models/city_kit_asphalt_rough.png",
-		Color(0.80, 0.82, 0.88), 3.4, 0.98, 0.0, 0.55)
+	return pbr_material("asphalt_patch_cc0",
+		"res://assets/textures/Asphalt033_Color_512.jpg",
+		"res://assets/textures/Asphalt033_NormalGL_512.jpg",
+		"res://assets/textures/Asphalt033_Roughness_512.jpg",
+		Color(0.72, 0.75, 0.82), 4.8, 0.98, 0.0, 0.5)
 
 
 static func skyline_material() -> StandardMaterial3D:
@@ -84,10 +84,19 @@ static func skyline_material() -> StandardMaterial3D:
 
 
 static func sidewalk_material() -> StandardMaterial3D:
-	return pbr_material("sidewalk",
-		"res://assets/models/city_kit_sidewalk_slab_albedo.jpg",
-		"res://assets/models/city_kit_sidewalk_slab_normal.jpg",
-		"", Color(0.86, 0.87, 0.88), 3.2, 0.94, 0.0, 0.62)
+	return pbr_material("sidewalk_cc0",
+		"res://assets/textures/Concrete034_Color_512.jpg",
+		"res://assets/textures/Concrete034_NormalGL_512.jpg",
+		"res://assets/textures/Concrete034_Roughness_512.jpg",
+		Color(0.88, 0.89, 0.90), 3.6, 0.95, 0.0, 0.58)
+
+
+static func rubble_material() -> StandardMaterial3D:
+	return pbr_material("rubble_cc0",
+		"res://assets/textures/Ground111_Color_512.jpg",
+		"res://assets/textures/Ground111_NormalGL_512.jpg",
+		"res://assets/textures/Ground111_Roughness_512.jpg",
+		Color(0.82, 0.80, 0.78), 2.8, 0.98, 0.0, 0.9)
 
 
 static func concrete_material(key: String, tint: Color,

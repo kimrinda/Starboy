@@ -26,7 +26,18 @@ static func build_weapon_visual(holder: Node3D, weapon_id: String) -> void:
 		"cryo": "res://assets/models/weapons/cryo_cannon.glb",
 	}
 	var glb_path := String(glb_paths.get(weapon_id, ""))
-	if glb_path != "" and MF.try_load_glb_sized(glb_holder, glb_path, 0.85) != null:
+	# Adult silhouettes, not one toy length for every weapon. The
+	# clean bow and sword keep their full reach, heavy tubes stay
+	# bulky, and compact blasters stay compact in the kid hand.
+	var target_sizes := {
+		"bazooka": 1.18, "laser": 0.92, "rocket": 1.22,
+		"sniper": 1.28, "shotgun": 1.08, "bow": 1.43,
+		"sword": 1.30, "minigun": 1.12, "grenade": 1.02,
+		"railgun": 1.15, "cryo": 0.95,
+	}
+	var target_size := float(target_sizes.get(weapon_id, 0.95))
+	if glb_path != "" and MF.try_load_glb_sized(
+			glb_holder, glb_path, target_size) != null:
 		return
 	if MF.try_load_glb_sized(glb_holder, "res://assets/models/weapons.glb", 0.85) != null:
 		return

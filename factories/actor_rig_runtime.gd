@@ -68,7 +68,8 @@ func setup(actor_parts: Dictionary, options: Dictionary) -> void:
 					"last_pose": Quaternion.IDENTITY,
 					"has_last": false,
 				})
-		for bone_name in ["Foot.L", "Foot.R"]:
+		for bone_name in ["Foot.L", "Foot.R", "leg_front_foot.L",
+				"leg_front_foot.R", "leg_back_foot.L", "leg_back_foot.R"]:
 			var idx := skeleton.find_bone(bone_name)
 			if idx >= 0:
 				foot_indices.append(idx)

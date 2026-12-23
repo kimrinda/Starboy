@@ -88,22 +88,22 @@ const PART_NAMES: Array = ["eye", "jaw", "arm_left", "arm_right",
 # fallback offsets and wound classification. The old table crossed
 # the sides, so a left leg wound decal rode the right shin.
 const MARKER_BONES := {
-	"head": "Head", "jaw": "Jaw", "core": "Chest",
-	"arm_left": "Forearm.L", "arm_right": "Forearm.R",
-	"hand_left": "Hand.L", "hand_right": "Hand.R",
-	"leg_left": "Shin.L", "leg_right": "Shin.R",
-	"foot_left": "Foot.L", "foot_right": "Foot.R",
-	"body": "Spine",
+	"head": "neck3", "jaw": "jaw_upper",
+	"core": "neck1",
+	"arm_left": "leg_front_lower.L", "arm_right": "leg_front_lower.R",
+	"hand_left": "leg_front_foot.L", "hand_right": "leg_front_foot.R",
+	"leg_left": "leg_back_lower.L", "leg_right": "leg_back_lower.R",
+	"foot_left": "leg_back_foot.L", "foot_right": "leg_back_foot.R",
+	"body": "back2",
 }
 const MARKER_FALLBACKS := {
-	"head": Vector3(0, 24.6, 1.2), "jaw": Vector3(0, 23.2, 2.7),
-	"core": Vector3(0, 18.1, 4.7),
-	"arm_left": Vector3(-5.6, 15.5, 0), "arm_right": Vector3(5.6, 15.5, 0),
-	"hand_left": Vector3(-6.6, 11.5, 1.2),
-	"hand_right": Vector3(6.6, 11.5, 1.2),
-	"leg_left": Vector3(-3.3, 6.9, 2.0), "leg_right": Vector3(3.3, 6.9, 2.0),
-	"foot_left": Vector3(-2.6, 0.4, 1.5), "foot_right": Vector3(2.6, 0.4, 1.5),
-	"body": Vector3(0, 16.5, 0),
+	"head": Vector3(0, 15.5, 6.5), "jaw": Vector3(0, 15.0, 8.0),
+	"core": Vector3(0, 8.5, 2.0),
+	"arm_left": Vector3(-2.8, 3.0, 4.5), "arm_right": Vector3(2.8, 3.0, 4.5),
+	"hand_left": Vector3(-2.8, 0.5, 5.2), "hand_right": Vector3(2.8, 0.5, 5.2),
+	"leg_left": Vector3(-3.0, 3.2, -3.5), "leg_right": Vector3(3.0, 3.2, -3.5),
+	"foot_left": Vector3(-3.0, 0.5, -2.8), "foot_right": Vector3(3.0, 0.5, -2.8),
+	"body": Vector3(0, 8.0, -1.0),
 }
 
 func _init() -> void:
@@ -307,23 +307,23 @@ func bone_world_position(bone_name: String, fallback: Vector3) -> Vector3:
 func body_segments() -> Array:
 	var segments: Array = []
 	var specs := [
-		["thigh_left", "Thigh.L", "Shin.L", 1.55, Vector3(-2.7, 11.0, 0.0), Vector3(-2.7, 6.6, 0.4)],
-		["shin_left", "Shin.L", "Foot.L", 1.28, Vector3(-2.7, 6.6, 0.4), Vector3(-2.7, 1.4, 0.8)],
-		["foot_left", "Foot.L", "Toe.L", 0.98, Vector3(-2.7, 1.4, 0.8), Vector3(-2.7, 0.5, 3.0)],
-		["thigh_right", "Thigh.R", "Shin.R", 1.55, Vector3(2.7, 11.0, 0.0), Vector3(2.7, 6.6, 0.4)],
-		["shin_right", "Shin.R", "Foot.R", 1.28, Vector3(2.7, 6.6, 0.4), Vector3(2.7, 1.4, 0.8)],
-		["foot_right", "Foot.R", "Toe.R", 0.98, Vector3(2.7, 1.4, 0.8), Vector3(2.7, 0.5, 3.0)],
-		["upper_arm_left", "UpperArm.L", "Forearm.L", 1.38, Vector3(-5.4, 20.0, 0.0), Vector3(-6.2, 15.5, 0.4)],
-		["forearm_left", "Forearm.L", "Hand.L", 1.18, Vector3(-6.2, 15.5, 0.4), Vector3(-6.6, 11.5, 1.2)],
-		["upper_arm_right", "UpperArm.R", "Forearm.R", 1.38, Vector3(5.4, 20.0, 0.0), Vector3(6.2, 15.5, 0.4)],
-		["forearm_right", "Forearm.R", "Hand.R", 1.18, Vector3(6.2, 15.5, 0.4), Vector3(6.6, 11.5, 1.2)],
-		["hand_left", "Hand.L", "Hand.L", 1.05, Vector3(-6.6, 11.5, 1.2), Vector3(-6.6, 11.5, 1.2)],
-		["hand_right", "Hand.R", "Hand.R", 1.05, Vector3(6.6, 11.5, 1.2), Vector3(6.6, 11.5, 1.2)],
-		["chest", "Spine", "Chest", 3.4, Vector3(0.0, 14.5, 0.0), Vector3(0.0, 18.5, 0.6)],
-		["head", "Neck", "Head", 2.15, Vector3(0.0, 21.5, 0.8), Vector3(0.0, 24.4, 1.8)],
-		["jaw", "Head", "Jaw", 1.45, Vector3(0.0, 24.4, 1.8), Vector3(0.0, 22.8, 3.4)],
-		["tail", "Tail", "TailMid", 1.25, Vector3(0.0, 8.0, -5.0), Vector3(0.0, 5.5, -10.0)],
-		["tail_mid", "TailMid", "TailTip", 0.9, Vector3(0.0, 5.5, -10.0), Vector3(0.0, 3.5, -15.0)],
+		["thigh_left", "leg_back_hip.L", "leg_back_lower.L", 1.35, Vector3(-3.0, 6.5, -3.5), Vector3(-3.0, 3.2, -3.5)],
+		["shin_left", "leg_back_lower.L", "leg_back_foot.L", 1.05, Vector3(-3.0, 3.2, -3.5), Vector3(-3.0, 0.5, -2.8)],
+		["foot_left", "leg_back_foot.L", "leg_back_foot.L", 0.85, Vector3(-3.0, 0.5, -2.8), Vector3(-3.0, 0.4, -1.6)],
+		["thigh_right", "leg_back_hip.R", "leg_back_lower.R", 1.35, Vector3(3.0, 6.5, -3.5), Vector3(3.0, 3.2, -3.5)],
+		["shin_right", "leg_back_lower.R", "leg_back_foot.R", 1.05, Vector3(3.0, 3.2, -3.5), Vector3(3.0, 0.5, -2.8)],
+		["foot_right", "leg_back_foot.R", "leg_back_foot.R", 0.85, Vector3(3.0, 0.5, -2.8), Vector3(3.0, 0.4, -1.6)],
+		["upper_arm_left", "leg_front_shoulder.L", "leg_front_lower.L", 1.20, Vector3(-2.8, 6.5, 4.0), Vector3(-2.8, 3.0, 4.5)],
+		["forearm_left", "leg_front_lower.L", "leg_front_foot.L", 1.00, Vector3(-2.8, 3.0, 4.5), Vector3(-2.8, 0.5, 5.2)],
+		["upper_arm_right", "leg_front_shoulder.R", "leg_front_lower.R", 1.20, Vector3(2.8, 6.5, 4.0), Vector3(2.8, 3.0, 4.5)],
+		["forearm_right", "leg_front_lower.R", "leg_front_foot.R", 1.00, Vector3(2.8, 3.0, 4.5), Vector3(2.8, 0.5, 5.2)],
+		["hand_left", "leg_front_foot.L", "leg_front_foot.L", 0.90, Vector3(-2.8, 0.5, 5.2), Vector3(-2.8, 0.4, 6.4)],
+		["hand_right", "leg_front_foot.R", "leg_front_foot.R", 0.90, Vector3(2.8, 0.5, 5.2), Vector3(2.8, 0.4, 6.4)],
+		["chest", "base", "neck1", 3.1, Vector3(0.0, 6.2, 3.6), Vector3(0.0, 8.5, 1.9)],
+		["head", "neck2", "neck3", 2.0, Vector3(0.0, 12.0, 4.5), Vector3(0.0, 15.5, 6.5)],
+		["jaw", "neck3", "jaw_upper", 1.55, Vector3(0.0, 15.5, 6.5), Vector3(0.0, 15.0, 8.2)],
+		["tail", "tail1", "tail2", 1.15, Vector3(0.0, 6.0, -5.0), Vector3(0.0, 4.0, -10.0)],
+		["tail_mid", "tail2", "tail3", 0.85, Vector3(0.0, 4.0, -10.0), Vector3(0.0, 2.5, -15.0)],
 	]
 	for spec in specs:
 		var a := bone_world_position(String(spec[1]), spec[4])
@@ -339,7 +339,7 @@ func body_segments() -> Array:
 				var hand_dir := a - elbow
 				if hand_dir.length() < 0.01:
 					hand_dir = Vector3(0, -1, 0.2)
-				b = a + hand_dir.normalized() * 1.6
+				b = a + hand_dir.normalized() * 0.4
 			else:
 				var upper_bone := "UpperArm.L" \
 					if String(spec[1]).ends_with(".L") else "UpperArm.R"
@@ -367,9 +367,9 @@ func body_segments() -> Array:
 				b = a + direction.normalized() * 5.6
 			else:
 				# Claws extend past the hand bone along the forearm line.
-				b = b + (b - a).normalized() * 1.35
+				b = b + (b - a).normalized() * 0.25
 		if String(spec[0]).begins_with("foot"):
-			b = b + (b - a).normalized() * 0.9
+			b = b + (b - a).normalized() * 0.25
 		segments.append({"name": String(spec[0]), "a": a, "b": b,
 			"radius": float(spec[3])})
 	return segments
@@ -425,7 +425,7 @@ func _pose_monster(delta: float, kneeling: bool) -> void:
 			clip = "Idle"
 		var speed := 0.9
 		if clip == "Walk":
-			speed = clampf(ground_speed / 4.4, 0.42, 1.38)
+			speed = clampf(ground_speed / 3.6, 0.42, 1.35)
 		elif clip == "Idle":
 			speed = 1.0
 		if clip == "Idle" and not ActorFactory.has_clip(monster, "Idle"):
@@ -443,7 +443,7 @@ func _pose_monster(delta: float, kneeling: bool) -> void:
 		monster["flinch_part"] = last_hurt_part if hurt_part_timer > 0.0 else ""
 		monster["flinch_strength"] = clampf(hurt_part_timer / 0.55, 0.0, 1.0)
 		ActorFactory.play_clip(monster, clip, speed)
-		var target_y := -1.2 if kneeling else 0.0
+		var target_y := -0.35 if kneeling else 0.0
 		if climb_timer > 0.0:
 			# Climbing the facade before the slam: body rises and leans in.
 			var climb_t := clampf(1.0 - climb_timer

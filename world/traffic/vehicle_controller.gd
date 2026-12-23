@@ -10,7 +10,17 @@ extends RefCounted
 
 const MF := preload("res://factories/mesh_factory.gd")
 
-const KIT_VARIANTS: Array = ["Car", "Car_B_Taxi", "Car_C_Van"]
+const KIT_VARIANTS: Array = [
+	"Car", "Car_Hatchback", "Car_B_Taxi", "Car", "Car_Sports",
+	"Car_C_Van", "Car_Delivery", "Car_B_Taxi", "Car_Truck",
+	"Car_Police", "Car_Ambulance", "Car_Firetruck", "Car_Garbage",
+	"Car",
+]
+const FLEET_VARIANTS: Array = [
+	"Car", "Car_B_Taxi", "Car_C_Van", "Car_Police", "Car_Ambulance",
+	"Car_Delivery", "Car_Firetruck", "Car_Garbage", "Car_Truck",
+	"Car_Hatchback", "Car_Sports",
+]
 ## Dedicated bus piece names the asset pass may provide, in preference
 ## order. The first one present in the kit wins. Without any of them
 ## the evac bus falls back to the van at a sane uniform scale.
@@ -215,22 +225,26 @@ static func build_car(parent: Node3D, color: Color,
 		# Joined piece: the four wheels are baked into the mesh. They
 		# cannot spin separately, but the count stays exactly four and
 		# nothing floats on top of them.
-	var is_van := kit_name == "Car_C_Van" or kit_name in BUS_VARIANTS
+	var is_van := kit_name in ["Car_C_Van", "Car_Ambulance",
+		"Car_Delivery", "Car_Firetruck", "Car_Garbage", "Car_Truck"] \
+		or kit_name in BUS_VARIANTS
 	var collider_size := (Vector3(2.05, 1.55, 5.1) if is_van \
 		else Vector3(1.95, 1.35, 4.65)) * uniform_scale
-	if piece != null and kit_name in BUS_VARIANTS:
-		# Dedicated bus body bounds drive the collider and the evac
-		# sign placement, so a longer shuttle collides honestly.
-		var bus_aabb := MF.city_kit_aabb(kit_name)
-		if bus_aabb.size.length() > 0.5:
+	if piece != null:
+		# Real kit bounds drive every vehicle collider. The clean
+		# fleet ranges from a sedan to a fire truck, so one fixed box
+		# would either float around small cars or let the hero walk
+		# through a long ambulance, garbage truck or bus.
+		var body_aabb := MF.city_kit_aabb(kit_name)
+		if body_aabb.size.length() > 0.5:
 			collider_size = Vector3(
-				maxf(bus_aabb.size.x, 1.8),
-				maxf(bus_aabb.size.y, 1.8),
-				maxf(bus_aabb.size.z, 4.8)) * uniform_scale
+				clampf(body_aabb.size.x, 1.75, 2.65),
+				clampf(body_aabb.size.y, 1.25, 3.25),
+				clampf(body_aabb.size.z, 4.35, 8.6)) * uniform_scale
 	var collider := MF.animatable_box(root, collider_size,
 		Vector3(0.0, collider_size.y * 0.5 + 0.08, 0.0))
 	var alarm := MF.sphere(root, 0.13,
-		Vector3(0, (2.38 if is_van else 1.72) * uniform_scale, -0.15),
+		Vector3(0, collider_size.y + 0.16, -0.15),
 		Color(1.0, 0.55, 0.15), 2.4)
 	alarm.name = "AlarmLight"
 	alarm.visible = false

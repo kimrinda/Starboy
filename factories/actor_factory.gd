@@ -105,39 +105,35 @@ static func build_monster(parent: Node3D) -> Dictionary:
 	var root := Node3D.new()
 	root.name = "GiantMonster"
 	parent.add_child(root)
-	var glb := MF.try_load_glb(root, "res://assets/models/giant_monster.glb", 27.0)
+	var glb := MF.try_load_glb(root, "res://assets/models/giant_monster.glb", 20.0)
 	if glb != null:
 		_tame_monster_emission(glb)
 	# No child flip: monster root, weak points and jaw all face +Z.
 	var parts := {"root": root, "glb": glb != null, "anim": _find_animation_player(glb),
 		"model": glb, "model_child_yaw": MovementRules.MONSTER_MODEL_CHILD_YAW}
 	# Weak points exist even with a GLB body so the fight always works.
-	parts["knee_left"] = _weak_point(root, Vector3(-3.3, 6.9, 2.0), 1.7)
-	parts["knee_right"] = _weak_point(root, Vector3(3.3, 6.9, 2.0), 1.7)
-	parts["core"] = _weak_point(root, Vector3(0, 18.1, 4.7), 2.1)
+	parts["knee_left"] = _weak_point(root, Vector3(-2.6, 3.2, 4.2), 0.92)
+	parts["knee_right"] = _weak_point(root, Vector3(2.6, 3.2, 4.2), 0.92)
+	parts["core"] = _weak_point(root, Vector3(0, 7.2, 6.55), 0.88)
 	parts["facing_sign"] = 1.0
 	if glb != null:
 		setup_actor_visual(parts, {
 			"secondary": [
-				["Ear.L", 0.9, 1.0], ["Ear.R", 0.9, 1.0],
-				["Jaw", 0.35, 0.3], ["Tail", 0.7, 1.1],
-				["TailMid", 0.9, 1.3], ["TailTip", 1.1, 1.5],
-				["Toe.L", 0.4, 0.4], ["Toe.R", 0.4, 0.4],
-				["Hand.L", 0.30, 0.35], ["Hand.R", 0.30, 0.35],
-				["Spine", 0.12, 0.14], ["Chest", 0.15, 0.17],
-				["Head", 0.08, 0.10],
+				["tail1", 0.5, 0.8], ["tail2", 0.7, 1.0],
+				["tail3", 0.9, 1.2], ["wing_upper.L", 0.35, 0.5],
+				["wing_upper.R", 0.35, 0.5], ["neck3", 0.10, 0.12],
 			],
 			"weak_point_bones": {
-				"knee_left": "Shin.L", "knee_right": "Shin.R",
-				"core": "Chest",
+				"knee_left": "leg_front_lower.L", "knee_right": "leg_front_lower.R",
+				"core": "neck1",
 			},
-			"plant_scale": 2.4,
-			"ankle_height": 1.65,
+			"plant_scale": 1.0,
+			"ankle_height": 0.55,
 			# Toe bone head sits 0.32 units over the sole in Blender
 			# space against 0.70 for the ankle, scaled by about 2.37.
 			# Using the ankle drop for the toe buried the probe and
 			# lifted the whole giant.
-			"toe_height": 0.76,
+			"toe_height": 0.35,
 		})
 		return parts
 
@@ -309,19 +305,21 @@ static func _weak_point(parent: Node3D, pos: Vector3, radius: float) -> Node3D:
 	crack_mat.albedo_color = Color(1.0, 0.42, 0.08)
 	crack_mat.emission_enabled = true
 	crack_mat.emission = Color(1.0, 0.36, 0.05)
-	crack_mat.emission_energy_multiplier = 1.6
+	crack_mat.emission_energy_multiplier = 1.05
 	crack_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	for i in 6:
-		var angle := TAU * float(i) / 6.0 + 0.45
+	# Vertical zigzag fissure, never a radial plus sign. Segments
+	# alternate lean and offset like a split in hide over crystal.
+	for i in 7:
 		var crack := MeshInstance3D.new()
 		crack.name = "FissureCrack"
 		var box := BoxMesh.new()
-		box.size = Vector3(radius * 0.62, radius * 0.045, radius * 0.05)
+		box.size = Vector3(radius * 0.04, radius * 0.26, radius * 0.04)
 		crack.mesh = box
 		crack.material_override = crack_mat
-		crack.position = Vector3(cos(angle) * radius * 0.34,
-			sin(angle) * radius * 0.34, radius * 0.075)
-		crack.rotation.z = angle
+		var side_sign := 1.0 if i % 2 == 0 else -1.0
+		crack.position = Vector3(side_sign * radius * 0.10,
+			(-0.78 + float(i) * 0.26) * radius, radius * 0.075)
+		crack.rotation.z = side_sign * 0.42
 		node.add_child(crack)
 	# Broken dark rim shards, like torn hide and bone around the wound.
 	for i in 9:
@@ -734,7 +732,7 @@ static func _clip_fallbacks(clip: String) -> Array:
 		"Hurt":
 			return ["Hurt", "Stagger", "Idle"]
 		"Stagger":
-			return ["Stagger", "Hurt", "Walk", "Idle"]
+			return ["Stagger", "Hurt", "Idle", "Walk"]
 		"Kneel":
 			return ["Kneel", "Stagger", "Idle"]
 		"Attack":
@@ -755,27 +753,16 @@ static func _clip_fallbacks(clip: String) -> Array:
 			return [clip, "Walk", "Idle"]
 		"Phone", "Chat", "Wave", "Point":
 			return [clip, "Idle"]
+		"Attack_Swipe_L", "Attack_Swipe_R", "Attack_Stomp", "Attack_Bite":
+			return [clip, "Attack", "Idle"]
+		"Attack_TailSweep":
+			return ["TailSweep", "Attack", "Idle"]
+		"TailSweep", "Roar":
+			return [clip, "Attack", "Idle"]
+		"Enrage", "Climb":
+			return [clip, "Roar", "Attack", "Idle"]
 		"Throw":
 			return ["Throw", "Attack", "Walk", "Idle"]
-		"Climb":
-			return ["Climb", "Walk", "Idle"]
-		"Enrage":
-			return ["Enrage", "Attack", "Stagger", "Idle"]
-		"Attack_Swipe_L":
-			return ["Attack_Swipe_L", "Swipe_L", "SwipeLeft",
-				"Attack_Swipe_Left", "Attack", "Walk", "Idle"]
-		"Attack_Swipe_R":
-			return ["Attack_Swipe_R", "Swipe_R", "SwipeRight",
-				"Attack_Swipe_Right", "Attack", "Walk", "Idle"]
-		"Attack_Stomp":
-			return ["Attack_Stomp", "Stomp", "Attack", "Walk", "Idle"]
-		"Attack_Bite", "Bite":
-			return ["Attack_Bite", "Bite", "Attack", "Walk", "Idle"]
-		"Attack_TailSweep":
-			return ["Attack_TailSweep", "TailSweep", "Tail_Sweep",
-				"Attack", "Walk", "Idle"]
-		"Roar":
-			return ["Roar", "Enrage", "Attack", "Idle", "Walk"]
 		"Idle":
 			# Never leave a one shot attack looping because Idle is
 			# absent. Slow Walk plus the controller breathing offset
