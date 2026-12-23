@@ -17,7 +17,7 @@ func _init() -> void:
 	_test_dsp_routing()
 	_test_music_and_weapon_stages()
 	_test_cc0_catalog()
-	finish("AUDIO", 88 + CC0_CHECK_COUNT)
+	finish("AUDIO", 93 + CC0_CHECK_COUNT)
 
 
 func _check_stream(stream: AudioStreamWAV, label: String) -> void:
@@ -35,6 +35,12 @@ func _test_stream_contract() -> void:
 	_check_stream(Synth.get_stream_variant("roar", 2), "roar variant")
 	_check_stream(Synth.get_music_stem("menu"), "menu music")
 	_check_stream(Synth.get_ambience_loop("traffic"), "traffic ambience")
+	check("rain_spray" in Synth.AMBIENCE_KINDS,
+		"rain spray synth ambience exists")
+	check("monster_breath" in Synth.AMBIENCE_KINDS,
+		"monster breath synth ambience exists")
+	check("crackle" in Synth.profile_layer_kinds("footstep"),
+		"wet footstep has a crackle layer")
 
 
 func _test_loop_bounds() -> void:

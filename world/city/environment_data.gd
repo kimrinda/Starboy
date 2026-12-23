@@ -14,21 +14,59 @@ const URBAN_GROUND_COLOR := Color(0.3, 0.32, 0.34)
 
 const PLAZA_COLOR := Color(0.38, 0.4, 0.43)
 
-const ROAD_MARKING_WHITE := Color(0.92, 0.92, 0.88)
+const ROAD_MARKING_WHITE := Color(0.82, 0.83, 0.80)
 
-const ROAD_MARKING_YELLOW := Color(0.95, 0.72, 0.16)
+const ROAD_MARKING_YELLOW := Color(0.72, 0.56, 0.24)
 # Facade palette: blue gray glass, steel and cool concrete. No orange or
 # cream tower bodies; warm color lives only in signs and awnings.
 
 const BUILDING_PALETTE: Array = [
-	Color(0.32, 0.42, 0.55), Color(0.42, 0.5, 0.6), Color(0.36, 0.4, 0.46),
-	Color(0.5, 0.55, 0.6), Color(0.28, 0.38, 0.5), Color(0.55, 0.58, 0.62),
-	Color(0.4, 0.47, 0.52), Color(0.3, 0.34, 0.42),
+	Color(0.34, 0.40, 0.47), Color(0.43, 0.47, 0.52), Color(0.38, 0.40, 0.44),
+	Color(0.50, 0.51, 0.53), Color(0.31, 0.38, 0.45), Color(0.54, 0.54, 0.55),
+	Color(0.42, 0.45, 0.48), Color(0.32, 0.36, 0.42),
 ]
 
 const GLASS_TINTS: Array = [
-	Color(0.3, 0.5, 0.72), Color(0.24, 0.42, 0.64), Color(0.38, 0.58, 0.78),
-	Color(0.2, 0.36, 0.58),
+	Color(0.30, 0.43, 0.52), Color(0.25, 0.37, 0.47), Color(0.36, 0.48, 0.56),
+	Color(0.22, 0.33, 0.43),
+]
+
+## Edenfall palette bible. Architecture stays slate, stone, muted brick,
+## sage and charcoal. Warm or teal light is reserved for signs, lit
+## windows, lamps, weak points and weapons. Finish rows carry the same
+## data the original finish shader consumes: base color, roughness,
+## metalness, emissive strength, dirt, wetness and surface class.
+const FINISH_PALETTE: Dictionary = {
+	"architecture": {"color": Color(0.40, 0.44, 0.49), "roughness": 0.82,
+		"metallic": 0.02, "emission": 0.0, "dirt": 0.28, "wetness": 0.18,
+		"surface_class": 0},
+	"storefront": {"color": Color(0.23, 0.29, 0.34), "roughness": 0.48,
+		"metallic": 0.18, "emission": 0.0, "dirt": 0.16, "wetness": 0.30,
+		"surface_class": 1},
+	"awning": {"color": Color(0.36, 0.42, 0.39), "roughness": 0.78,
+		"metallic": 0.0, "emission": 0.0, "dirt": 0.22, "wetness": 0.42,
+		"surface_class": 2},
+	"sign": {"color": Color(0.92, 0.76, 0.52), "roughness": 0.42,
+		"metallic": 0.04, "emission": 0.42, "dirt": 0.08, "wetness": 0.22,
+		"surface_class": 3},
+	"window_lit": {"color": Color(0.95, 0.76, 0.48), "roughness": 0.24,
+		"metallic": 0.08, "emission": 0.34, "dirt": 0.05, "wetness": 0.18,
+		"surface_class": 4},
+	"road_wet": {"color": Color(0.10, 0.12, 0.14), "roughness": 0.34,
+		"metallic": 0.0, "emission": 0.0, "dirt": 0.18, "wetness": 0.86,
+		"surface_class": 5},
+	"vehicle": {"color": Color(0.42, 0.47, 0.52), "roughness": 0.38,
+		"metallic": 0.42, "emission": 0.0, "dirt": 0.12, "wetness": 0.36,
+		"surface_class": 6},
+	"foliage": {"color": Color(0.20, 0.36, 0.24), "roughness": 0.92,
+		"metallic": 0.0, "emission": 0.0, "dirt": 0.10, "wetness": 0.34,
+		"surface_class": 7},
+}
+
+const SIGN_ACCENTS: Array = [
+	Color(0.68, 0.52, 0.38), Color(0.48, 0.62, 0.58),
+	Color(0.62, 0.58, 0.48), Color(0.58, 0.46, 0.42),
+	Color(0.46, 0.56, 0.66), Color(0.56, 0.62, 0.50),
 ]
 
 static func is_asphalt(color: Color) -> bool:
@@ -46,19 +84,19 @@ static func is_warm_dominant(color: Color) -> bool:
 
 const TREE_SPECIES: Array = [
 	{"name": "oak", "branches": 6, "clusters": 8, "lean": 0.06,
-		"leaf": Color(0.16, 0.42, 0.2), "leaf_light": Color(0.3, 0.58, 0.28),
+		"leaf": Color(0.19, 0.36, 0.23), "leaf_light": Color(0.32, 0.50, 0.30),
 		"trunk": Color(0.32, 0.22, 0.15)},
 	{"name": "maple", "branches": 5, "clusters": 7, "lean": -0.09,
-		"leaf": Color(0.24, 0.46, 0.2), "leaf_light": Color(0.62, 0.42, 0.18),
+		"leaf": Color(0.27, 0.41, 0.24), "leaf_light": Color(0.52, 0.40, 0.24),
 		"trunk": Color(0.38, 0.27, 0.19)},
 	{"name": "pine", "branches": 7, "clusters": 6, "lean": 0.03,
 		"leaf": Color(0.1, 0.34, 0.22), "leaf_light": Color(0.18, 0.46, 0.3),
 		"trunk": Color(0.3, 0.2, 0.14)},
 	{"name": "cherry", "branches": 5, "clusters": 9, "lean": 0.11,
-		"leaf": Color(0.55, 0.42, 0.42), "leaf_light": Color(0.85, 0.62, 0.68),
+		"leaf": Color(0.48, 0.40, 0.40), "leaf_light": Color(0.68, 0.55, 0.57),
 		"trunk": Color(0.26, 0.18, 0.16)},
 	{"name": "plane", "branches": 6, "clusters": 7, "lean": -0.05,
-		"leaf": Color(0.2, 0.48, 0.24), "leaf_light": Color(0.38, 0.62, 0.3),
+		"leaf": Color(0.23, 0.42, 0.27), "leaf_light": Color(0.38, 0.54, 0.33),
 		"trunk": Color(0.45, 0.4, 0.34)},
 ]
 
@@ -71,55 +109,64 @@ static func tree_species(index: int) -> Dictionary:
 # prove no weapon is a bare beam or a single beep.
 
 const LIGHTING_PROFILE: Dictionary = {
-	"sun_energy": 1.22, "sun_color": Color(1.0, 0.93, 0.82),
-	"ambient_energy": 0.30, "exposure": 1.0, "saturation": 1.02,
-	"contrast": 1.03, "fog_density": 0.00030,
-	"fog_begin": 58.0, "fog_end": 430.0,
-	"fog_aerial_perspective": 0.38, "fog_sun_scatter": 0.22,
-	"fog_color": Color(0.55, 0.70, 0.90), "glow_intensity": 0.16,
-	"shadow_opacity": 0.88,
+	"sun_energy": 1.12, "sun_color": Color(1.0, 0.84, 0.66),
+	"ambient_energy": 0.38, "exposure": 1.02, "saturation": 0.96,
+	"contrast": 1.04, "fog_density": 0.00042,
+	"fog_begin": 52.0, "fog_end": 390.0,
+	"fog_aerial_perspective": 0.42, "fog_sun_scatter": 0.18,
+	"fog_color": Color(0.42, 0.55, 0.60), "glow_intensity": 0.12,
+	"glow_threshold": 0.92, "background_energy": 0.84,
+	"shadow_opacity": 0.86,
 }
 
 
-## Act time of day stops. The run starts in clean late morning and ends
-## in warm late afternoon, never night, so weak points, NPC routes and
-## the avenue stay readable while shadows lengthen across seven acts.
+## Act time of day stops. The run opens in late afternoon after rain
+## and settles into readable dusk teal. It never becomes permanent
+## neon night: ambient stays high enough for NPC rescue, destruction
+## and weapon silhouettes, while signs and lamps gain relative weight.
 const ACT_TIME_OF_DAY: Array = [
-	{"sun_pitch": -52.0, "sun_yaw": -32.0, "sun_energy": 1.22,
-		"sun_color": Color(1.0, 0.93, 0.82),
-		"sky_top": Color(0.055, 0.25, 0.68),
-		"sky_horizon": Color(0.55, 0.72, 0.92),
-		"fog_color": Color(0.55, 0.70, 0.90), "ambient": 0.30},
-	{"sun_pitch": -50.0, "sun_yaw": -38.0, "sun_energy": 1.24,
-		"sun_color": Color(1.0, 0.92, 0.80),
-		"sky_top": Color(0.06, 0.26, 0.68),
-		"sky_horizon": Color(0.56, 0.72, 0.91),
-		"fog_color": Color(0.56, 0.70, 0.89), "ambient": 0.30},
-	{"sun_pitch": -47.0, "sun_yaw": -45.0, "sun_energy": 1.25,
-		"sun_color": Color(1.0, 0.91, 0.78),
-		"sky_top": Color(0.07, 0.27, 0.67),
-		"sky_horizon": Color(0.58, 0.72, 0.90),
-		"fog_color": Color(0.58, 0.71, 0.88), "ambient": 0.29},
-	{"sun_pitch": -43.0, "sun_yaw": -53.0, "sun_energy": 1.24,
-		"sun_color": Color(1.0, 0.89, 0.74),
-		"sky_top": Color(0.08, 0.27, 0.64),
-		"sky_horizon": Color(0.62, 0.72, 0.88),
-		"fog_color": Color(0.61, 0.71, 0.86), "ambient": 0.28},
-	{"sun_pitch": -39.0, "sun_yaw": -61.0, "sun_energy": 1.21,
-		"sun_color": Color(1.0, 0.87, 0.70),
-		"sky_top": Color(0.09, 0.27, 0.60),
-		"sky_horizon": Color(0.66, 0.72, 0.85),
-		"fog_color": Color(0.64, 0.71, 0.83), "ambient": 0.27},
-	{"sun_pitch": -35.0, "sun_yaw": -69.0, "sun_energy": 1.18,
-		"sun_color": Color(1.0, 0.84, 0.64),
-		"sky_top": Color(0.10, 0.26, 0.55),
-		"sky_horizon": Color(0.71, 0.71, 0.81),
-		"fog_color": Color(0.68, 0.70, 0.79), "ambient": 0.26},
-	{"sun_pitch": -31.0, "sun_yaw": -77.0, "sun_energy": 1.14,
-		"sun_color": Color(1.0, 0.81, 0.58),
-		"sky_top": Color(0.11, 0.25, 0.50),
-		"sky_horizon": Color(0.76, 0.69, 0.75),
-		"fog_color": Color(0.72, 0.68, 0.74), "ambient": 0.25},
+	{"sun_pitch": -38.0, "sun_yaw": -38.0, "sun_energy": 1.12,
+		"sun_color": Color(1.0, 0.84, 0.66),
+		"sky_top": Color(0.13, 0.28, 0.38),
+		"sky_horizon": Color(0.58, 0.62, 0.60),
+		"fog_color": Color(0.42, 0.55, 0.60), "ambient": 0.38,
+		"background_energy": 0.84},
+	{"sun_pitch": -35.0, "sun_yaw": -44.0, "sun_energy": 1.08,
+		"sun_color": Color(1.0, 0.82, 0.62),
+		"sky_top": Color(0.12, 0.27, 0.38),
+		"sky_horizon": Color(0.58, 0.60, 0.58),
+		"fog_color": Color(0.41, 0.54, 0.59), "ambient": 0.38,
+		"background_energy": 0.80},
+	{"sun_pitch": -32.0, "sun_yaw": -50.0, "sun_energy": 1.04,
+		"sun_color": Color(1.0, 0.80, 0.58),
+		"sky_top": Color(0.11, 0.25, 0.37),
+		"sky_horizon": Color(0.57, 0.58, 0.56),
+		"fog_color": Color(0.40, 0.52, 0.58), "ambient": 0.37,
+		"background_energy": 0.76},
+	{"sun_pitch": -29.0, "sun_yaw": -56.0, "sun_energy": 1.00,
+		"sun_color": Color(1.0, 0.78, 0.54),
+		"sky_top": Color(0.10, 0.24, 0.36),
+		"sky_horizon": Color(0.56, 0.56, 0.55),
+		"fog_color": Color(0.39, 0.51, 0.57), "ambient": 0.37,
+		"background_energy": 0.72},
+	{"sun_pitch": -26.0, "sun_yaw": -62.0, "sun_energy": 0.95,
+		"sun_color": Color(1.0, 0.76, 0.51),
+		"sky_top": Color(0.09, 0.22, 0.34),
+		"sky_horizon": Color(0.54, 0.54, 0.54),
+		"fog_color": Color(0.37, 0.49, 0.55), "ambient": 0.36,
+		"background_energy": 0.68},
+	{"sun_pitch": -22.0, "sun_yaw": -68.0, "sun_energy": 0.90,
+		"sun_color": Color(1.0, 0.74, 0.48),
+		"sky_top": Color(0.08, 0.20, 0.32),
+		"sky_horizon": Color(0.52, 0.52, 0.53),
+		"fog_color": Color(0.35, 0.47, 0.53), "ambient": 0.35,
+		"background_energy": 0.64},
+	{"sun_pitch": -18.0, "sun_yaw": -74.0, "sun_energy": 0.85,
+		"sun_color": Color(1.0, 0.72, 0.46),
+		"sky_top": Color(0.07, 0.19, 0.31),
+		"sky_horizon": Color(0.50, 0.51, 0.52),
+		"fog_color": Color(0.33, 0.45, 0.51), "ambient": 0.34,
+		"background_energy": 0.60},
 ]
 
 
@@ -146,7 +193,7 @@ const ZONES: Array = [
 	{
 		"id": "glass_downtown", "display_name": "Glass Downtown",
 		"phase": 1, "z_min": -170.0, "z_max": -105.0,
-		"cross_street": "", "accent": Color(0.35, 0.75, 1.0),
+		"cross_street": "", "accent": Color(0.42, 0.58, 0.68),
 		"objective": "Hold the north gate and protect Nova Tower",
 		"protect_name": "Nova Tower", "shelter_name": "Central Station",
 		"event": "power_outage",
@@ -157,7 +204,7 @@ const ZONES: Array = [
 	{
 		"id": "transit", "display_name": "Transit District",
 		"phase": 2, "z_min": -105.0, "z_max": -42.0,
-		"cross_street": "Station Row", "accent": Color(1.0, 0.72, 0.2),
+		"cross_street": "Station Row", "accent": Color(0.72, 0.58, 0.34),
 		"objective": "Escort civilians to the evacuation bus",
 		"protect_name": "Central Station", "shelter_name": "Central Station",
 		"event": "evacuation_bus",
@@ -168,7 +215,7 @@ const ZONES: Array = [
 	{
 		"id": "market", "display_name": "Market District",
 		"phase": 3, "z_min": -42.0, "z_max": 18.0,
-		"cross_street": "Market Street", "accent": Color(1.0, 0.45, 0.35),
+		"cross_street": "Market Street", "accent": Color(0.68, 0.44, 0.36),
 		"objective": "Protect Market Hall and stop the market fire spreading",
 		"protect_name": "Market Hall", "shelter_name": "Civic Hall",
 		"event": "market_fire",
@@ -179,7 +226,7 @@ const ZONES: Array = [
 	{
 		"id": "civic_plaza", "display_name": "Civic Plaza",
 		"phase": 4, "z_min": 18.0, "z_max": 82.0,
-		"cross_street": "Civic Avenue", "accent": Color(0.55, 0.95, 0.65),
+		"cross_street": "Civic Avenue", "accent": Color(0.46, 0.62, 0.50),
 		"objective": "Defend Civic Hall and the plaza shelter",
 		"protect_name": "Civic Hall", "shelter_name": "Civic Hall",
 		"event": "plaza_vista",
@@ -202,7 +249,7 @@ const ZONES: Array = [
 	{
 		"id": "south_shelter", "display_name": "South Shelter Gate",
 		"phase": 6, "z_min": 124.0, "z_max": 170.0,
-		"cross_street": "", "accent": Color(0.65, 0.85, 0.45),
+		"cross_street": "", "accent": Color(0.52, 0.62, 0.44),
 		"objective": "Final stand at the South Shelter and garden gate",
 		"protect_name": "South Shelter", "shelter_name": "South Shelter",
 		"event": "calm_vista",

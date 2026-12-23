@@ -184,12 +184,18 @@ static func blend_step(current: float, target: float, delta: float,
 	return move_toward(current, target, step)
 
 
-## Model Y offset that puts the measured lowest sole point on the
-## ground. The clamp is generous enough for sidewalk and plaza steps,
-## but bounded so a bad ray cannot launch or bury the actor.
+## Model Y shift that puts the measured lowest sole point on the
+## ground. The measured sole already includes the current plant
+## offset, so callers add this shift to that offset for the total.
+## The clamp is generous enough for sidewalk and plaza steps, but
+## bounded so a bad ray cannot launch or bury the actor. A positive
+## limit_override separates the offset limit from probe scale for
+## actors whose contact lift is larger than their probe spacing,
+## for example the giant on plaza surfaces.
 static func foot_plant_offset(ground_y: float, lowest_sole_y: float,
-		plant_scale: float) -> float:
-	var limit := 0.42 * maxf(plant_scale, 0.2)
+		plant_scale: float, limit_override: float = 0.0) -> float:
+	var limit := limit_override if limit_override > 0.0 \
+		else 0.42 * maxf(plant_scale, 0.2)
 	return clampf(ground_y - lowest_sole_y, -limit, limit)
 
 

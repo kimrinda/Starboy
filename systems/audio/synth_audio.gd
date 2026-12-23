@@ -88,8 +88,8 @@ const PROFILES: Dictionary = {
 	"scream": [0.6, [["growl", 0.0, 0.5, 980.0, 1420.0, 0.3, 1.4], ["tone", 0.0, 0.45, 1470.0, 1900.0, 0.16, 1.5]]],
 	"thock": [0.3, [["sub", 0.0, 0.16, 240.0, 110.0, 0.65, 2.6], ["noise", 0.0, 0.1, 1200.0, 400.0, 0.3, 2.4], ["tone", 0.01, 0.14, 520.0, 300.0, 0.2, 2.4]]],
 	"sizzle": [0.35, [["noise", 0.0, 0.28, 5000.0, 1800.0, 0.3, 1.7], ["tone", 0.0, 0.2, 2400.0, 1600.0, 0.15, 1.9], ["crackle", 0.0, 0.25, 0.0, 0.0, 0.18, 1.8]]],
-	"footstep": [0.16, [["noise", 0.0, 0.09, 700.0, 220.0, 0.5, 2.6], ["sub", 0.0, 0.1, 130.0, 70.0, 0.35, 2.8]]],
-	"footstep_run": [0.14, [["noise", 0.0, 0.08, 1000.0, 300.0, 0.62, 2.4], ["sub", 0.0, 0.09, 150.0, 80.0, 0.45, 2.6], ["crackle", 0.0, 0.08, 0.0, 0.0, 0.16, 2.2]]],
+	"footstep": [0.18, [["noise", 0.0, 0.09, 700.0, 220.0, 0.46, 2.6], ["sub", 0.0, 0.1, 130.0, 70.0, 0.30, 2.8], ["crackle", 0.01, 0.10, 0.0, 0.0, 0.18, 2.1], ["tone", 0.03, 0.07, 1180.0, 760.0, 0.06, 2.4]]],
+	"footstep_run": [0.16, [["noise", 0.0, 0.08, 1000.0, 300.0, 0.58, 2.4], ["sub", 0.0, 0.09, 150.0, 80.0, 0.40, 2.6], ["crackle", 0.0, 0.10, 0.0, 0.0, 0.24, 2.0], ["tone", 0.02, 0.06, 1320.0, 840.0, 0.07, 2.4]]],
 	"footstep_debris": [0.22, [["crackle", 0.0, 0.18, 0.0, 0.0, 0.5, 1.8], ["noise", 0.0, 0.12, 900.0, 260.0, 0.4, 2.2]]],
 	"building_creak": [1.6, [["growl", 0.0, 1.3, 96.0, 64.0, 0.4, 1.0], ["tone", 0.15, 0.9, 210.0, 150.0, 0.18, 1.1], ["crackle", 0.3, 1.0, 0.0, 0.0, 0.2, 1.2]]],
 	"siren": [2.4, [["tone", 0.0, 1.1, 720.0, 1180.0, 0.34, 0.7], ["tone", 1.15, 1.1, 1180.0, 720.0, 0.34, 0.7]]],
@@ -819,7 +819,7 @@ static func get_music_stem(state: String) -> AudioStreamWAV:
 
 
 const AMBIENCE_KINDS: Array = ["traffic", "wind", "crowd", "siren",
-	"alarm"]
+	"alarm", "rain_spray", "monster_breath"]
 
 ## Seamless city ambience loops. Traffic is low rumble with passing
 ## swells, wind is slow filtered noise, crowd is murmur with soft
@@ -875,6 +875,29 @@ static func get_ambience_loop(kind: String) -> AudioStreamWAV:
 				var bell: float = 0.5 + 0.5 * signf(sin(TAU * 2.0 * phase))
 				sample = sin(TAU * 1244.0 * t) * 0.10 * bell \
 					+ sin(TAU * 1866.0 * t) * 0.04 * bell
+			"rain_spray":
+				# After rain avenue bed: soft spray wash plus sparse
+				# drips whose periods divide the eight second loop.
+				noise_state = lerpf(noise_state,
+					rng.randf_range(-1.0, 1.0), 0.34)
+				slow_state = lerpf(slow_state, noise_state, 0.035)
+				var spray := 0.55 + 0.45 * sin(TAU * 2.0 * phase + 0.6)
+				sample = (noise_state * 0.20 + slow_state * 0.34) * spray
+				for drip in [[0.73, 2.0, 1480.0], [1.91, 2.6666667, 1120.0],
+						[3.37, 4.0, 1760.0]]:
+					var local := fmod(t - float(drip[0]), float(drip[1]))
+					if local < 0.16:
+						var decay := exp(-local * 24.0)
+						sample += sin(TAU * float(drip[2]) * local) \
+							* decay * 0.075
+			"monster_breath":
+				# Very low synth breath under the CC0 monster layers.
+				# Two slow cycles per loop, no voice like formant.
+				noise_state = lerpf(noise_state,
+					rng.randf_range(-1.0, 1.0), 0.025)
+				var breath := pow(maxf(sin(TAU * 2.0 * phase - 0.7), 0.0), 2.0)
+				sample = noise_state * breath * 0.85 \
+					+ sin(TAU * 48.0 * t) * breath * 0.035
 		# Short crossfade at the loop seam kills clicks.
 		var seam := minf(phase, 1.0 - phase) * duration
 		var fade := clampf(seam / 0.25, 0.25, 1.0)

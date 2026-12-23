@@ -2,21 +2,27 @@
 
 A kid hero with spiky hair and big glasses defends a modern city avenue
 from a giant monster that smashes buildings, road, trees and cars as it
-walks. Shoot its glowing knees until it kneels, then blast the exposed
-core. If weighted city destruction reaches 60 percent, the city is lost.
+walks. Break the fissure crystal in its chest, stagger it until it
+kneels, then blast the exposed crystal. If weighted city destruction
+reaches 60 percent, the city is lost.
 
-Starboy is a 3D city defense game built with Godot 4.8 and GDScript. It
-runs offline on Android and Windows, with original Blender models,
-reprocessed clean CC0 assets and
-synthesized sound effects and music. No account and no ads. The main menu
-checks GitHub once for a newer release; everything else works offline.
+Version 0.11.0 turns the avenue into one dusk after rain block: wet
+asphalt, muted storefront signs, lit shop windows, street lamps,
+fleeing citizens, adult traffic and the Cethiel kaiju in silhouette.
+It is a 3D city defense game built with Godot 4.8 and GDScript. It runs
+offline on Android and Windows, with original models, reprocessed clean
+CC0 assets, and sound that mixes original synthesis with 106 CC0
+recordings. No account and no ads. The main menu checks GitHub once for
+a newer release; everything else works offline.
 
-![Starboy poster](docs/images/poster.png)
+![Starboy 0.11.0 Edenfall poster](docs/images/poster.png)
 
-![Starboy 0.3.0 staging screenshot](docs/images/prototype-staging.png)
+![Starboy 0.11.0 Edenfall avenue staging screenshot](docs/images/starboy-0.11.0-edenfall.png)
 
-Staging screenshot from a scripted camera with software rendering. It is
-not a capture from a phone or a gaming PC.
+Scripted staging camera with software rendering at Medium quality. It
+shows the shipped 0.11.0 avenue, signs, traffic, citizens and kaiju, but
+it is not a capture from a phone or a gaming PC and proves no frame
+rate on any device.
 
 ## Download
 
@@ -68,8 +74,9 @@ The HUD tracks total destruction percent plus a breakdown for buildings,
 roads, trees, cars and people. Your own splash damage counts too, so
 bazooka shots into a storefront are a bad idea.
 
-- Knee and shin hits deal bonus damage and build stagger.
-- Enough leg damage makes the monster kneel and exposes the core.
+- Leg, jaw, eye and fissure crystal hits deal bonus damage and build
+  stagger.
+- Enough stagger makes the monster kneel and exposes the crystal.
   Later staggers cost more and the window shrinks.
 - Eye, jaw, arm, leg and core damage persists and changes the fight.
 - Destruction at 60 percent is defeat. Monster health at zero is
@@ -89,8 +96,9 @@ minigun needs spin up, grenades bounce once before they burst, and
 cryo stacks chill that slows the monster and makes its parts brittle.
 
 A full run is a 25 to 35 minute, seven act arc: First Contact, Market
-Row defense, citizen rescue, monster adaptation, a calm breather that
-turns into a hunt, Harbor End defense, and the Cracked Core climax.
+Row, Get Them Out, It Is Learning, Breath, Then Teeth, Hold The Avenue
+in Harbor End, and the Cracked Crystal climax. Light moves from late
+afternoon after rain toward readable dusk teal across the acts.
 Objectives, districts and city events keep changing. After objectives
 you pick 1 of 3 rewards: a weapon unlock, upgrade, ammo, repair,
 survival or build modifier. Calm windows are for reloading, rescuing
@@ -146,7 +154,7 @@ press Play, or use a terminal:
 
 ```sh
 godot --path .
-for suite in gameplay combat destruction architecture retention smoke; do
+for suite in gameplay combat destruction architecture retention audio smoke; do
   godot --headless --path . --script "tests/test_${suite}.gd"
 done
 ```
@@ -165,7 +173,7 @@ preset targets arm64, immersive landscape, package name
 `com.starboy.citydefense`, with internet permission only for the update
 check and install permission only for update installs.
 
-Tagged releases are built by GitHub Actions. Pushing a tag like `v0.8.0`
+Tagged releases are built by GitHub Actions. Pushing a tag like `v0.11.0`
 builds the Android APK and the single Windows exe, then publishes them
 on the Releases page with notes from the matching CHANGELOG section.
 Linux is not part of releases.
@@ -181,16 +189,21 @@ Linux is not part of releases.
 - `gameplay/` - player, monster, NPCs, weapons, destruction, and
   effects, each split by responsibility with pure data and math
   modules that tests load without scene nodes
-- `world/` - city building, roads, environment, and traffic
+- `world/` - city building, roads, environment, traffic, and the
+  seeded Edenfall storefront fabric in `world/city/edenfall_block.gd`
+- `tools/build_signage_atlas.py` - original build time generator for the
+  2048 by 1024 signage atlas in `assets/textures/`
 - `ui/` - HUD, menus, radial weapon wheel, and touch controls
 - `systems/` - save, settings, audio, and the update notifier
 - `factories/` - shared mesh building and actor model building
 - `assets/models/` - rigged models: original hero and NPCs, CC0
   Cethiel kaiju, clean CC0 fleet and filler, monster, NPC
   variants, weapons, and city kit. See [docs/ASSETS.md](docs/ASSETS.md)
-- `blender/` - Blender source files and the asset build script
-- `tests/` - headless suites for gameplay, combat, destruction, and
-  architecture
+- `blender/` - Blender sources and the `starboy_assets` Python package,
+  split by cohesion into core, materials, geometry, rigging, animation,
+  export, validation, asset domains, pipeline and CLI
+- `tests/` - headless suites for gameplay, combat, destruction,
+  architecture, retention, audio and smoke
 - `docs/ARCHITECTURE.md` - module ownership, dependency graph, and
   the coupling that remains
 
@@ -199,61 +212,64 @@ shaped procedural meshes and simpler clips, so the project always runs.
 
 ## Performance notes
 
-- Compatibility renderer on desktop and mobile, so it stays light on
-  phones
-- MultiMesh batches for windows, lane dashes, crosswalks, lamps, and
-  traffic cones. Buildings, road segments and trees are individual
-  holders so they can be damaged and destroyed
+- Compatibility renderer on desktop and mobile. Android starts on Low
+  and desktop on Medium on first run; the player can raise quality.
+  A width cap plus a frame stability governor lower render scale fast
+  under sustained slow frames and raise it slowly, never below the
+  quality floor, so the image does not collapse into a soft blur
+- Wet road reflection is fake streak tiers, not a second scene render:
+  lamp smears on every tier, storefront color streaks on Medium, a
+  wider faint avenue layer on High. Low keeps wet specular and puddles
+- MultiMesh batches for windows, lane dashes, crosswalks, lamps, wet
+  streaks and traffic cones. Buildings, road segments, trees and
+  Edenfall storefronts are individual holders with colliders and
+  destruction registry entries so they can be damaged and destroyed
 - Hard caps: 12 cars, 22 NPCs, 40 projectiles, pooled effect visuals,
   10 particle bursts, 14 2D audio voices and 24 positional voices with
   reserved priority slots for roars and explosions
 - One directional shadow. Point lights never cast shadows. The quality
-  setting trades shadows, anti-aliasing, render scale, visibility range
-  and mesh LOD bias for speed. HUD text is throttled and cached, and
-  audio prewarms in deferred chunks
+  setting trades shadows, anti-aliasing, render scale, visibility range,
+  mesh LOD bias, NPC LOD distance, reflection probes and wet streak
+  tiers for speed. Raising quality restores authored visibility ranges.
+  HUD text is throttled and cached, and audio prewarms in deferred
+  chunks under Android Audio Safe Mode voice caps
 - Exports exclude docs, Blender sources, tests and build folders. See
   [docs/PERFORMANCE.md](docs/PERFORMANCE.md)
 - Analytic ray versus sphere weak point tests instead of physics queries
   for shooting
 
-## Prototype status
+## Status
 
-Version 0.10.0 ships the full stylized serious asset batch: CC0
-Cethiel kaiju with original Roar, Hurt, Stagger, Kneel and TailSweep
-clips, reprocessed clean CC0 fleet, filler, road props, bow, sword
-and blasters, ambientCG PBR, Poly Haven sky and selective Kenney
-audio. Version 0.9.0 layers verified CC0 recordings over the original
-synth audio: recorded glass, concrete, sword and honk, cannon and
-bang bodies for heavy weapons, monster voice and stomp, collapse
-and metal destruction, plus CC0 menu, calm, combat and kneel music
-loops and empty city, crowd and siren ambience. Every shipped
-recording is listed in docs/AUDIO_LICENSES.md. Version 0.8.0 rebuilt the monster as an original forward leaning
-theropod kaiju with a long angular skull, dorsal plates, real hand
-bones, a four bone tail and a full clip set led by a real Idle.
-Building attacks land with the hand at measured stance distance, the
-jaw stays clear of the facade, whiffed targets are blacklisted and
-repicked, and attack clips do not repeat back to back. Vehicles have
-exactly four exported wheel nodes with clearcoat panel seam paint and
-a dedicated evacuation bus, wrecked cars rest on the asphalt and stay
-solid, and raised sidewalks, curbs, plaza and alleys have matching
-colliders so feet step up cleanly. Music is long warm stems under a
-state driven lowpass with an Ambient Only toggle, every weapon has
-four visual layers and four stage synthesized audio, and destruction
-runs through fracture, breach and collapse for buildings and steam,
-fire and explosion for vehicles. The 0.7.0 realism pass remains:
-PBR roads, procedural sky, depth fog, AgX, foliage wind, billboard
-VFX, reflection probes, occluders and audio bus DSP.
+Version 0.11.0 is the Edenfall avenue release. One palette and finish
+language now leads the city: muted architecture with zero emissive,
+controlled glow only on signs, lit windows, lamps, the weak point
+crystal and weapons. A seeded storefront fabric gives every hero slot a
+readable shop sign, lit or dark shop glass, awning and blade sign from
+one original signage atlas, each with a collider and destruction entry.
+Dusk after rain lighting, fake wet reflection tiers, aspect compensated
+camera FOV, adaptive render scale and original synth rain spray and
+monster breath layers under the CC0 recordings complete the block. The
+Cethiel sole calibration was fixed at the probe, so the smoke sole
+check passes with margin instead of depending on animation phase.
 
-Known limits: real clear time, balance, phone frame rate, touch feel,
-motion feel, collision feel and final sound still need Poco, Infinix
-and Windows playtesting. The monster is stylized rather than
-photoreal, skinning still pinches in extreme poses, and rooftop
-routes are fire escape decks rather than full roof traversal.
+The kaiju is the CC0 Cethiel Dragon, recolored toward slate, olive and
+charcoal, with Idle, Walk, Attack and Death preserved and original
+Roar, Hurt, Stagger, Kneel and TailSweep clips on the same rig. Contact
+destruction uses jaw, claw and tail segments with stance, whiff and
+blacklist rules. The fleet is reprocessed clean CC0 at adult
+proportions with exactly four wheel nodes per vehicle. The hero, NPC
+crowd, hero avenue buildings, bus and six heavy weapons are original.
+Every external asset and recording is credited in
+[docs/ASSET_LICENSES.md](docs/ASSET_LICENSES.md) and
+[docs/AUDIO_LICENSES.md](docs/AUDIO_LICENSES.md). Only clean CC0 enters
+the public repo.
 
-The hero, NPC crowd, hero avenue buildings, bus and six heavy
-weapons are original. The kaiju, fleet, distant filler, road props,
-bow, sword, blasters, PBR maps and sky are clean CC0 assets
-reprocessed into one visual language and credited in
-docs/ASSET_LICENSES.md. Sound mixes original synthesis with CC0
-recordings credited in docs/AUDIO_LICENSES.md. Starboy is not
-affiliated with any existing animated series or film.
+Known limits: the monster and vehicles are stylized rather than
+photoreal, some building window panels still read warm, and rooftop
+routes are fire escape decks rather than full roof traversal. Real
+frame rate, heat, touch feel, motion feel, destruction feel, weapon
+feel and music fatigue still need playtesting on a Poco X6 Pro, an
+Infinix ZERO X NEO and Windows 11. No device frame rate is claimed
+from staging captures.
+
+Starboy is not affiliated with any existing animated series or film.

@@ -1,6 +1,6 @@
 # Starboy architecture
 
-Version 0.10.0 keeps the runtime module boundaries and replaces the
+Version 0.11.0 keeps the Edenfall avenue layer: EnvironmentData owns the palette bible and dusk stops, RealismFactory owns finish, signage and wet streak materials, EdenfallBlock owns seeded storefront fabric and fake reflection tiers, and SettingsRules owns width cap, adaptive scale and aspect FOV. Version 0.10.0 kept the runtime module boundaries and replaces the
 asset pipeline shape. The Python builder is now the
 blender/starboy_assets package, split by cohesion: core config and
 context, materials, geometry, rigging, animation, export, validation,

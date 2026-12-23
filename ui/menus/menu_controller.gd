@@ -139,7 +139,7 @@ func _build_menus() -> void:
 		"The monster smashes buildings, road, trees and cars as it walks. " +
 		"Weighted destruction at %d%% loses the city. Your own splash " +
 		"damage counts too, so aim carefully.\n\n" +
-		"Shoot the glowing knees to make it kneel, then blast the exposed " +
+		"Break the fissure crystal to make it kneel, then blast the exposed " +
 		"core for triple damage.\n\n" +
 		"PC: WASD move, mouse camera, Shift dash, Space jump, right mouse " +
 		"aim, left mouse fire, keys 1 to 4 quick weapons, hold Tab for the " +

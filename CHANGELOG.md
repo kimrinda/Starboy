@@ -8,6 +8,73 @@ matches the release tag.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-23
+
+### Added
+
+- Edenfall avenue block. One seeded storefront fabric gives all 24 hero
+  slots a readable shop sign, lit or dark shop glass, muted awning,
+  mullions and optional blade signs from one original 2048 by 1024
+  signage atlas generated at build time by tools/build_signage_atlas.py.
+  Atlas cells are padded and UV inset so neighboring signs cannot bleed.
+  Every storefront has a collider and a destruction registry entry.
+- Palette bible and finish material language. EnvironmentData owns
+  muted base color, roughness, metallic, emission, dirt, wetness and
+  surface class rows for architecture, storefront, awning, sign, lit
+  window, wet road, vehicle and foliage. Architecture emission is zero;
+  controlled glow stays on signs, lit windows, lamps, the weak point
+  crystal and weapons. City kit materials are unified at extraction
+  with texture aware caching, so distinct atlas materials cannot
+  collapse into one.
+- Dusk after rain act mood. Light moves from late afternoon toward
+  readable dusk teal across the seven acts with a procedural sky as the
+  visible sky, matched fog, disciplined bloom threshold and lamps that
+  read as city light instead of permanent neon night.
+- Fake wet reflection tiers. Lamp smears on every quality level,
+  storefront color streaks on Medium, and a wider faint avenue layer
+  on High, all as transparent MultiMesh quads with a broken noise band
+  texture. There is no planar reflection and no second scene render,
+  so Android Low never pays for a mirrored pass.
+- Adaptive render scale with width caps per quality tier and a frame
+  stability governor that drops scale fast under sustained slow frames
+  and raises it slowly, never below the quality floor. Aspect
+  compensated camera FOV keeps ultrawide edge stretch and narrow
+  aspect framing inside a guardrail, with dash, trauma and aim kicks
+  capped against the base FOV.
+- Original synth rain spray and monster breath ambience layers under
+  the CC0 recordings, plus wet crackle and droplet layers in synth
+  footsteps. Android Audio Safe Mode, valid loop bounds and voice caps
+  are unchanged.
+
+### Fixed
+
+- Cethiel sole calibration. The foot bone heads sit below the lowest
+  sole mesh, so the old positive ankle and toe drops probed under the
+  foot and the plant offset saturated, leaving foot_gap between about
+  -0.17 and -0.55 against a -0.45 tolerance depending on animation
+  phase. Ankle and toe heights are now negative rises from bone head
+  to sole, the plant offset limit is separate from probe scale, and
+  the smoke sole check passes repeatedly with margin. Tolerance was
+  not loosened and plant_scale was not raised.
+- Visibility ranges restore when quality rises instead of keeping the
+  Low cap forever. Objective and help text now name the fissure
+  crystal instead of glowing knees.
+- README refreshed for 0.11.0 with an actual Edenfall staging
+  screenshot and a new poster composed from that capture. The old
+  0.3.0 prototype screenshot is removed. The caption states plainly
+  that the image is scripted staging with software rendering, not a
+  device capture.
+
+### Notes
+
+- Android versionCode 12, same persistent signing key, installs over
+  0.10.0. Windows remains one standalone exe. No Linux build, no zip,
+  no ABI variants.
+- Staging captures are software rendering, not device proof. FPS,
+  heat, touch, foot skating, contact feel, destruction feel, weapon
+  feel and music fatigue still need Poco X6 Pro, Infinix ZERO X NEO
+  and Windows 11 playtesting.
+
 ## [0.10.0] - 2026-12-23
 
 ### Added
@@ -691,7 +758,8 @@ matches the release tag.
   shots pass through buildings, and balance still needs device
   playtesting.
 
-[Unreleased]: https://github.com/kimrinda/Starboy/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/kimrinda/Starboy/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.11.0
 [0.10.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.10.0
 [0.9.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.9.0
 [0.8.0]: https://github.com/kimrinda/Starboy/releases/tag/v0.8.0

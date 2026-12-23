@@ -38,7 +38,7 @@ func _build_environment() -> void:
 	var profile: Dictionary = EnvironmentData.LIGHTING_PROFILE
 	sun = DirectionalLight3D.new()
 	sun.name = "Sun"
-	sun.rotation_degrees = Vector3(-52.0, -32.0, 0.0)
+	sun.rotation_degrees = Vector3(-38.0, -38.0, 0.0)
 	sun.light_energy = float(profile["sun_energy"])
 	sun.light_color = profile["sun_color"]
 	sun.shadow_enabled = true
@@ -59,22 +59,18 @@ func _build_environment() -> void:
 	var env := Environment.new()
 	var sky := Sky.new()
 	sky_material = RF.sky_material()
-	var panorama_path := "res://assets/textures/kloofendal_puresky_1k.hdr"
-	if ResourceLoader.exists(panorama_path):
-		var panorama := load(panorama_path) as Texture2D
-		if panorama != null:
-			var panorama_material := PanoramaSkyMaterial.new()
-			panorama_material.panorama = panorama
-			panorama_material.energy_multiplier = 0.82
-			sky.sky_material = panorama_material
-	if sky.sky_material == null:
-		sky.sky_material = sky_material
+	# Edenfall uses the original procedural dusk sky as the visible
+	# sky. The daylight panorama remains credited in the asset ledger
+	# but no longer fights the act lighting or reflection probes.
+	sky.sky_material = sky_material
 	sky.process_mode = Sky.PROCESS_MODE_AUTOMATIC
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.sky_rotation = Vector3(0.0, -0.62, 0.0)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_energy = float(profile["ambient_energy"])
+	env.ambient_light_color = Color(0.62, 0.76, 0.82)
+	env.background_energy_multiplier = float(profile["background_energy"])
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
@@ -99,8 +95,9 @@ func _build_environment() -> void:
 	env.adjustment_contrast = float(profile["contrast"])
 	env.glow_enabled = true
 	env.glow_intensity = float(profile["glow_intensity"])
-	env.glow_strength = 0.62
-	env.glow_bloom = 0.02
+	env.glow_strength = 0.58
+	env.glow_bloom = 0.015
+	env.glow_hdr_threshold = float(profile["glow_threshold"])
 	world_environment = WorldEnvironment.new()
 	world_environment.environment = env
 	add_child(world_environment)
@@ -156,6 +153,11 @@ func apply_quality_profile(profile: Dictionary) -> void:
 	if sky_material != null:
 		sky_material.set_shader_parameter("cloud_coverage",
 			float(profile.get("cloud_coverage", 0.46)))
+	var wet_tier := int(profile.get("wet_reflection_tier", 1))
+	for tier in 3:
+		for node in get_tree().get_nodes_in_group(
+				"wet_reflection_tier_%d" % tier):
+			(node as Node3D).visible = tier <= wet_tier
 
 
 func set_act_time_of_day(act_index: int, immediate: bool = false) -> void:
@@ -182,7 +184,13 @@ func _apply_act_time_of_day(value: float) -> void:
 	var env := world_environment.environment
 	env.ambient_light_energy = lerpf(float(a["ambient"]),
 		float(b["ambient"]), t)
+	env.background_energy_multiplier = lerpf(
+		float(a.get("background_energy", 0.76)),
+		float(b.get("background_energy", 0.52)), t)
 	env.fog_light_color = (a["fog_color"] as Color).lerp(b["fog_color"], t)
+	var act_t := clampf(value / 6.0, 0.0, 1.0)
+	env.fog_density = lerpf(0.00042, 0.00052, act_t)
+	env.glow_intensity = lerpf(0.12, 0.16, act_t)
 	if sky_material != null:
 		sky_material.set_shader_parameter("sky_top",
 			(a["sky_top"] as Color).lerp(b["sky_top"], t))
@@ -190,6 +198,15 @@ func _apply_act_time_of_day(value: float) -> void:
 			(a["sky_horizon"] as Color).lerp(b["sky_horizon"], t))
 		sky_material.set_shader_parameter("sun_color",
 			sun.light_color)
+		var dusk_t := clampf(value / 6.0, 0.0, 1.0)
+		sky_material.set_shader_parameter("cloud_color",
+			Color(0.64, 0.67, 0.70).lerp(Color(0.46, 0.50, 0.58), dusk_t))
+		sky_material.set_shader_parameter("cloud_shadow",
+			Color(0.30, 0.38, 0.46).lerp(Color(0.18, 0.25, 0.34), dusk_t))
+		sky_material.set_shader_parameter("ground_horizon",
+			Color(0.32, 0.40, 0.44).lerp(Color(0.20, 0.29, 0.34), dusk_t))
+		sky_material.set_shader_parameter("energy",
+			lerpf(1.02, 0.84, dusk_t))
 
 
 func _contact_shadow(radius: float) -> MeshInstance3D:
@@ -444,7 +461,7 @@ static func _build_lamps(city: Node3D, obstacles: Array) -> void:
 	pole_mesh.material = MF.material(Color(0.25, 0.27, 0.3), 0.6, 0.4)
 	var pole_mm := MF.multimesh(city, pole_mesh, lamp_poles, true, 210.0)
 	var head_mm := MF.multimesh(city,
-		MF.box_mesh(Vector3(1.5, 0.18, 0.45), Color(1.0, 0.9, 0.6), 1.2),
+		MF.box_mesh(Vector3(1.5, 0.18, 0.45), Color(1.0, 0.82, 0.52), 1.90),
 		lamp_heads, false, 210.0)
 	var dark_head_mm: MultiMeshInstance3D = null
 	if not dark_heads.is_empty():
@@ -482,8 +499,8 @@ static func _build_traffic_lights(city: Node3D, obstacles: Array,
 	# One kit traffic light per intersection corner. Glow spheres carry
 	# group metadata so TrafficManager drives the visible state.
 	var lamp_colors := {
-		"red": Color(1.0, 0.16, 0.1), "amber": Color(1.0, 0.62, 0.08),
-		"green": Color(0.15, 0.95, 0.35),
+		"red": Color(0.92, 0.24, 0.16), "amber": Color(0.95, 0.58, 0.18),
+		"green": Color(0.28, 0.78, 0.42),
 	}
 	for cross in EnvironmentData.CROSS_STREETS:
 		var cross_z := float(cross["z"])
@@ -569,8 +586,8 @@ static func _build_district_props(city: Node3D, rng: RandomNumberGenerator,
 			1.0, 180.0, obstacles, "bus_stop", 1.4, 2.6)
 	# Market stalls with striped canopies and crate stacks.
 	var crate_transforms: Array = []
-	var stall_colors := [Color(0.95, 0.4, 0.3), Color(0.2, 0.65, 0.75),
-		Color(1.0, 0.72, 0.2), Color(0.45, 0.8, 0.45)]
+	var stall_colors := [Color(0.58, 0.40, 0.34), Color(0.36, 0.50, 0.52),
+		Color(0.64, 0.52, 0.34), Color(0.42, 0.54, 0.42)]
 	for i in 8:
 		var side := 1.0 if i % 2 == 0 else -1.0
 		var z := -34.0 + float(i) * 6.5

@@ -287,7 +287,7 @@ func _execute_director_event(event: Dictionary) -> void:
 			capture_checkpoint()
 		"tutorial":
 			hud_controller.show_message(
-				"Shoot the glowing knees. Hold fire to charge the sword.", 4.5)
+				"Break the fissure crystal. Hold fire to charge the sword.", 4.5)
 
 ## Public reward entry for the UI worker. GameState validates the pick,
 ## WeaponManager applies weapon effects, this node applies city and

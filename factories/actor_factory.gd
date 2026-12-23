@@ -108,6 +108,13 @@ static func build_monster(parent: Node3D) -> Dictionary:
 	var glb := MF.try_load_glb(root, "res://assets/models/giant_monster.glb", 20.0)
 	if glb != null:
 		_tame_monster_emission(glb)
+		# Rest on the clip ground plane, not the bind pose AABB.
+		# The AABB min sits 0.224 native units over the skinned
+		# sole (sole min is -0.001 and every clip is ground
+		# corrected to native y=0), so the generic AABB rest
+		# offset buried the model 0.27 under the root at the
+		# 1.20 game scale.
+		glb.position.y = 0.0
 	# No child flip: monster root, weak points and jaw all face +Z.
 	var parts := {"root": root, "glb": glb != null, "anim": _find_animation_player(glb),
 		"model": glb, "model_child_yaw": MovementRules.MONSTER_MODEL_CHILD_YAW}
@@ -128,12 +135,33 @@ static func build_monster(parent: Node3D) -> Dictionary:
 				"core": "neck1",
 			},
 			"plant_scale": 1.0,
-			"ankle_height": 0.55,
-			# Toe bone head sits 0.32 units over the sole in Blender
-			# space against 0.70 for the ankle, scaled by about 2.37.
-			# Using the ankle drop for the toe buried the probe and
-			# lifted the whole giant.
-			"toe_height": 0.35,
+			# Cethiel foot bone heads sit below the sole, not
+			# above it. Measured on the shipped GLB at the 1.20
+			# game scale: heads rest 0.60 to 0.93 units under
+			# their foot sole verts, and the lowest head sits
+			# about 0.85 under the lowest sole across Idle, Walk,
+			# Hurt and Attack contact. A negative ankle height
+			# raises the probe to the sole. The old positive drop
+			# buried the probe about 1.5 under the road, where
+			# its ray started below the surface and missed it.
+			# There are no toe bones, so the toe probe, which
+			# falls back to the foot head, uses the same rise.
+			"ankle_height": -0.85,
+			"toe_height": -0.85,
+			# Offset limit is separate from probe scale. Plaza
+			# surfaces sit up to 0.21 over the root and Roar
+			# contact there needs about 0.49 of lift, past the
+			# 0.42 human limit, while probe spacing stays human
+			# scale because the bone heads already carry the
+			# giant size. Scaling plant_scale instead would
+			# spread the probes and deepen the toe probe.
+			"plant_limit": 0.65,
+			# Clips are ground corrected to native y=0 and the
+			# root stays at y=0, so plant may only lift onto
+			# raised surfaces. Aligning down chases the rising
+			# stance head during Idle sway and Kneel, where the
+			# sole stays planted, and sinks the model.
+			"plant_lift_only": true,
 		})
 		return parts
 

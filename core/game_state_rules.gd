@@ -2,7 +2,7 @@ class_name GameStateRules
 extends RefCounted
 ## Pure data and math. No scene nodes, so headless tests can load it directly.
 
-const VERSION := "0.10.0"
+const VERSION := "0.11.0"
 
 static func pause_transition(state: String, event: String) -> String:
 	match event:
@@ -45,7 +45,7 @@ const ACTS: Array = [
 		"id": "teach", "name": "First Contact", "district": "North Gate",
 		"target_start": 0.0, "target_end": 180.0,
 		"objective": "stagger", "objective_target": 1.0,
-		"objective_text": "Shoot the glowing knees until it staggers",
+		"objective_text": "Break the fissure crystal until it staggers",
 		"calm_time": 25.0, "reward_context": "unlock_choice_1",
 	},
 	{
@@ -84,10 +84,10 @@ const ACTS: Array = [
 		"calm_time": 20.0, "reward_context": "build_choice_4",
 	},
 	{
-		"id": "climax", "name": "Cracked Core", "district": "Central Plaza",
+		"id": "climax", "name": "Cracked Crystal", "district": "Central Plaza",
 		"target_start": 1620.0, "target_end": 1920.0,
 		"objective": "kill", "objective_target": 1.0,
-		"objective_text": "Break the core seals and finish it",
+		"objective_text": "Break the crystal guard and finish it",
 		"calm_time": 0.0, "reward_context": "",
 	},
 ]
@@ -159,7 +159,7 @@ const REWARDS := {
 	"heat_sink": {"name": "Laser Heat Sink", "kind": "build",
 		"text": "Laser heats slower and vents faster."},
 	"core_lens": {"name": "Core Lens", "kind": "build",
-		"text": "Plus 15 percent damage to the exposed core."},
+		"text": "Plus 15 percent damage to the exposed crystal."},
 	"swift_boots": {"name": "Swift Boots", "kind": "build",
 		"text": "Move 9 percent faster. Dash recharges sooner."},
 	"citizen_guard": {"name": "Citizen Guard", "kind": "build",

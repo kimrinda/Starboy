@@ -10,19 +10,20 @@ func _init() -> void:
 	_test_architecture()
 	_test_realism_pass()
 	_test_spec_assets()
-	finish("ARCHITECTURE", 165)
+	_test_edenfall_block()
+	finish("ARCHITECTURE", 180)
 
 
 func _test_version_compare() -> void:
-	check(GameStateRules.VERSION == "0.10.0", "current version is 0.10.0")
+	check(GameStateRules.VERSION == "0.11.0", "current version is 0.11.0")
 	check(UpdateVersion.compare_versions("0.2.0", "0.2.0") == 0, "equal versions")
 	check(UpdateVersion.compare_versions("v0.3.0", "0.2.0") == 1, "newer minor wins")
 	check(UpdateVersion.compare_versions("0.2.0", "0.10.0") == -1,
 		"numeric compare, not string compare")
 	check(UpdateVersion.compare_versions("1.0.0", "0.9.9") == 1, "major wins")
-	check(UpdateVersion.is_newer_version("v0.10.1", GameStateRules.VERSION),
+	check(UpdateVersion.is_newer_version("v0.11.1", GameStateRules.VERSION),
 		"patch release is an update")
-	check(not UpdateVersion.is_newer_version("v0.10.0", GameStateRules.VERSION),
+	check(not UpdateVersion.is_newer_version("v0.11.0", GameStateRules.VERSION),
 		"same release is not an update")
 	check(not UpdateVersion.is_newer_version("v0.1.0", GameStateRules.VERSION),
 		"older release is not an update")
@@ -123,7 +124,7 @@ func _test_architecture() -> void:
 			"res://ui/hud/hud_controller.gd", "res://systems/save/save_manager.gd",
 			"res://systems/updates/update_manager.gd", "res://factories/actor_factory.gd"]:
 		check(FileAccess.file_exists(path), "module exists: %s" % path)
-	check(GameStateRules.VERSION == "0.10.0", "version is 0.10.0")
+	check(GameStateRules.VERSION == "0.11.0", "version is 0.11.0")
 	var old_save = SaveFormat.deserialize_run(
 		JSON.stringify({"version": "0.3.0", "weapon_index": 2, "monster_hp": 3000.0}))
 	check(String(old_save.get("version", "")) == "0.3.0", "0.3.0 save version is preserved")
@@ -185,7 +186,7 @@ func _test_realism_pass() -> void:
 		"occlusion culling system enabled")
 	var metrics = JSON.parse_string(FileAccess.get_file_as_string(
 		"res://docs/asset_metrics.json"))
-	check(String(metrics["version"]) == "0.10.0", "asset metrics synced")
+	check(String(metrics["version"]) == "0.11.0", "asset metrics synced")
 	check(metrics["assets"].has("weapon_railgun"),
 		"asset metrics include new weapons")
 
@@ -200,3 +201,52 @@ func _test_spec_assets() -> void:
 	check(int(monster["triangles"]) == 1380, "Cethiel monster triangle budget")
 	check(String(monster.get("source", "")).contains("Cethiel"), "monster source is clean Cethiel")
 	check("EvacuationBus" in metrics["assets"]["city_kit"]["objects"], "dedicated evacuation bus piece")
+
+
+func _test_edenfall_block() -> void:
+	var architecture: Dictionary = EnvironmentData.FINISH_PALETTE["architecture"]
+	var sign: Dictionary = EnvironmentData.FINISH_PALETTE["sign"]
+	check(float(architecture["emission"]) == 0.0,
+		"architecture finish emission is zero")
+	check(float(sign["emission"]) > 0.0 and float(sign["emission"]) < 0.8,
+		"sign finish emission is controlled")
+	var atlas := load("res://assets/textures/signage_atlas.png") as Texture2D
+	check(atlas != null and atlas.get_width() == 2048
+		and atlas.get_height() == 1024, "signage atlas is 2048 by 1024")
+	var rf = load("res://factories/realism_factory.gd")
+	var sign_material: StandardMaterial3D = rf.signage_material(5, 0.62)
+	check(sign_material.uv1_scale.x < 0.25
+		and sign_material.uv1_scale.y < 0.25,
+		"signage UVs inset inside atlas cells")
+	check(sign_material.uv1_offset.x > 0.25
+		and sign_material.uv1_offset.y > 0.25,
+		"signage UV offset selects the padded cell")
+	check(EnvironmentData.act_time_of_day(0)["sun_pitch"] > -45.0,
+		"Edenfall opens in late afternoon, not morning")
+	check(float(EnvironmentData.act_time_of_day(6)["ambient"]) >= 0.30,
+		"dusk ambient keeps rescue and weapons readable")
+	var low := SettingsRules.quality_profile(0)
+	var mid := SettingsRules.quality_profile(1)
+	var high := SettingsRules.quality_profile(2)
+	check(int(low["wet_reflection_tier"]) == 0
+		and int(mid["wet_reflection_tier"]) == 1
+		and int(high["wet_reflection_tier"]) == 2,
+		"wet reflection tiers rise by quality")
+	var capped := SettingsRules.render_scale(low, 2400.0)
+	check(capped >= float(low["scale_floor"])
+		and capped < float(low["scaling"]),
+		"width cap lowers scale without breaking the floor")
+	check(SettingsRules.adaptive_scale(mid, 1920.0, 0.92, 24.0, 0.5, 0.0) < 0.92,
+		"adaptive scale drops fast under slow frames")
+	check(SettingsRules.adaptive_scale(mid, 1920.0, 0.80, 12.0, 0.0, 4.0) > 0.80,
+		"adaptive scale rises only after sustained fast frames")
+	check(SettingsRules.fov_for_aspect(21.0 / 9.0, 68.0) < 68.0,
+		"ultrawide FOV narrows edge stretch")
+	check(SettingsRules.fov_for_aspect(4.0 / 3.0, 68.0) > 68.0,
+		"narrow aspect FOV widens within guardrail")
+	var env_source := FileAccess.get_file_as_string(
+		"res://world/city/environment_generator.gd")
+	check(env_source.contains("procedural dusk sky as the visible"),
+		"procedural dusk sky is primary")
+	check(env_source.contains("wet_reflection_tier_"),
+		"environment toggles wet reflection tiers")

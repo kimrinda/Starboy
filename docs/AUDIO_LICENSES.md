@@ -1,6 +1,6 @@
 # Audio Licenses
 
-Starboy 0.10.0 ships a lean set of 106 CC0 recordings layered with
+Starboy 0.11.0 ships a lean set of 106 CC0 recordings layered with
 the original synthesized audio. Every recording below is CC0 1.0
 Universal, accessed 2026-12-23 from OpenGameArt or Kenney. CC0 does not require credit;
 this ledger is kept anyway so the provenance of every shipped file
@@ -9,7 +9,8 @@ CC BY-SA or GPL audio ships in Starboy. The gunshot pack with
 conflicting license text found during curation was excluded.
 
 Synthesized music stems, ambience beds and effect bodies that are
-not listed here remain original to Starboy. Victory and defeat keep
+not listed here remain original to Starboy, including the 0.11.0 rain
+spray and monster breath synth layers and wet footstep crackle. Victory and defeat keep
 synth stems, with short Kenney steel and pizzicato stingers layered
 only at the result screen so they do not fatigue the ear in a run.
 Combat, enrage and climax share one CC0 orchestral loop so

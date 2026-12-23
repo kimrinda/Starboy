@@ -3,6 +3,7 @@ extends "res://tests/test_harness.gd"
 ##   godot --headless --path . --script tests/test_destruction.gd
 
 const City := preload("res://world/city/city_builder.gd")
+const Edenfall := preload("res://world/city/edenfall_block.gd")
 
 func _init() -> void:
 	_test_destruction()
@@ -11,7 +12,8 @@ func _init() -> void:
 	_test_monster_contact_rules()
 	_test_realism_destruction()
 	_test_spec_acceptance()
-	finish("DESTRUCTION", 96)
+	_test_edenfall_fabric()
+	finish("DESTRUCTION", 108)
 
 
 func _test_destruction() -> void:
@@ -210,3 +212,33 @@ func _test_spec_acceptance() -> void:
 	check(MovementRules.foot_ray_start_offset(1.0) >= 0.55, "foot ray starts above steps")
 	var road_source := FileAccess.get_file_as_string("res://world/city/road_generator.gd")
 	check(road_source.contains("StaticBody3D") or road_source.contains("static_box"), "raised surfaces carry colliders")
+
+
+func _test_edenfall_fabric() -> void:
+	var first := Edenfall.avenue_fabric(1.0, 4, "market")
+	var second := Edenfall.avenue_fabric(1.0, 4, "market")
+	check(first == second, "avenue fabric is deterministic per slot")
+	check(int(first["sign_cell"]) >= 0 and int(first["sign_cell"]) < 16,
+		"avenue fabric sign cell is inside the atlas")
+	var variants := {}
+	var cells := {}
+	for side in [-1.0, 1.0]:
+		for slot in EnvironmentData.BUILDING_SLOTS_Z.size():
+			var cz := float(EnvironmentData.BUILDING_SLOTS_Z[slot])
+			var fabric := Edenfall.avenue_fabric(side, slot,
+				String(EnvironmentData.zone_at_z(cz)["id"]))
+			variants[int(fabric["finish_variant"])] = true
+			cells[int(fabric["sign_cell"])] = true
+	check(variants.size() >= 3, "avenue fabric finish variants are not constant")
+	check(cells.size() >= 6, "avenue fabric sign rhythm is varied")
+	for accent in EnvironmentData.SIGN_ACCENTS:
+		var spread: float = maxf(accent.r, maxf(accent.g, accent.b)) \
+			- minf(accent.r, minf(accent.g, accent.b))
+		check(spread <= 0.34, "sign accent stays muted, not crayon")
+	var source := FileAccess.get_file_as_string(
+		"res://world/city/edenfall_block.gd")
+	check(source.contains("registry.append(entry)")
+		and source.contains("MF.static_box(holder"),
+		"Edenfall storefronts have collider and registry entries")
+	check(source.contains("wet_reflection_tier_2"),
+		"Edenfall wet reflection has a High tier")

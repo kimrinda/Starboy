@@ -62,7 +62,7 @@ static func asphalt_material() -> StandardMaterial3D:
 		"res://assets/textures/Asphalt033_Color_512.jpg",
 		"res://assets/textures/Asphalt033_NormalGL_512.jpg",
 		"res://assets/textures/Asphalt033_Roughness_512.jpg",
-		Color(0.92, 0.94, 1.0), 4.2, 0.94, 0.0, 0.82)
+		Color(0.78, 0.82, 0.88), 4.2, 0.58, 0.0, 0.82)
 
 
 static func asphalt_patch_material() -> StandardMaterial3D:
@@ -70,7 +70,7 @@ static func asphalt_patch_material() -> StandardMaterial3D:
 		"res://assets/textures/Asphalt033_Color_512.jpg",
 		"res://assets/textures/Asphalt033_NormalGL_512.jpg",
 		"res://assets/textures/Asphalt033_Roughness_512.jpg",
-		Color(0.72, 0.75, 0.82), 4.8, 0.98, 0.0, 0.5)
+		Color(0.62, 0.66, 0.72), 4.8, 0.72, 0.0, 0.5)
 
 
 static func skyline_material() -> StandardMaterial3D:
@@ -80,7 +80,7 @@ static func skyline_material() -> StandardMaterial3D:
 	return pbr_material("skyline_glass",
 		"res://assets/models/city_kit_glass_midrise_albedo.jpg", "",
 		"res://assets/models/city_kit_glass_midrise_rough.png",
-		Color(1.30, 1.36, 1.44), 20.0, 0.42, 0.24, 0.0)
+		Color(0.72, 0.80, 0.90), 20.0, 0.46, 0.22, 0.0)
 
 
 static func sidewalk_material() -> StandardMaterial3D:
@@ -88,7 +88,7 @@ static func sidewalk_material() -> StandardMaterial3D:
 		"res://assets/textures/Concrete034_Color_512.jpg",
 		"res://assets/textures/Concrete034_NormalGL_512.jpg",
 		"res://assets/textures/Concrete034_Roughness_512.jpg",
-		Color(0.88, 0.89, 0.90), 3.6, 0.95, 0.0, 0.58)
+		Color(0.76, 0.78, 0.80), 3.6, 0.78, 0.0, 0.58)
 
 
 static func rubble_material() -> StandardMaterial3D:
@@ -245,7 +245,159 @@ static func puddle_material() -> StandardMaterial3D:
 	# Low roughness plus the sky and avenue reflection probes make the
 	# patch read as standing water instead of a gray decal.
 	return soft_disc_material("puddle",
-		Color(0.36, 0.52, 0.68, 0.52), 0.08, 0.08, 0.16)
+		Color(0.42, 0.58, 0.72, 0.62), 0.06, 0.10, 0.28)
+
+
+## Original finish material language for the Edenfall avenue. One small
+## shader carries muted base color, roughness, metalness, emissive
+## strength, dirt, wetness and surface class. Vertex COLOR remains an
+## AO and tint multiplier when a mesh provides it. Architecture rows
+## pass emission 0; only sign, window, lamp, weak point and weapon
+## callers may pass a positive emissive strength.
+static func finish_material(key: String, base_color: Color,
+		roughness: float = 0.82, metallic: float = 0.0,
+		emission: float = 0.0, dirt: float = 0.18,
+		wetness: float = 0.24, surface_class: int = 0) -> ShaderMaterial:
+	var cache_key := "finish|" + key
+	if _material_cache.has(cache_key):
+		return _material_cache[cache_key]
+	var shader := _shader("finish", """
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+uniform vec4 base_color : source_color = vec4(0.4, 0.44, 0.49, 1.0);
+uniform float roughness_value : hint_range(0.03, 1.0) = 0.82;
+uniform float metallic_value : hint_range(0.0, 1.0) = 0.0;
+uniform float emission_strength : hint_range(0.0, 2.0) = 0.0;
+uniform float dirt_amount : hint_range(0.0, 1.0) = 0.18;
+uniform float wetness_amount : hint_range(0.0, 1.0) = 0.24;
+uniform int surface_class = 0;
+varying vec3 world_pos;
+varying vec4 vertex_tint;
+void vertex() {
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vertex_tint = COLOR;
+}
+float finish_hash(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+void fragment() {
+	float grain = finish_hash(floor(world_pos.xz * 7.0) + floor(world_pos.yy * 3.0));
+	float grime = clamp(dirt_amount * (0.45 + grain * 0.75)
+		+ max(0.0, 1.4 - world_pos.y) * dirt_amount * 0.16, 0.0, 0.72);
+	vec3 albedo = base_color.rgb * vertex_tint.rgb;
+	albedo = mix(albedo, albedo * vec3(0.62, 0.60, 0.58), grime);
+	float wet = wetness_amount;
+	if (surface_class == 5) {
+		wet = clamp(wet + 0.18 * smoothstep(0.35, 0.9, grain), 0.0, 1.0);
+	}
+	ALBEDO = albedo * mix(1.0, 0.72, wet * 0.55);
+	ROUGHNESS = clamp(roughness_value - wet * 0.46 + grime * 0.12, 0.05, 1.0);
+	METALLIC = metallic_value;
+	SPECULAR = mix(0.32, 0.72, wet);
+	EMISSION = base_color.rgb * emission_strength;
+	ALPHA = base_color.a * vertex_tint.a;
+}
+""")
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	mat.set_shader_parameter("base_color", base_color)
+	mat.set_shader_parameter("roughness_value", roughness)
+	mat.set_shader_parameter("metallic_value", metallic)
+	mat.set_shader_parameter("emission_strength", emission)
+	mat.set_shader_parameter("dirt_amount", dirt)
+	mat.set_shader_parameter("wetness_amount", wetness)
+	mat.set_shader_parameter("surface_class", surface_class)
+	_material_cache[cache_key] = mat
+	return mat
+
+
+static func finish_from_palette(key: String, row: Dictionary) -> ShaderMaterial:
+	return finish_material(key, row.get("color", Color(0.4, 0.44, 0.49)),
+		float(row.get("roughness", 0.82)), float(row.get("metallic", 0.0)),
+		float(row.get("emission", 0.0)), float(row.get("dirt", 0.18)),
+		float(row.get("wetness", 0.24)), int(row.get("surface_class", 0)))
+
+
+## One original signage atlas, generated by tools/build_signage_atlas.py.
+## UVs are inset by the generator padding inside each 512 by 256 cell,
+## so mip sampling cannot pull a neighboring sign across the border.
+static func signage_material(cell_index: int,
+		emission: float = 0.38) -> StandardMaterial3D:
+	var cache_key := "signage|%d|%.2f" % [cell_index, emission]
+	if _material_cache.has(cache_key):
+		return _material_cache[cache_key]
+	var mat := StandardMaterial3D.new()
+	var texture := _load_texture("res://assets/textures/signage_atlas.png")
+	mat.albedo_texture = texture
+	mat.roughness = 0.42
+	mat.metallic = 0.04
+	mat.metallic_specular = 0.58
+	var col := cell_index % 4
+	var row := cell_index / 4
+	var pad_u := 18.0 / 2048.0
+	var pad_v := 18.0 / 1024.0
+	mat.uv1_scale = Vector3(0.25 - pad_u * 2.0, 0.25 - pad_v * 2.0, 1.0)
+	mat.uv1_offset = Vector3(float(col) * 0.25 + pad_u,
+		float(row) * 0.25 + pad_v, 0.0)
+	mat.texture_filter = \
+		BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	mat.texture_repeat = false
+	if emission > 0.0 and texture != null:
+		mat.emission_enabled = true
+		mat.emission = Color(1.0, 0.94, 0.86)
+		mat.emission_texture = texture
+		mat.emission_energy_multiplier = emission
+		# Emission uses the same inset UV transform as albedo in Godot.
+		mat.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+	_material_cache[cache_key] = mat
+	return mat
+
+
+## Fake wet reflection streak for Medium and High. This is deliberately
+## not a second scene render: one transparent MultiMesh layer under the
+## signs and lamps, disabled on Low where puddles keep only specular.
+static func wet_streak_material(key: String, color: Color) -> StandardMaterial3D:
+	var cache_key := "wet_streak|" + key
+	if _material_cache.has(cache_key):
+		return _material_cache[cache_key]
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.albedo_texture = wet_streak_texture()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.no_depth_test = false
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	mat.render_priority = 2
+	mat.texture_filter = \
+		BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	_material_cache[cache_key] = mat
+	return mat
+
+
+## Vertical wet reflection streak texture. Alpha falls across the
+## width and along the length, with broken noise bands so the fake
+## reflection reads as standing water instead of a solid neon ribbon.
+static func wet_streak_texture() -> ImageTexture:
+	if _texture_cache.has("wet_streak"):
+		return _texture_cache["wet_streak"]
+	var width := 128
+	var height := 256
+	var image := Image.create(width, height, false, Image.FORMAT_RGBA8)
+	for y in height:
+		for x in width:
+			var u := absf(float(x) / float(width - 1) * 2.0 - 1.0)
+			var v := float(y) / float(height - 1)
+			var across := pow(1.0 - u, 1.12)
+			var along := smoothstep(0.0, 0.18, v) \
+				* (1.0 - smoothstep(0.62, 1.0, v))
+			var bands := 0.84 + 0.16 * sin(v * 54.0 + sin(u * 9.0) * 1.7)
+			var grain := 0.82 + _hash_noise(x, y, 131) * 0.18
+			var alpha := clampf(across * along * bands * grain, 0.0, 1.0)
+			image.set_pixel(x, y, Color(1.0, 1.0, 1.0, alpha))
+	image.generate_mipmaps()
+	var texture := ImageTexture.create_from_image(image)
+	_texture_cache["wet_streak"] = texture
+	return texture
 
 
 static func tire_wear_material() -> StandardMaterial3D:
@@ -378,18 +530,18 @@ static func sky_material() -> ShaderMaterial:
 shader_type sky;
 render_mode use_half_res_pass;
 
-uniform vec4 sky_top : source_color = vec4(0.055, 0.25, 0.68, 1.0);
-uniform vec4 sky_horizon : source_color = vec4(0.55, 0.72, 0.92, 1.0);
-uniform vec4 ground_horizon : source_color = vec4(0.42, 0.50, 0.58, 1.0);
-uniform vec4 ground_bottom : source_color = vec4(0.16, 0.18, 0.20, 1.0);
+uniform vec4 sky_top : source_color = vec4(0.11, 0.25, 0.37, 1.0);
+uniform vec4 sky_horizon : source_color = vec4(0.57, 0.58, 0.56, 1.0);
+uniform vec4 ground_horizon : source_color = vec4(0.30, 0.38, 0.42, 1.0);
+uniform vec4 ground_bottom : source_color = vec4(0.08, 0.11, 0.13, 1.0);
 uniform vec4 sun_color : source_color = vec4(1.0, 0.86, 0.58, 1.0);
-uniform vec4 cloud_color : source_color = vec4(0.98, 0.99, 1.0, 1.0);
-uniform vec4 cloud_shadow : source_color = vec4(0.62, 0.70, 0.82, 1.0);
+uniform vec4 cloud_color : source_color = vec4(0.62, 0.66, 0.70, 1.0);
+uniform vec4 cloud_shadow : source_color = vec4(0.28, 0.36, 0.44, 1.0);
 uniform float cloud_coverage : hint_range(0.0, 1.0) = 0.46;
 uniform float cloud_softness : hint_range(0.01, 0.6) = 0.22;
 uniform float cloud_scale : hint_range(0.2, 4.0) = 1.15;
 uniform float wind_speed : hint_range(0.0, 0.1) = 0.008;
-uniform float energy : hint_range(0.2, 3.0) = 1.18;
+uniform float energy : hint_range(0.2, 3.0) = 0.94;
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(234.34, 435.345));
@@ -500,7 +652,10 @@ void vertex() {
 
 void fragment() {
 	vec4 tex = texture(albedo_texture, UV);
-	ALBEDO = tex.rgb * albedo_tint.rgb;
+	vec3 leaf = tex.rgb * albedo_tint.rgb;
+	float leaf_lum = dot(leaf, vec3(0.299, 0.587, 0.114));
+	leaf = mix(leaf, vec3(leaf_lum), 0.52) * vec3(0.74, 0.88, 0.80);
+	ALBEDO = leaf;
 	ALPHA = tex.a * albedo_tint.a;
 	ALPHA_SCISSOR_THRESHOLD = alpha_scissor;
 	ROUGHNESS = roughness_value;
@@ -544,9 +699,9 @@ shader_type spatial;
 render_mode cull_disabled, depth_draw_opaque;
 
 uniform vec4 base_color : source_color = vec4(0.16, 0.07, 0.035, 1.0);
-uniform vec4 fissure_color : source_color = vec4(1.0, 0.46, 0.08, 1.0);
-uniform vec4 core_color : source_color = vec4(1.0, 0.82, 0.28, 1.0);
-uniform float pulse_speed : hint_range(0.1, 6.0) = 2.4;
+uniform vec4 fissure_color : source_color = vec4(0.92, 0.42, 0.12, 1.0);
+uniform vec4 core_color : source_color = vec4(0.96, 0.62, 0.24, 1.0);
+uniform float pulse_speed : hint_range(0.1, 6.0) = 1.7;
 
 varying vec3 local_pos;
 

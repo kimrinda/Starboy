@@ -19,6 +19,8 @@ var foot_plant_enabled := true
 var ankle_height := 0.08
 var toe_height := 0.06
 var plant_scale := 1.0
+var plant_limit := 0.0
+var plant_lift_only := false
 var plant_offset := 0.0
 var exclude_rid := RID()
 var weapon_holder: Node3D
@@ -46,6 +48,8 @@ func setup(actor_parts: Dictionary, options: Dictionary) -> void:
 		base_model_y = model.position.y
 	foot_plant_enabled = bool(options.get("foot_plant", true))
 	plant_scale = float(options.get("plant_scale", 1.0))
+	plant_limit = float(options.get("plant_limit", 0.0))
+	plant_lift_only = bool(options.get("plant_lift_only", false))
 	ankle_height = float(options.get("ankle_height", 0.08))
 	toe_height = float(options.get("toe_height", ankle_height * 0.72))
 	exclude_rid = options.get("exclude_rid", RID())
@@ -292,6 +296,10 @@ func _sole_points() -> Array:
 	# Measured sole probes: heel, midfoot sides and toe tip for each
 	# foot. The old code used the ankle bone origin minus a guessed
 	# height, so toe pitch during gait buried or floated the shoe.
+	# ankle_height and toe_height are drops from the bone head to
+	# the sole and may be negative on rigs whose foot heads sit
+	# below the sole, as Cethiel does: the probe then rises from
+	# the head to the sole instead of dropping further.
 	var points: Array = []
 	var sole_drop := ankle_height
 	var heel_len := 0.11 * plant_scale
@@ -392,17 +400,29 @@ func _update_foot_plant(delta: float) -> void:
 			parts["foot_ground_y"] = best_ground_y
 			parts["foot_gap"] = best_gap
 			var contact_band := 0.18 * plant_scale + 0.04
+			var limit := plant_limit if plant_limit > 0.0 \
+				else 0.42 * maxf(plant_scale, 0.2)
+			# The measured sole already includes the current
+			# plant_offset, so the shift from foot_plant_offset
+			# is added to it for the total target. Using the
+			# shift alone as the target halved the correction
+			# every frame and left half the penetration in place.
+			var shift := MovementRules.foot_plant_offset(
+				best_ground_y, best_sole_y, plant_scale, plant_limit)
 			if best_gap < 0.0:
 				# Penetration always lifts, fast, on any surface.
-				target_offset = MovementRules.foot_plant_offset(
-					best_ground_y, best_sole_y, plant_scale)
+				target_offset = clampf(plant_offset + shift,
+					-limit, limit)
 				correction_rate = 24.0
-			elif best_gap <= contact_band:
+			elif best_gap <= contact_band and not plant_lift_only:
 				# Stance foot near the surface aligns to it. A swinging
 				# foot above the band is left alone, so run flight and
-				# swing clearance survive.
-				target_offset = MovementRules.foot_plant_offset(
-					best_ground_y, best_sole_y, plant_scale)
+				# swing clearance survive. Lift only actors skip
+				# this: their clips already rest the sole on the
+				# ground plane, so aligning down only chases a
+				# rising stance head and sinks the model.
+				target_offset = clampf(plant_offset + shift,
+					-limit, limit)
 				correction_rate = 13.0
 			_align_feet(ground_normal)
 	if correction_rate >= 24.0 and target_offset - plant_offset > 0.06:

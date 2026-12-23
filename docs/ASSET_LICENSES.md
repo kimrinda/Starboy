@@ -1,6 +1,6 @@
 # Asset Licenses
 
-Starboy 0.10.0 uses original Starboy models plus a selected set of
+Starboy 0.11.0 uses original Starboy models plus a selected set of
 clean CC0 assets that were reprocessed into one stylized serious
 visual language. Every external asset below is CC0 1.0 Universal.
 CC0 does not require credit. This ledger is kept anyway so the
@@ -16,6 +16,12 @@ proportion references from conditional packs were used only as
 measurements and visual reference during authoring.
 
 Access date for every source below: 2026-12-23.
+
+Original Starboy art in 0.11.0: assets/textures/signage_atlas.png and
+its generator tools/build_signage_atlas.py are original to this
+project. The Poly Haven sky file remains in the repo and in this
+ledger, but the visible Edenfall sky is the original procedural dusk
+sky, so the daylight panorama no longer fights act lighting.
 
 ## Monster
 

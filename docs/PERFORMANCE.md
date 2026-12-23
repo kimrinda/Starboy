@@ -13,6 +13,19 @@ and mesh LOD bias together. `SettingsManager.apply_visibility_hooks`
 applies visibility range and LOD bias to the built world when the tier
 changes, and can be called with a new root after a world rebuild.
 
+## Edenfall 0.11.0
+
+Wet reflection is three fake streak tiers, never a planar second
+render: lamp smears on Low, Medium and High, storefront streaks on
+Medium and High, and a wider faint layer on High. Each tier is one
+transparent MultiMesh batch per color, so the cost is fill rate on a
+few dozen quads, not a mirrored scene. Render scale is width capped
+per tier (Low 1440, Medium 1760, High 2240) with floors of 0.68, 0.78
+and 0.86. The frame governor drops scale by 0.06 after sustained
+frames above 20 ms and raises it by 0.02 only after four seconds
+below 13.5 ms. NPC LOD distance and wet tier ride the same profile.
+Raising quality restores authored visibility ranges.
+
 ## Where the frame goes
 
 - HUD text refreshes at about 8 Hz with string caching. The
@@ -59,8 +72,9 @@ ranges and quality scaling. Device frame time still decides.
 
 ## Realism pass guardrails
 
-Android Low keeps render scale 0.78, particle scale 0.45, effect cap
-34, no glow, no reflection probes and no occlusion culling. Medium
+Android Low keeps particle scale 0.45, effect cap 34, no glow, no
+reflection probes, no occlusion culling and only the lamp wet streak
+tier. Its render scale is width capped with a 0.68 floor. Medium
 enables three avenue reflection probes and occlusion culling, High
 enables five probes. Shadow distance, splits, bias, normal bias,
 blur, atlas and filter quality scale per tier. Billboard VFX reuse

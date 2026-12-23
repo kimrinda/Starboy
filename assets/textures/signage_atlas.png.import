@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://v4c8myhdpi7h"
-path="res://.godot/imported/prototype-staging.png-c086ecfd2427c65a7235b4fe17e2ef94.ctex"
+uid="uid://byegki2q6ju62"
+path="res://.godot/imported/signage_atlas.png-ed7a42515c3da94b87263927af92dd66.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://docs/images/prototype-staging.png"
-dest_files=["res://.godot/imported/prototype-staging.png-c086ecfd2427c65a7235b4fe17e2ef94.ctex"]
+source_file="res://assets/textures/signage_atlas.png"
+dest_files=["res://.godot/imported/signage_atlas.png-ed7a42515c3da94b87263927af92dd66.ctex"]
 
 [params]
 

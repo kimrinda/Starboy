@@ -466,8 +466,14 @@ static func _tuned_city_material(source: Material,
 			or name.contains("BusBody")):
 		tune_key = "car_paint"
 	if tune_key == "":
-		return source
-	var cache_key := tune_key + "|" + name
+		tune_key = "palette_finish"
+	var albedo_id := standard.albedo_texture.get_instance_id() \
+		if standard.albedo_texture != null else 0
+	var emission_id := standard.emission_texture.get_instance_id() \
+		if standard.emission_texture != null else 0
+	var cache_key := tune_key + "|" + name + "|" + piece_name + "|" \
+		+ standard.albedo_color.to_html() + "|" + str(albedo_id) \
+		+ "|" + str(emission_id)
 	if _tuned_city_materials.has(cache_key):
 		return _tuned_city_materials[cache_key]
 	var tuned := standard.duplicate() as StandardMaterial3D
@@ -493,6 +499,56 @@ static func _tuned_city_material(source: Material,
 			# Real clearcoat over metallic flake plus panel seam
 			# normals, so flanks stop reading as flat solid color.
 			RF.apply_car_paint(tuned)
+		"palette_finish":
+			# One material language across reprocessed packs. Saturated
+			# albedo is pulled toward its luminance, textured architecture
+			# gets a cool dusk tint, and emissive survives only on named
+			# lit elements. This is the guard against crayon facades.
+			var albedo := tuned.albedo_color
+			var luminance := albedo.r * 0.299 + albedo.g * 0.587 \
+				+ albedo.b * 0.114
+			var spread := maxf(albedo.r, maxf(albedo.g, albedo.b)) \
+				- minf(albedo.r, minf(albedo.g, albedo.b))
+			if spread > 0.20:
+				var pull := clampf((spread - 0.20) * 1.15, 0.0, 0.42)
+				albedo.r = lerpf(albedo.r, luminance, pull)
+				albedo.g = lerpf(albedo.g, luminance, pull)
+				albedo.b = lerpf(albedo.b, luminance, pull)
+			if tuned.albedo_texture != null and not is_car and not is_tree:
+				# Baked atlas color is the main crayon risk. A cool
+				# blue gray multiplier desaturates yellow windows and
+				# green panels without flattening texture detail.
+				var tint := Color(0.66, 0.75, 0.86, 1.0)
+				if name.contains("Window") or name.contains("Sign") \
+						or name.contains("Lamp") or name.contains("Light"):
+					tint = Color(0.88, 0.86, 0.82, 1.0)
+				albedo = Color(albedo.r * tint.r, albedo.g * tint.g,
+					albedo.b * tint.b, albedo.a)
+			tuned.albedo_color = albedo
+			var lit_name := name.contains("Sign") or name.contains("Window") \
+				or name.contains("Lamp") or name.contains("Light") \
+				or name.contains("Screen") or name.contains("Neon")
+			if tuned.emission_enabled and not lit_name:
+				tuned.emission_enabled = false
+				tuned.emission_energy_multiplier = 0.0
+			elif tuned.emission_enabled:
+				tuned.emission_energy_multiplier = minf(
+					tuned.emission_energy_multiplier, 0.72)
+			if not is_car and not name.contains("Glass") \
+					and not name.contains("Metal"):
+				tuned.roughness = clampf(tuned.roughness, 0.58, 0.96)
+				tuned.metallic = minf(tuned.metallic, 0.18)
+	if tune_key in ["curtain_glass", "window_glass", "vehicle_glass"]:
+		var glass_albedo := tuned.albedo_color
+		var glass_lum := glass_albedo.r * 0.299 + glass_albedo.g * 0.587 \
+			+ glass_albedo.b * 0.114
+		tuned.albedo_color = Color(
+			lerpf(glass_albedo.r, glass_lum, 0.30),
+			lerpf(glass_albedo.g, glass_lum, 0.30),
+			lerpf(glass_albedo.b, glass_lum, 0.30), glass_albedo.a)
+		if tuned.emission_enabled:
+			tuned.emission_energy_multiplier = minf(
+				tuned.emission_energy_multiplier, 0.42)
 	tuned.texture_filter = \
 		BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_tuned_city_materials[cache_key] = tuned

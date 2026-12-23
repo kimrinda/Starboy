@@ -115,7 +115,7 @@ func _start_run(continue_run: bool) -> void:
 	touch_controller.set_touch_mode(touch_controller.touch_mode)
 	if not touch_controller.touch_mode:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	hud_controller.show_message("A giant monster is smashing down the avenue.\nShoot its glowing knees, keep destruction under %d%%!" %
+	hud_controller.show_message("A giant monster is smashing down the avenue.\nBreak its fissure crystal, keep destruction under %d%%!" %
 		int(DestructionCalculator.DESTRUCTION_LIMIT_PERCENT), 5.0)
 	audio_manager.play_sound("alarm", -6.0)
 	if audio_manager.has_method("set_music_state"):

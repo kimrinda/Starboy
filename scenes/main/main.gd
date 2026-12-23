@@ -92,13 +92,20 @@ func _build_world() -> void:
 func _run_capture_if_requested() -> bool:
 	var capture_path := ""
 	var capture_view := "front"
+	var capture_quality := -1
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--capture="):
 			capture_path = arg.trim_prefix("--capture=")
 		elif arg.begins_with("--capture-view="):
 			capture_view = arg.trim_prefix("--capture-view=")
+		elif arg.begins_with("--capture-quality="):
+			capture_quality = clampi(int(arg.trim_prefix(
+				"--capture-quality=")), 0, 2)
 	if capture_path == "":
 		return false
+	if capture_quality >= 0:
+		dependencies["settings"].settings["quality"] = capture_quality
+		dependencies["settings"]._apply_settings()
 	var state: Node = dependencies["state"]
 	var player_state: Node = dependencies["player_state"]
 	var monster: Node = dependencies["monster"]
@@ -159,17 +166,27 @@ func _run_capture_if_requested() -> bool:
 			player_state.cam_yaw = 0.10
 			player_state.player.position = Vector3(-3.0, 0.2, 20.0)
 			monster.monster_root.position = Vector3(0.0, 0.0, -40.0)
+		"edenfall":
+			player_state.cam_yaw = 0.04
+			player_state.player.position = Vector3(1.7, 0.2, 22.0)
+			monster.monster_root.position = Vector3(-1.2, 0.0, -36.0)
 		"destruction":
 			player_state.cam_yaw = -0.55
 			player_state.player.position = Vector3(-4.0, 0.2, 18.0)
 			monster.monster_root.position = Vector3(6.9, 0.0, -6.0)
 		_:
 			player_state.cam_yaw = 0.08
-	player_state.cam_pitch = 0.42 if capture_view == "sky" else (-0.38 if capture_view == "road" else (0.22 if capture_view == "monster" else -0.05))
+	player_state.cam_pitch = 0.42 if capture_view == "sky" else (-0.38 if capture_view == "road" else (0.22 if capture_view == "monster" else (0.10 if capture_view == "edenfall" else -0.05)))
 	player_state.player.rotation.y = MovementRules.facing_yaw(
 		MovementRules.camera_forward(player_state.cam_yaw))
+	if capture_view == "edenfall":
+		# Freeze ambient simulation during the camera settle so a
+		# traffic car cannot drive through the fixed staging camera.
+		# Camera update still runs in paused state.
+		state.state = "paused"
+		player_state.camera_rig.global_position = Vector3(2.5, 1.15, 28.4)
 	await get_tree().create_timer(1.2).timeout
-	if capture_view not in ["fountain", "vehicle", "locomotion", "contact", "road", "sky", "fire", "vfx", "destruction"]:
+	if capture_view not in ["fountain", "vehicle", "locomotion", "contact", "road", "sky", "fire", "vfx", "destruction", "edenfall"]:
 		monster.monster_root.position = Vector3(0.0, 0.0, -34.0)
 	monster.monster_root.rotation = Vector3.ZERO
 	monster.monster_target = {}
@@ -184,6 +201,38 @@ func _run_capture_if_requested() -> bool:
 			dependencies["weapons"].equip_weapon(3, true)
 			dependencies["hud"]._update_hud(0.016)
 		await get_tree().create_timer(0.25).timeout
+	elif capture_view == "edenfall":
+		# Fixed Edenfall staging: dusk avenue, wet streaks, signage,
+		# fleeing citizens, adult traffic and Cethiel silhouette.
+		# Software rendering only, never device proof.
+		dependencies["environment"].set_act_time_of_day(2, true)
+		ActorFactory.play_clip(monster.monster, "Walk", 0.8)
+		(monster.monster["anim_tree"] as AnimationTree).advance(0.42)
+		var npc_spots := [
+			[Vector3(-7.8, 0.1, 8.0), PI * 0.92],
+			[Vector3(8.6, 0.1, 2.0), PI * 1.08],
+			[Vector3(-10.8, 0.1, -8.0), PI],
+			[Vector3(11.2, 0.1, 13.0), PI * 0.88],
+		]
+		for i in mini(npc_spots.size(), dependencies["npc"].npcs.size()):
+			var npc_parts: Dictionary = dependencies["npc"].npcs[i]
+			var npc_root: Node3D = npc_parts["root"]
+			npc_root.position = npc_spots[i][0]
+			npc_root.rotation.y = float(npc_spots[i][1])
+			npc_root.visible = true
+			ActorFactory.play_clip(npc_parts, "Panic", 1.0)
+			(npc_parts["anim_tree"] as AnimationTree).advance(0.28 + float(i) * 0.07)
+		for car_spec in [
+				[Color(0.36, 0.42, 0.50), 0, Vector3(-5.7, 0.05, -14.0), 0.04],
+				[Color(0.55, 0.48, 0.34), 1, Vector3(6.9, 0.05, -3.0), PI - 0.05],
+				[Color(0.48, 0.52, 0.55), 3, Vector3(-2.6, 0.05, -25.0), -0.08]]:
+			var capture_car: Dictionary = VehicleController.build_car(
+				self, car_spec[0], int(car_spec[1]))
+			var car_root: Node3D = capture_car["root"]
+			car_root.position = car_spec[2]
+			car_root.rotation.y = float(car_spec[3])
+		state.state = "paused"
+		await get_tree().create_timer(0.35).timeout
 	elif capture_view == "vehicle":
 		var capture_car: Dictionary = VehicleController.build_car(self,
 			Color(0.95, 0.65, 0.08), 1)

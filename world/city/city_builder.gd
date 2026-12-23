@@ -12,6 +12,7 @@ extends Node3D
 ## zone_id, display_name, protect, shelter and door_position.
 
 const MF := preload("res://factories/mesh_factory.gd")
+const Edenfall := preload("res://world/city/edenfall_block.gd")
 
 const ROAD_HALF := 9.0
 
@@ -32,8 +33,9 @@ const SIGN_TEXTS: Array = [
 ]
 
 const SIGN_COLORS: Array = [
-	Color(1.0, 0.45, 0.3), Color(0.3, 0.85, 1.0), Color(1.0, 0.8, 0.25),
-	Color(0.55, 1.0, 0.6), Color(1.0, 0.5, 0.85), Color(0.6, 0.65, 1.0),
+	Color(0.68, 0.52, 0.38), Color(0.48, 0.62, 0.58),
+	Color(0.62, 0.58, 0.48), Color(0.58, 0.46, 0.42),
+	Color(0.46, 0.56, 0.66), Color(0.56, 0.62, 0.50),
 ]
 
 var _animated_pickups: Array = []
@@ -108,6 +110,10 @@ func build_city() -> Dictionary:
 		registry, obstacles)
 	RoadGenerator.build_plaza(city, registry)
 	_build_obstacle_colliders(city, obstacles)
+	# Edenfall storefronts carry their own colliders and registry
+	# entries, so they are built after generic obstacle colliders to
+	# avoid a duplicate invisible cylinder at every facade.
+	var edenfall := Edenfall.build(city, registry, obstacles)
 
 	_animated_pickups = props.get("pickups", [])
 	_fire_nodes = props.get("fire_nodes", [])
@@ -144,6 +150,7 @@ func build_city() -> Dictionary:
 		"rooftop_routes": rooftop_routes,
 		"alleys": EnvironmentData.ALLEYS.duplicate(true),
 		"buildings": buildings,
+		"edenfall": edenfall,
 	}
 
 

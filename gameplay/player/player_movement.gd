@@ -301,17 +301,25 @@ func _update_camera(delta: float) -> void:
 			.distance_to(monster_controller.monster_root.global_position)
 		framing = MovementRules.monster_framing(monster_distance,
 			player_state.cam_pitch, player_state.aiming)
-	var target_fov := float(weapon["zoom_fov"]) if player_state.aiming else 68.0
+	var viewport_size: Vector2 = player_state.camera.get_viewport() \
+		.get_visible_rect().size
+	var aspect: float = viewport_size.x / maxf(viewport_size.y, 1.0)
+	var base_fov := SettingsRules.fov_for_aspect(aspect, 68.0)
+	var target_fov := minf(float(weapon["zoom_fov"]), base_fov) \
+		if player_state.aiming else base_fov
 	target_fov += float(framing["fov_add"])
 	if player_state.dash_timer > 0.0:
-		target_fov += 7.0
+		target_fov += 5.0
+	if effect_manager.shake_trauma > 0.45:
+		target_fov += minf((effect_manager.shake_trauma - 0.45) * 4.0, 2.2)
+	target_fov = minf(target_fov, base_fov + 10.0)
 	player_state.camera.fov = lerpf(player_state.camera.fov, target_fov,
 		1.0 - exp(-8.0 * delta))
 	var distance := (3.9 if player_state.aiming else 5.7) \
 		+ float(framing["pullback"])
 	var shoulder := 0.92 if player_state.aiming else 0.48
 	var pivot: Vector3 = player_state.player.global_position + Vector3(
-		0.0, 1.58 + float(framing["pivot_lift"]), 0.0)
+		0.0, 1.50 + float(framing["pivot_lift"]) * 0.55, 0.0)
 	var back := Vector3(sin(player_state.cam_yaw) * cos(player_state.cam_pitch),
 		-sin(player_state.cam_pitch),
 		cos(player_state.cam_yaw) * cos(player_state.cam_pitch))

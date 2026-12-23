@@ -181,7 +181,8 @@ func _build_ambience() -> void:
 		add_child(player)
 		ambience_players[kind] = player
 	_queue_prewarm(["ambience:traffic", "ambience:wind",
-		"ambience:crowd", "ambience:siren", "ambience:alarm"])
+		"ambience:crowd", "ambience:siren", "ambience:alarm",
+		"ambience:rain_spray", "ambience:monster_breath"])
 
 
 func start_ambience() -> void:
@@ -229,6 +230,8 @@ func _apply_ambience_levels() -> void:
 		"crowd": lerpf(-34.0, -24.0, 1.0 - i * 0.6),
 		"siren": -60.0 if i < 0.55 else lerpf(-34.0, -22.0, i),
 		"alarm": -60.0 if i < 0.75 else lerpf(-36.0, -24.0, i),
+		"rain_spray": lerpf(-31.0, -39.0, i),
+		"monster_breath": lerpf(-44.0, -34.0, i),
 	})
 
 
