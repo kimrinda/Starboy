@@ -232,6 +232,13 @@ func _create_visual_node(kind: String) -> Node3D:
 	var instance := MeshInstance3D.new()
 	instance.name = "Visual"
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Combat effects live near the hero and monster. Ambient gate
+	# effects 180 m away should not submit transparent surfaces
+	# from spawn; they appear as the player approaches.
+	instance.visibility_range_end = 160.0
+	instance.visibility_range_end_margin = 6.0
+	instance.set_meta("authored_visibility_end", 160.0)
+	instance.set_meta("authored_visibility_margin", 6.0)
 	instance.material_override = mat
 	match kind:
 		"shockwave":

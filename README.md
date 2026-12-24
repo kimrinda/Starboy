@@ -6,8 +6,8 @@ walks. Break the fissure crystal in its chest, stagger it until it
 kneels, then blast the exposed crystal. If weighted city destruction
 reaches 60 percent, the city is lost.
 
-Version 0.11.0 turns the avenue into one dusk after rain block: wet
-asphalt, muted storefront signs, lit shop windows, street lamps,
+Version 0.12.0 hardens performance for phones without thinning the
+avenue that 0.11.0 built: wet asphalt, muted storefront signs, lit shop windows, street lamps,
 fleeing citizens, adult traffic and the Cethiel kaiju in silhouette.
 It is a 3D city defense game built with Godot 4.8 and GDScript. It runs
 offline on Android and Windows, with original models, reprocessed clean
@@ -15,12 +15,12 @@ CC0 assets, and sound that mixes original synthesis with 106 CC0
 recordings. No account and no ads. The main menu checks GitHub once for
 a newer release; everything else works offline.
 
-![Starboy 0.11.0 Edenfall poster](docs/images/poster.png)
+![Starboy Edenfall poster](docs/images/poster.png)
 
-![Starboy 0.11.0 Edenfall avenue staging screenshot](docs/images/starboy-0.11.0-edenfall.png)
+![Starboy Edenfall avenue staging screenshot](docs/images/starboy-0.11.0-edenfall.png)
 
 Scripted staging camera with software rendering at Medium quality. It
-shows the shipped 0.11.0 avenue, signs, traffic, citizens and kaiju, but
+shows the shipped Edenfall avenue, signs, traffic, citizens and kaiju, but
 it is not a capture from a phone or a gaming PC and proves no frame
 rate on any device.
 
@@ -214,16 +214,22 @@ shaped procedural meshes and simpler clips, so the project always runs.
 
 - Compatibility renderer on desktop and mobile. Android starts on Low
   and desktop on Medium on first run; the player can raise quality.
-  A width cap plus a frame stability governor lower render scale fast
-  under sustained slow frames and raise it slowly, never below the
-  quality floor, so the image does not collapse into a soft blur
+  Android and desktop use different honest profiles. Render width is
+  the contract (Android Low, Medium, High target 1440, 1600, 1920
+  wide) with a three level governor that steps down under sustained
+  slow frames and rises again only with frame and CPU headroom. High
+  keeps MSAA 2x, glow, wet tier 2 and 115 m shadows on Android. The
+  engineering target is 60 FPS on High on a Poco X6 Pro; that is a
+  gate for device playtest, not a measured claim
 - Wet road reflection is fake streak tiers, not a second scene render:
   lamp smears on every tier, storefront color streaks on Medium, a
   wider faint avenue layer on High. Low keeps wet specular and puddles
-- MultiMesh batches for windows, lane dashes, crosswalks, lamps, wet
-  streaks and traffic cones. Buildings, road segments, trees and
-  Edenfall storefronts are individual holders with colliders and
-  destruction registry entries so they can be damaged and destroyed
+- Static geometry merges inside destruction ownership boundaries, by
+  holder and by avenue chunk, with canonical materials, building far
+  LOD and shadow proxies. Buildings, trees and Edenfall storefronts
+  keep colliders and destruction registry entries so they can be
+  damaged and destroyed. Spawn inventory proxy on High is 450 main
+  and 102 shadow surfaces, down from 1207 and 1429
 - Hard caps: 12 cars, 22 NPCs, 40 projectiles, pooled effect visuals,
   10 particle bursts, 14 2D audio voices and 24 positional voices with
   reserved priority slots for roars and explosions
@@ -240,7 +246,8 @@ shaped procedural meshes and simpler clips, so the project always runs.
 
 ## Status
 
-Version 0.11.0 is the Edenfall avenue release. One palette and finish
+Version 0.12.0 is the performance hardening release on top of the
+Edenfall avenue. One palette and finish
 language now leads the city: muted architecture with zero emissive,
 controlled glow only on signs, lit windows, lamps, the weak point
 crystal and weapons. A seeded storefront fabric gives every hero slot a

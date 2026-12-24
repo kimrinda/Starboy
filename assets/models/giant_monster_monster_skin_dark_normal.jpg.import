@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b0qpj3dpyblb"
-path="res://.godot/imported/giant_monster_monster_skin_dark_normal.jpg-0815099a911f0d5179aeaf6e7e7a17ed.ctex"
+path.s3tc="res://.godot/imported/giant_monster_monster_skin_dark_normal.jpg-0815099a911f0d5179aeaf6e7e7a17ed.s3tc.ctex"
+path.etc2="res://.godot/imported/giant_monster_monster_skin_dark_normal.jpg-0815099a911f0d5179aeaf6e7e7a17ed.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "cac9cf28410e93ff6bbd8f4648b6d854"
@@ -14,18 +16,18 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/giant_monster_monster_skin_dark_normal.jpg"
-dest_files=["res://.godot/imported/giant_monster_monster_skin_dark_normal.jpg-0815099a911f0d5179aeaf6e7e7a17ed.ctex"]
+dest_files=["res://.godot/imported/giant_monster_monster_skin_dark_normal.jpg-0815099a911f0d5179aeaf6e7e7a17ed.s3tc.ctex", "res://.godot/imported/giant_monster_monster_skin_dark_normal.jpg-0815099a911f0d5179aeaf6e7e7a17ed.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

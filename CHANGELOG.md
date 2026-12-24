@@ -8,6 +8,66 @@ matches the release tag.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-24
+
+### Changed
+
+- Performance hardening batch. The engineering target is 60 FPS on
+  High on a Poco X6 Pro, with High still visibly richer than Medium
+  and Low: 1920 wide render target, MSAA 2x, glow, wet reflection
+  tier 2, three reflection probes, 115 m two split shadows. This is
+  a target and acceptance gate, not a measured device claim. Device
+  playtest is still the verdict.
+- Honest Android quality profiles. Render width replaces render
+  scale plus floor, so a floor can no longer defeat the width cap on
+  wide landscape phones. Android Low, Medium and High target 1440,
+  1600 and 1920 wide. A three level governor steps to temporary and
+  emergency widths under sustained slow frames and rises again only
+  with frame and CPU headroom. Menu and pause freeze the level.
+  Android caps at 60 FPS. Desktop profiles stay richer.
+- Static city merging inside destruction ownership boundaries, by
+  holder and by avenue chunk, with canonical vertex color materials,
+  opaque finish shader storefronts, building far LOD past 80 m,
+  building shadow proxies and a shadow caster whitelist. Spawn
+  inventory proxy on High falls from 1207 main and 1429 shadow
+  surfaces to 450 main and 102 shadow surfaces, shadow triangles
+  from 251164 to 83639 at the same 115 m shadow distance. Colliders,
+  registry entries, NPC and traffic counts are unchanged.
+- Actor surface reduction: hero 28 to 6 surfaces including weapon,
+  NPC 7 to 1, monster 78 to 12 including weak point markers.
+  Vehicles merge body surfaces and keep four spinning, steering
+  wheels to 90 m. Label ranges follow importance, wet reflection
+  AABBs are tight, effect visuals stop past 160 m, and visibility
+  margins no longer defeat authored detail ranges.
+- CPU: monster body segments cache once per physics tick (17
+  dictionaries instead of up to about 493), hero actor collision
+  once per tick after the monster moves, NPC steering spatial grids,
+  traffic signal cache and obstacle prefilters, destruction FX
+  active set, NPC animation LOD cadence with accumulated delta,
+  staggered foot plant rays, near only NPC shadows, and physics
+  interpolation with camera opt out and teleport resets. Movement
+  speed does not slow down when frame rate drops.
+- Textures: signage atlas lossless with mip limit 4 so sign text
+  stays sharp, muted atlases lossless with mip limit 3, PBR, city,
+  vehicle, foliage and dragon maps VRAM compressed with mipmaps,
+  normal import flags set, foliage alpha coverage preserved.
+- Performance overlay now reports quality, platform, render size and
+  scale, governor level and width, frame p50, EMA, p95, p99, worst
+  frame, process and physics milliseconds, draw calls, objects,
+  primitives, memory, MSAA, glow and shadow settings for device
+  screenshot evidence.
+
+### Notes
+
+- Android versionCode 13, same persistent signing key, installs over
+  0.11.0. Windows remains one standalone exe. No Linux build, no zip,
+  no ABI variants.
+- No Poco 60 FPS or alpha clean claim is made from headless,
+  inventory or staging evidence. Heat, sign readability at emergency
+  width, dragon texture compression, foliage coverage, far LOD color
+  and shadow grounding still need Poco X6 Pro, Infinix ZERO X NEO and
+  Windows 11 playtesting.
+
 ## [0.11.0] - 2026-12-23
 
 ### Added

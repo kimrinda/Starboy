@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dtlis2elwrruo"
-path="res://.godot/imported/city_kit_vehicle_bus_paint_rough.png-39dd7187bd02fbbe001dc1b798c1ecc8.ctex"
+path.s3tc="res://.godot/imported/city_kit_vehicle_bus_paint_rough.png-39dd7187bd02fbbe001dc1b798c1ecc8.s3tc.ctex"
+path.etc2="res://.godot/imported/city_kit_vehicle_bus_paint_rough.png-39dd7187bd02fbbe001dc1b798c1ecc8.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "803e42fd58bf0c85f778d4b37cd21a3a"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/city_kit_vehicle_bus_paint_rough.png"
-dest_files=["res://.godot/imported/city_kit_vehicle_bus_paint_rough.png-39dd7187bd02fbbe001dc1b798c1ecc8.ctex"]
+dest_files=["res://.godot/imported/city_kit_vehicle_bus_paint_rough.png-39dd7187bd02fbbe001dc1b798c1ecc8.s3tc.ctex", "res://.godot/imported/city_kit_vehicle_bus_paint_rough.png-39dd7187bd02fbbe001dc1b798c1ecc8.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

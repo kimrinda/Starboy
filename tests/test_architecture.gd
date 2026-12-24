@@ -11,19 +11,19 @@ func _init() -> void:
 	_test_realism_pass()
 	_test_spec_assets()
 	_test_edenfall_block()
-	finish("ARCHITECTURE", 180)
+	finish("ARCHITECTURE", 219)
 
 
 func _test_version_compare() -> void:
-	check(GameStateRules.VERSION == "0.11.0", "current version is 0.11.0")
+	check(GameStateRules.VERSION == "0.12.0", "current version is 0.12.0")
 	check(UpdateVersion.compare_versions("0.2.0", "0.2.0") == 0, "equal versions")
 	check(UpdateVersion.compare_versions("v0.3.0", "0.2.0") == 1, "newer minor wins")
 	check(UpdateVersion.compare_versions("0.2.0", "0.10.0") == -1,
 		"numeric compare, not string compare")
 	check(UpdateVersion.compare_versions("1.0.0", "0.9.9") == 1, "major wins")
-	check(UpdateVersion.is_newer_version("v0.11.1", GameStateRules.VERSION),
+	check(UpdateVersion.is_newer_version("v0.12.1", GameStateRules.VERSION),
 		"patch release is an update")
-	check(not UpdateVersion.is_newer_version("v0.11.0", GameStateRules.VERSION),
+	check(not UpdateVersion.is_newer_version("v0.12.0", GameStateRules.VERSION),
 		"same release is not an update")
 	check(not UpdateVersion.is_newer_version("v0.1.0", GameStateRules.VERSION),
 		"older release is not an update")
@@ -86,18 +86,56 @@ func _test_lighting_quality() -> void:
 	check(float(light["ambient_energy"]) > 0.25,
 		"shade side stays readable")
 	check(float(light["fog_density"]) < 0.0012, "fog stays light")
-	var low := SettingsRules.quality_profile(0)
-	var mid := SettingsRules.quality_profile(1)
-	var high := SettingsRules.quality_profile(2)
-	check(float(low["scaling"]) < float(mid["scaling"])
-		and float(mid["scaling"]) <= float(high["scaling"]),
-		"render scaling rises with quality")
+	var low := SettingsRules.quality_profile(0, "Android")
+	var mid := SettingsRules.quality_profile(1, "Android")
+	var high := SettingsRules.quality_profile(2, "Android")
+	check(float(low["render_width_target"]) == 1440.0
+		and float(mid["render_width_target"]) == 1600.0
+		and float(high["render_width_target"]) == 1920.0,
+		"Android render width targets are honest phone widths")
+	check(float(high["render_width_temp"]) == 1600.0
+		and float(high["render_width_emergency"]) == 1440.0,
+		"Android High governor steps are 1600 then 1440")
+	check(int(mid["msaa"]) == 0 and not bool(mid["glow"])
+		and int(high["msaa"]) == 2 and bool(high["glow"]),
+		"Android Medium has no MSAA or glow, High keeps both")
+	check(int(low["shadow_mode"]) == 1 and int(mid["shadow_mode"]) == 1
+		and int(high["shadow_mode"]) == 1,
+		"Android shadows use two splits on every tier")
 	check(float(low["particle_scale"]) < float(high["particle_scale"]),
 		"particles scale with quality for Android")
 	check(int(low["effect_cap"]) < int(high["effect_cap"]),
 		"effect cap scales with quality")
-	check(float(low["shadow_distance"]) > 60.0,
-		"low quality keeps shadows at shorter range")
+	check(float(low["shadow_distance"]) == 55.0
+		and float(high["shadow_distance"]) == 115.0,
+		"Android shadow distance rises 55 to 115 by tier")
+	# Render math: width cap wins on Poco, Infinix and Windows,
+	# governor has room to fall, narrow viewports never upscale.
+	for viewport in [2712.0, 2460.0, 1920.0]:
+		for quality in 3:
+			var profile := SettingsRules.quality_profile(quality, "Android")
+			for level in 3:
+				var scale := SettingsRules.render_scale(profile, viewport, level)
+				var width := SettingsRules.governor_width(profile, level)
+				check(scale <= 1.0 and absf(scale * viewport
+					- minf(width, viewport)) < 1.0,
+					"render width math q%d level%d viewport %d" % [quality, level, int(viewport)])
+	check(SettingsRules.render_scale(high, 1280.0, 0) == 1.0,
+		"narrow viewport renders native, never upscaled")
+	# Governor: sustained slow frames reach emergency, vsync frames
+	# with CPU headroom rise back, menu freezes the level.
+	var gov := SettingsRules.governor_state_new()
+	for i in 240:
+		gov = SettingsRules.governor_step(gov, 41.7, 20.0, 1.0 / 60.0, true)
+	check(int(gov["level"]) == 2, "governor reaches emergency under sustained 24 FPS")
+	for i in 900:
+		gov = SettingsRules.governor_step(gov, 16.7, 8.0, 1.0 / 60.0, true)
+	check(int(gov["level"]) < 2, "governor rises back with CPU headroom")
+	var frozen := SettingsRules.governor_state_new()
+	frozen["level"] = 1
+	for i in 300:
+		frozen = SettingsRules.governor_step(frozen, 8.0, 4.0, 1.0 / 60.0, false)
+	check(int(frozen["level"]) == 1, "governor level freezes in menu and pause")
 
 func _test_architecture() -> void:
 	var scene = load("res://scenes/main/main.tscn")
@@ -124,7 +162,7 @@ func _test_architecture() -> void:
 			"res://ui/hud/hud_controller.gd", "res://systems/save/save_manager.gd",
 			"res://systems/updates/update_manager.gd", "res://factories/actor_factory.gd"]:
 		check(FileAccess.file_exists(path), "module exists: %s" % path)
-	check(GameStateRules.VERSION == "0.11.0", "version is 0.11.0")
+	check(GameStateRules.VERSION == "0.12.0", "version is 0.12.0")
 	var old_save = SaveFormat.deserialize_run(
 		JSON.stringify({"version": "0.3.0", "weapon_index": 2, "monster_hp": 3000.0}))
 	check(String(old_save.get("version", "")) == "0.3.0", "0.3.0 save version is preserved")
@@ -170,23 +208,30 @@ func _test_realism_pass() -> void:
 		"weak points are fissure crystals")
 	check(not actor_source.contains("MF.torus(node"),
 		"weak point torus is gone")
-	var low: Dictionary = SettingsRules.quality_profile(0)
-	var high: Dictionary = SettingsRules.quality_profile(2)
+	var low: Dictionary = SettingsRules.quality_profile(0, "Android")
+	var high: Dictionary = SettingsRules.quality_profile(2, "Android")
+	var desktop_high: Dictionary = SettingsRules.quality_profile(2, "Windows")
 	check(int(low["reflection_probes"]) == 0
 		and not bool(low["occlusion_culling"]),
 		"Android Low skips probes and occlusion")
-	check(int(high["reflection_probes"]) == 5
-		and bool(high["occlusion_culling"]),
-		"High enables probes and occlusion")
+	check(int(high["reflection_probes"]) == 3
+		and not bool(high["occlusion_culling"]),
+		"Android High uses three probes and no occlusion culling")
+	check(int(desktop_high["reflection_probes"]) == 5
+		and bool(desktop_high["occlusion_culling"])
+		and int(desktop_high["msaa"]) == 4,
+		"Desktop High keeps five probes, occlusion and MSAA 4x")
 	check(float(low["shadow_normal_bias"]) > float(high["shadow_normal_bias"]),
 		"shadow normal bias scales by quality")
 	var project := FileAccess.get_file_as_string("res://project.godot")
 	check(project.contains("4.8"), "project features match Godot 4.8")
-	check(project.contains("occlusion_culling/use_occlusion_culling=true"),
-		"occlusion culling system enabled")
+	check(project.contains("occlusion_culling/use_occlusion_culling=false"),
+		"occlusion culling defaults off for safe first frame")
+	check(project.contains("physics_interpolation=true"),
+		"physics interpolation smooths low frame rate motion")
 	var metrics = JSON.parse_string(FileAccess.get_file_as_string(
 		"res://docs/asset_metrics.json"))
-	check(String(metrics["version"]) == "0.11.0", "asset metrics synced")
+	check(String(metrics["version"]) == "0.12.0", "asset metrics synced")
 	check(metrics["assets"].has("weapon_railgun"),
 		"asset metrics include new weapons")
 
@@ -225,21 +270,36 @@ func _test_edenfall_block() -> void:
 		"Edenfall opens in late afternoon, not morning")
 	check(float(EnvironmentData.act_time_of_day(6)["ambient"]) >= 0.30,
 		"dusk ambient keeps rescue and weapons readable")
-	var low := SettingsRules.quality_profile(0)
-	var mid := SettingsRules.quality_profile(1)
-	var high := SettingsRules.quality_profile(2)
+	var low := SettingsRules.quality_profile(0, "Android")
+	var mid := SettingsRules.quality_profile(1, "Android")
+	var high := SettingsRules.quality_profile(2, "Android")
 	check(int(low["wet_reflection_tier"]) == 0
 		and int(mid["wet_reflection_tier"]) == 1
 		and int(high["wet_reflection_tier"]) == 2,
 		"wet reflection tiers rise by quality")
-	var capped := SettingsRules.render_scale(low, 2400.0)
-	check(capped >= float(low["scale_floor"])
-		and capped < float(low["scaling"]),
-		"width cap lowers scale without breaking the floor")
-	check(SettingsRules.adaptive_scale(mid, 1920.0, 0.92, 24.0, 0.5, 0.0) < 0.92,
-		"adaptive scale drops fast under slow frames")
-	check(SettingsRules.adaptive_scale(mid, 1920.0, 0.80, 12.0, 0.0, 4.0) > 0.80,
-		"adaptive scale rises only after sustained fast frames")
+	check(absf(SettingsRules.render_scale(low, 2712.0, 0) * 2712.0 - 1440.0) < 1.0,
+		"Poco Low renders 1440 wide, floor cannot defeat the cap")
+	check(absf(SettingsRules.render_scale(high, 2712.0, 0) * 2712.0 - 1920.0) < 1.0,
+		"Poco High renders 1920 wide at target")
+	check(absf(SettingsRules.render_scale(high, 2712.0, 2) * 2712.0 - 1440.0) < 1.0,
+		"Poco High emergency floor is 1440 wide")
+	# Texture import policy: signage stays lossless with limited
+	# mips, PBR and model maps are VRAM compressed with mips.
+	var signage_import := FileAccess.get_file_as_string(
+		"res://assets/textures/signage_atlas.png.import")
+	check(signage_import.contains("compress/mode=0")
+		and signage_import.contains("mipmaps/generate=true")
+		and signage_import.contains("mipmaps/limit=4"),
+		"signage atlas lossless with mip limit 4")
+	var asphalt_import := FileAccess.get_file_as_string(
+		"res://assets/textures/Asphalt033_Color_512.jpg.import")
+	check(asphalt_import.contains("compress/mode=2")
+		and asphalt_import.contains("mipmaps/generate=true"),
+		"triplanar PBR maps VRAM compressed with mips")
+	var normal_import := FileAccess.get_file_as_string(
+		"res://assets/textures/Asphalt033_NormalGL_512.jpg.import")
+	check(normal_import.contains("compress/normal_map=1"),
+		"normal maps carry the normal import flag")
 	check(SettingsRules.fov_for_aspect(21.0 / 9.0, 68.0) < 68.0,
 		"ultrawide FOV narrows edge stretch")
 	check(SettingsRules.fov_for_aspect(4.0 / 3.0, 68.0) > 68.0,

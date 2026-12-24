@@ -5,6 +5,7 @@ const ActorKit := preload("res://factories/actor_factory.gd")
 
 const MF := preload("res://factories/mesh_factory.gd")
 const RF := preload("res://factories/realism_factory.gd")
+const Optimizer := preload("res://factories/static_optimizer.gd")
 
 
 var monster_controller: Node
@@ -93,7 +94,7 @@ func _build_environment() -> void:
 	env.adjustment_enabled = true
 	env.adjustment_saturation = float(profile["saturation"])
 	env.adjustment_contrast = float(profile["contrast"])
-	env.glow_enabled = true
+	env.glow_enabled = false
 	env.glow_intensity = float(profile["glow_intensity"])
 	env.glow_strength = 0.58
 	env.glow_bloom = 0.015
@@ -141,15 +142,16 @@ func _build_reflection_probes() -> void:
 
 func apply_quality_profile(profile: Dictionary) -> void:
 	_quality_profile = profile.duplicate()
+	if world_environment != null and world_environment.environment != null:
+		world_environment.environment.glow_enabled = bool(profile.get("glow", false))
 	var enabled := int(profile.get("reflection_probes", 0))
+	var probe_order := [2, 1, 3, 0, 4]
 	for i in reflection_probes.size():
-		var probe: ReflectionProbe = reflection_probes[i]
-		if enabled >= 5:
-			probe.visible = true
-		elif enabled >= 3:
-			probe.visible = i >= 1 and i <= 3
-		else:
-			probe.visible = false
+		(reflection_probes[i] as ReflectionProbe).visible = false
+	for order_i in mini(enabled, probe_order.size()):
+		var probe_index := int(probe_order[order_i])
+		if probe_index < reflection_probes.size():
+			(reflection_probes[probe_index] as ReflectionProbe).visible = true
 	if sky_material != null:
 		sky_material.set_shader_parameter("cloud_coverage",
 			float(profile.get("cloud_coverage", 0.46)))
@@ -723,6 +725,7 @@ static func _build_event_props(city: Node3D, rng: RandomNumberGenerator,
 		"door": Vector3(24.0, 0.1, -82.6),
 		"wheel_count": int(bus_info.get("wheel_count", 4)),
 		"variant": String(bus_info.get("variant", ""))}
+	bus.set_meta("no_merge", true)
 	obstacles.append({"position": bus.position, "radius": 3.2,
 		"kind": "evac_bus", "size": bus_size})
 	for i in 4:
@@ -742,6 +745,7 @@ static func _build_event_props(city: Node3D, rng: RandomNumberGenerator,
 	events["blocked_road"] = {
 		"node": wreck, "position": Vector3(21.0, 0.0, -25.4),
 		"zone_id": "market"}
+	wreck.set_meta("no_merge", true)
 	obstacles.append({"position": wreck.position, "radius": 2.6,
 		"kind": "wreck"})
 	var cone_transforms: Array = []
@@ -1036,6 +1040,19 @@ static func _build_pickups(city: Node3D, result: Dictionary) -> void:
 		shape.shape = sphere
 		area.add_child(shape)
 		holder.add_child(area)
+		# Pickup bob and spin move the holder. Inside it, box, lid
+		# and emissive mark collapse to two surfaces; label and area
+		# are not mesh sources and stay live.
+		var pickup_merge := Optimizer.merge_static_root(holder,
+			GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+		var pickup_mesh: Node3D = pickup_merge.get("node", null)
+		if pickup_mesh is GeometryInstance3D:
+			# Pickup label range is 90 m. The mesh follows it, so
+			# roof and deck pickups across the avenue do not submit
+			# two surfaces each from spawn.
+			(pickup_mesh as GeometryInstance3D).visibility_range_end = 110.0
+			pickup_mesh.set_meta("authored_visibility_end", 110.0)
+		holder.set_meta("no_merge", true)
 		result["pickups"].append({
 			"id": String(data["id"]), "kind": kind,
 			"zone_id": String(data["zone_id"]),

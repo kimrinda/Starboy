@@ -9,6 +9,7 @@ const RF := preload("res://factories/realism_factory.gd")
 static var _material_cache: Dictionary = {}
 static var _texture_cache: Dictionary = {}
 static var _tuned_city_materials: Dictionary = {}
+static var _mesh_cache: Dictionary = {}
 
 
 static func material(color: Color, roughness: float = 0.85, metallic: float = 0.0,
@@ -33,31 +34,46 @@ static func material(color: Color, roughness: float = 0.85, metallic: float = 0.
 
 static func box(parent: Node3D, size: Vector3, pos: Vector3, color: Color,
 		roughness: float = 0.85, emission: float = 0.0) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mesh.material = material(color, roughness, 0.0, emission)
+	var mat := material(color, roughness, 0.0, emission)
+	var key := "box|%s|%d" % [size, mat.get_instance_id()]
+	var mesh: BoxMesh = _mesh_cache.get(key, null)
+	if mesh == null:
+		mesh = BoxMesh.new()
+		mesh.size = size
+		mesh.material = mat
+		_mesh_cache[key] = mesh
 	return _instance(parent, mesh, pos)
 
 
 static func capsule(parent: Node3D, radius: float, height: float, pos: Vector3,
 		color: Color, roughness: float = 0.8) -> MeshInstance3D:
-	var mesh := CapsuleMesh.new()
-	mesh.radius = radius
-	mesh.height = height
-	mesh.radial_segments = 12
-	mesh.rings = 6
-	mesh.material = material(color, roughness)
+	var mat := material(color, roughness)
+	var key := "capsule|%.4f|%.4f|%d" % [radius, height, mat.get_instance_id()]
+	var mesh: CapsuleMesh = _mesh_cache.get(key, null)
+	if mesh == null:
+		mesh = CapsuleMesh.new()
+		mesh.radius = radius
+		mesh.height = height
+		mesh.radial_segments = 12
+		mesh.rings = 6
+		mesh.material = mat
+		_mesh_cache[key] = mesh
 	return _instance(parent, mesh, pos)
 
 
 static func sphere(parent: Node3D, radius: float, pos: Vector3, color: Color,
 		emission: float = 0.0, squash: Vector3 = Vector3.ONE) -> MeshInstance3D:
-	var mesh := SphereMesh.new()
-	mesh.radius = radius
-	mesh.height = radius * 2.0
-	mesh.radial_segments = 16
-	mesh.rings = 10
-	mesh.material = material(color, 0.7, 0.0, emission)
+	var mat := material(color, 0.7, 0.0, emission)
+	var key := "sphere|%.4f|%d" % [radius, mat.get_instance_id()]
+	var mesh: SphereMesh = _mesh_cache.get(key, null)
+	if mesh == null:
+		mesh = SphereMesh.new()
+		mesh.radius = radius
+		mesh.height = radius * 2.0
+		mesh.radial_segments = 16
+		mesh.rings = 10
+		mesh.material = mat
+		_mesh_cache[key] = mesh
 	var node := _instance(parent, mesh, pos)
 	node.scale = squash
 	return node
@@ -66,12 +82,18 @@ static func sphere(parent: Node3D, radius: float, pos: Vector3, color: Color,
 static func cylinder(parent: Node3D, top_radius: float, bottom_radius: float,
 		height: float, pos: Vector3, color: Color, sides: int = 14,
 		emission: float = 0.0) -> MeshInstance3D:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = top_radius
-	mesh.bottom_radius = bottom_radius
-	mesh.height = height
-	mesh.radial_segments = sides
-	mesh.material = material(color, 0.8, 0.0, emission)
+	var mat := material(color, 0.8, 0.0, emission)
+	var key := "cylinder|%.4f|%.4f|%.4f|%d|%d" % [top_radius,
+		bottom_radius, height, sides, mat.get_instance_id()]
+	var mesh: CylinderMesh = _mesh_cache.get(key, null)
+	if mesh == null:
+		mesh = CylinderMesh.new()
+		mesh.top_radius = top_radius
+		mesh.bottom_radius = bottom_radius
+		mesh.height = height
+		mesh.radial_segments = sides
+		mesh.material = mat
+		_mesh_cache[key] = mesh
 	return _instance(parent, mesh, pos)
 
 
@@ -82,12 +104,17 @@ static func cone(parent: Node3D, radius: float, height: float, pos: Vector3,
 
 static func torus(parent: Node3D, inner: float, outer: float, pos: Vector3,
 		color: Color, emission: float = 0.0) -> MeshInstance3D:
-	var mesh := TorusMesh.new()
-	mesh.inner_radius = inner
-	mesh.outer_radius = outer
-	mesh.rings = 20
-	mesh.ring_segments = 8
-	mesh.material = material(color, 0.5, 0.2, emission)
+	var mat := material(color, 0.5, 0.2, emission)
+	var key := "torus|%.4f|%.4f|%d" % [inner, outer, mat.get_instance_id()]
+	var mesh: TorusMesh = _mesh_cache.get(key, null)
+	if mesh == null:
+		mesh = TorusMesh.new()
+		mesh.inner_radius = inner
+		mesh.outer_radius = outer
+		mesh.rings = 20
+		mesh.ring_segments = 8
+		mesh.material = mat
+		_mesh_cache[key] = mesh
 	return _instance(parent, mesh, pos)
 
 
@@ -119,9 +146,14 @@ static func multimesh(parent: Node3D, mesh: Mesh, transforms: Array,
 
 
 static func box_mesh(size: Vector3, color: Color, emission: float = 0.0) -> BoxMesh:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mesh.material = material(color, 0.85, 0.0, emission)
+	var mat := material(color, 0.85, 0.0, emission)
+	var key := "box|%s|%d" % [size, mat.get_instance_id()]
+	var mesh: BoxMesh = _mesh_cache.get(key, null)
+	if mesh == null:
+		mesh = BoxMesh.new()
+		mesh.size = size
+		mesh.material = mat
+		_mesh_cache[key] = mesh
 	return mesh
 
 
@@ -471,9 +503,17 @@ static func _tuned_city_material(source: Material,
 		if standard.albedo_texture != null else 0
 	var emission_id := standard.emission_texture.get_instance_id() \
 		if standard.emission_texture != null else 0
-	var cache_key := tune_key + "|" + name + "|" + piece_name + "|" \
-		+ standard.albedo_color.to_html() + "|" + str(albedo_id) \
-		+ "|" + str(emission_id)
+	# Piece name is not part of material identity. The same named
+	# material on forty props is one material; car and tree class
+	# stay in the key because palette tuning differs for them.
+	var cache_key := tune_key + "|" + name + "|" + str(is_car) + "|" \
+		+ str(is_tree) + "|" + standard.albedo_color.to_html() + "|" \
+		+ str(albedo_id) + "|" + str(emission_id) + "|" \
+		+ standard.emission.to_html() + "|" \
+		+ "%.3f|%.3f|%.3f|%.3f|%d|%d" % [standard.roughness,
+			standard.metallic, standard.metallic_specular,
+			standard.emission_energy_multiplier if standard.emission_enabled else 0.0,
+			int(standard.transparency), int(standard.cull_mode)]
 	if _tuned_city_materials.has(cache_key):
 		return _tuned_city_materials[cache_key]
 	var tuned := standard.duplicate() as StandardMaterial3D
@@ -668,6 +708,20 @@ static func sign_label(parent: Node3D, text: String, pos: Vector3,
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.position = pos
 	label.rotation.y = yaw
-	label.visibility_range_end = 200.0
+	# Objective and shelter signs read far. Building names and
+	# pickup labels are street furniture and cull with detail, which
+	# removes dozens of Label3D draw calls from the avenue view.
+	if text in ["SHELTER"]:
+		label.visibility_range_end = 130.0
+	elif text in ["EVAC BUS", "ROAD BLOCKED", "POWER OUT"] or font_size >= 120:
+		label.visibility_range_end = 145.0
+	elif font_size >= 110:
+		label.visibility_range_end = 120.0
+	elif billboard:
+		label.visibility_range_end = 90.0
+	else:
+		label.visibility_range_end = 95.0
+	label.visibility_range_end_margin = 6.0
+	label.set_meta("authored_visibility_end", label.visibility_range_end)
 	parent.add_child(label)
 	return label

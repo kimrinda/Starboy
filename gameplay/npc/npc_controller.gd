@@ -15,6 +15,9 @@ var npc_ai: Node
 var npc_navigation: Node
 var destruction_registry: Node
 var game_state: Node
+var player_state: Node
+var settings_manager: Node
+var _lod_timer := 0.0
 
 func setup(dependencies: Dictionary) -> void:
 	hud_controller = dependencies["hud"]
@@ -23,6 +26,8 @@ func setup(dependencies: Dictionary) -> void:
 	npc_navigation = dependencies["npc_navigation"]
 	destruction_registry = dependencies["registry"]
 	game_state = dependencies["state"]
+	player_state = dependencies.get("player_state")
+	settings_manager = dependencies.get("settings")
 
 var npcs: Array = []
 var npc_casualties := 0
@@ -58,7 +63,8 @@ func _build_npcs() -> void:
 			"upper_until_msec": int(npc.get("upper_until_msec", 0)),
 			"weapon_hand_weight": float(npc.get("weapon_hand_weight", 0.62)),
 			"grounded": bool(npc.get("grounded", true)),
-			"foot_plant_far_skip": true,
+			"foot_plant_far_skip": true, "lod_band": 1,
+			"lod_mesh": _find_lod_mesh(root),
 			"phone": npc.get("phone"), "side": side,
 			"lane": game_state.rng.randf_range(10.7, 13.7),
 			"speed": game_state.rng.randf_range(1.05, 1.95),
@@ -130,7 +136,54 @@ func _npc_finish(npc: Dictionary, escaped: bool) -> void:
 	(npc["root"] as Node3D).visible = false
 
 
+static func _find_lod_mesh(root: Node) -> MeshInstance3D:
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		for child in node.get_children():
+			stack.append(child)
+		if node is MeshInstance3D and (node as MeshInstance3D).skin != null:
+			return node as MeshInstance3D
+	return null
+
+
+## npc_lod_distance is real policy, not metadata decoration. Near
+## NPCs animate and cast every frame, mid NPCs pose at half rate
+## with no shadow, far NPCs pose at quarter rate with no foot rays.
+## Counts, routes and rescue behavior never change with distance.
+func _update_lod_bands() -> void:
+	var focus := Vector3.ZERO
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if camera != null:
+		focus = camera.global_position
+	elif player_state != null and player_state.player != null:
+		focus = player_state.player.global_position
+	else:
+		return
+	var lod_distance := 110.0
+	if settings_manager != null:
+		lod_distance = float(settings_manager.current_npc_lod_distance)
+	elif game_state != null and game_state.has_meta("npc_lod_distance"):
+		lod_distance = float(game_state.get_meta("npc_lod_distance"))
+	var near_distance := minf(55.0, lod_distance * 0.45)
+	for npc in npcs:
+		var root: Node3D = npc.get("root", null)
+		if root == null:
+			continue
+		var distance := focus.distance_to(root.global_position)
+		var band := 0 if distance <= near_distance else (1 if distance <= lod_distance else 2)
+		npc["lod_band"] = band
+		var mesh: MeshInstance3D = npc.get("lod_mesh", null)
+		if mesh != null and is_instance_valid(mesh):
+			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON \
+				if band == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
 func _update_npcs(delta: float) -> void:
+	_lod_timer -= delta
+	if _lod_timer <= 0.0:
+		_lod_timer = 0.25
+		_update_lod_bands()
 	for npc in npcs:
 		_update_npc(npc, delta)
 

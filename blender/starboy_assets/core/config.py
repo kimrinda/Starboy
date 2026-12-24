@@ -24,7 +24,7 @@ D = math.radians
 
 # One version string for builder, verifier and metrics. Bump this
 # one constant per release and regenerate metrics in the same commit.
-VERSION = "0.11.0"
+VERSION = "0.12.0"
 FPS = 24
 GROUPS = ("starboy", "monster", "npcs", "weapons", "city")
 GENERATOR = "blender/build_starboy_assets.py"

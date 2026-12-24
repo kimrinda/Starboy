@@ -2,6 +2,7 @@ class_name NpcFactory
 extends RefCounted
 
 const MF := preload("res://factories/mesh_factory.gd")
+const Optimizer := preload("res://factories/static_optimizer.gd")
 
 const NPC_GLB_PATHS: Array = [
 	"res://assets/models/npc_a.glb",
@@ -34,7 +35,10 @@ static func build_npc(parent: Node3D, rng: RandomNumberGenerator,
 				"anim": ActorFactory._find_animation_player(glb),
 				"variant": variant_index,
 				"model": glb, "model_child_yaw": MovementRules.MODEL_CHILD_YAW}
+			Optimizer.merge_actor(root)
 			ActorFactory.setup_actor_visual(parts, {
+				"manual_animation": true,
+				"phase_offset": parent.get_child_count() % 4,
 				"secondary": [
 					["Bag", 0.9, 1.0], ["Backpack", 0.55, 0.65],
 					["HairTail", 1.0, 1.1], ["CapBrim", 0.5, 0.6],
@@ -45,6 +49,7 @@ static func build_npc(parent: Node3D, rng: RandomNumberGenerator,
 				"plant_scale": 1.0, "ankle_height": 0.08,
 			})
 			parts["foot_plant_far_skip"] = true
+			parts["lod_band"] = 1
 			return parts
 	var palette: Array = [
 		Color(0.62, 0.34, 0.30), Color(0.30, 0.42, 0.62),

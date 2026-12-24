@@ -4,6 +4,7 @@ extends RefCounted
 const MF := preload("res://factories/mesh_factory.gd")
 const RF := preload("res://factories/realism_factory.gd")
 const RigRuntime := preload("res://factories/actor_rig_runtime.gd")
+const Optimizer := preload("res://factories/static_optimizer.gd")
 
 const UPPER_CLIPS: Array = [
 	"Aim", "Shoot", "Reload", "Equip", "Phone", "Chat", "Wave", "Point",
@@ -35,6 +36,9 @@ static func build_player(parent: Node3D) -> Dictionary:
 		var exclude := RID()
 		if parent is CollisionObject3D:
 			exclude = (parent as CollisionObject3D).get_rid()
+		# One skinned mesh, canonical material groups. Hair, glasses,
+		# scarf and backpack keep their colors as baked vertex color.
+		Optimizer.merge_actor(root)
 		setup_actor_visual(parts, {
 			"secondary": [
 				["Scarf", 1.0, 1.0], ["ScarfTip", 1.25, 1.2],
@@ -124,6 +128,7 @@ static func build_monster(parent: Node3D) -> Dictionary:
 	parts["core"] = _weak_point(root, Vector3(0, 7.2, 6.55), 0.88)
 	parts["facing_sign"] = 1.0
 	if glb != null:
+		Optimizer.merge_actor(root)
 		setup_actor_visual(parts, {
 			"secondary": [
 				["tail1", 0.5, 0.8], ["tail2", 0.7, 1.0],
@@ -367,6 +372,10 @@ static func _weak_point(parent: Node3D, pos: Vector3, radius: float) -> Node3D:
 			cos(angle) * 0.7, 0.0)
 		node.add_child(rim)
 	node.set_meta("radius", radius)
+	# Crater, crystal shards, cracks and rim collapse to about three
+	# surfaces. The marker node, radius metadata and bone sync stay.
+	Optimizer.merge_static_root(node,
+		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 	return node
 
 
@@ -417,6 +426,12 @@ static func setup_actor_visual(parts: Dictionary, options: Dictionary) -> Dictio
 	parts["grounded"] = true
 	var tree := _build_animation_tree(model, anim, skeleton)
 	parts["anim_tree"] = tree
+	if tree != null and bool(options.get("manual_animation", false)):
+		# NPCs advance on a distance cadence in the rig runtime with
+		# accumulated delta, so far crowds cost a quarter of the
+		# skeleton work without slowing their motion.
+		tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		parts["manual_animation"] = true
 	var runtime_options := options.duplicate()
 	runtime_options["skeleton"] = skeleton
 	runtime_options["model"] = model

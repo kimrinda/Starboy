@@ -9,6 +9,7 @@ extends RefCounted
 ## builds wheels, and it builds exactly four.
 
 const MF := preload("res://factories/mesh_factory.gd")
+const Optimizer := preload("res://factories/static_optimizer.gd")
 
 const KIT_VARIANTS: Array = [
 	"Car", "Car_Hatchback", "Car_B_Taxi", "Car", "Car_Sports",
@@ -180,6 +181,48 @@ static func update_wheels(car: Dictionary, spin_delta: float,
 			* Basis(Vector3.RIGHT, spin) * base
 
 
+## Merge the body inside the vehicle root while preserving the four
+## wheel nodes, alarm and collider. Wheels and alarm cast no shadow;
+## paint and trim cast, glass and lamps do not.
+static func _optimize_vehicle(root: Node3D, wheels: Array,
+		alarm: Node3D, body_piece: Node3D = null) -> Node3D:
+	var preserved: Array = wheels.duplicate()
+	if alarm != null:
+		preserved.append(alarm)
+		alarm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for wheel in wheels:
+		var stack: Array = [wheel]
+		while not stack.is_empty():
+			var node: Node = stack.pop_back()
+			for child in node.get_children():
+				stack.append(child)
+			if node is GeometryInstance3D:
+				var geo := node as GeometryInstance3D
+				geo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				# Wheels spin and steer at near and mid distance.
+				# Past 90 m a wheel is a few pixels and the body
+				# plus contact shadow carry grounding, so far
+				# traffic stops submitting four wheel surfaces.
+				geo.visibility_range_end = 90.0
+				geo.visibility_range_end_margin = 10.0
+				geo.set_meta("authored_visibility_end", 90.0)
+		# Procedural wheel pivots hold several parts. Merge inside the
+		# pivot so spin and steer transforms stay exact.
+		if wheel is Node3D and (wheel as Node).get_child_count() > 0:
+			Optimizer.merge_static_root(wheel as Node3D,
+				GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	# Merge inside the kit piece when there is one, so destruction
+	# scorch traversal from car body finds the merged mesh and the
+	# preserved wheels. Procedural bodies merge at the root and the
+	# merged node becomes the body reference.
+	var merge_root := body_piece if body_piece != null \
+		and not (body_piece is MeshInstance3D) else root
+	var result := Optimizer.merge_static_root(merge_root,
+		GeometryInstance3D.SHADOW_CASTING_SETTING_ON, preserved, "vehicle")
+	var merged: Node3D = result.get("node", null)
+	return merged if merged != null else body_piece
+
+
 static func build_car(parent: Node3D, color: Color,
 		variant_index: int = 0, forced_variant: String = "",
 		uniform_scale: float = 1.0) -> Dictionary:
@@ -249,6 +292,7 @@ static func build_car(parent: Node3D, color: Color,
 	alarm.name = "AlarmLight"
 	alarm.visible = false
 	if piece != null:
+		_optimize_vehicle(root, wheels, alarm, piece)
 		return {"root": root, "wheels": wheels,
 			"front_wheels": front_wheels, "body": piece,
 			"alarm": alarm, "variant": kit_name, "collider": collider,
@@ -301,8 +345,10 @@ static func build_car(parent: Node3D, color: Color,
 			Vector3(side * 0.62, 0.72, 2.22), Color(1.0, 0.95, 0.7), 0.4, 1.6)
 		MF.box(root, Vector3(0.42, 0.16, 0.08),
 			Vector3(side * 0.62, 0.72, -2.22), Color(1.0, 0.2, 0.15), 0.4, 1.4)
+	var merged_body := _optimize_vehicle(root, wheels, alarm, body)
 	return {"root": root, "wheels": wheels, "front_wheels": front_wheels,
-		"body": body, "alarm": alarm, "variant": "procedural",
+		"body": merged_body if merged_body != null else body,
+		"alarm": alarm, "variant": "procedural",
 		"collider": collider, "wheel_count": wheels.size(),
 		"wheel_source": wheel_source,
 		"wheel_base_bases": wheel_base_bases, "wheel_spin": 0.0,

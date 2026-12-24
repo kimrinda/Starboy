@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bxoyayrm7tx00"
-path="res://.godot/imported/city_kit_vehicle_panel_paint_albedo.jpg-0ce8895426aa105a84295fc7658288de.ctex"
+path.s3tc="res://.godot/imported/city_kit_vehicle_panel_paint_albedo.jpg-0ce8895426aa105a84295fc7658288de.s3tc.ctex"
+path.etc2="res://.godot/imported/city_kit_vehicle_panel_paint_albedo.jpg-0ce8895426aa105a84295fc7658288de.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "35b8141c5851acb273a8f655d9aaa879"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/city_kit_vehicle_panel_paint_albedo.jpg"
-dest_files=["res://.godot/imported/city_kit_vehicle_panel_paint_albedo.jpg-0ce8895426aa105a84295fc7658288de.ctex"]
+dest_files=["res://.godot/imported/city_kit_vehicle_panel_paint_albedo.jpg-0ce8895426aa105a84295fc7658288de.s3tc.ctex", "res://.godot/imported/city_kit_vehicle_panel_paint_albedo.jpg-0ce8895426aa105a84295fc7658288de.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

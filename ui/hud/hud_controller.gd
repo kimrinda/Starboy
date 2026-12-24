@@ -21,6 +21,7 @@ var weapon_manager: Node
 var radial_wheel_node: Node
 var save_manager: Node
 var audio_manager: Node
+var settings_manager: Node
 
 func setup(dependencies: Dictionary) -> void:
 	destruction_manager = dependencies["destruction"]
@@ -35,6 +36,7 @@ func setup(dependencies: Dictionary) -> void:
 	radial_wheel_node = dependencies["radial"]
 	save_manager = dependencies.get("save")
 	audio_manager = dependencies.get("audio")
+	settings_manager = dependencies.get("settings")
 
 var hud_layer: CanvasLayer
 var hud_root: Control
@@ -259,9 +261,17 @@ func _build_hud() -> void:
 	hint.offset_right = 760.0
 	hint.offset_bottom = -10.0
 	hint.visible = OS.get_name() != "Android"
-	performance_label = _label(hud_root, "", 13, Color(0.75, 1.0, 0.85, 0.9))
+	performance_label = _label(hud_root, "", 13, Color(0.75, 1.0, 0.85, 0.95))
 	performance_label.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	performance_label.position = Vector2(16, -92)
+	performance_label.offset_left = 14.0
+	performance_label.offset_top = -118.0
+	performance_label.offset_right = 760.0
+	performance_label.offset_bottom = -40.0
+	performance_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var overlay_style := StyleBoxFlat.new()
+	overlay_style.bg_color = Color(0.01, 0.02, 0.03, 0.62)
+	overlay_style.set_content_margin_all(7.0)
+	performance_label.add_theme_stylebox_override("normal", overlay_style)
 	performance_label.visible = performance_overlay_enabled
 	# Weapon radial wheel, centered, hidden until Tab or touch hold.
 	radial_wheel = radial_wheel_node
@@ -714,7 +724,8 @@ func _update_hud(delta: float) -> void:
 		_overlay_timer -= delta
 		if _overlay_timer <= 0.0:
 			_overlay_timer = 0.5
-			performance_label.text = Perf.report_text()
+			performance_label.text = settings_manager.performance_metrics.report_text(
+				settings_manager.debug_state()) if settings_manager != null else ""
 
 
 # --- Touch controls ------------------------------------------------------------------------

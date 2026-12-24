@@ -48,8 +48,15 @@ func _build_player() -> void:
 	add_child(player_state.player)
 	player_state.player_parts = ActorFactory.build_player(player_state.player)
 	player_state.camera_rig = Node3D.new()
+	# Camera is authored every render frame in _update_camera.
+	# Physics interpolation on the rig or camera would lag and swim
+	# behind the manually smoothed transform.
+	player_state.camera_rig.physics_interpolation_mode = \
+		Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(player_state.camera_rig)
 	player_state.camera = Camera3D.new()
+	player_state.camera.physics_interpolation_mode = \
+		Node.PHYSICS_INTERPOLATION_MODE_OFF
 	player_state.camera.fov = 68.0
 	player_state.camera.near = 0.08
 	player_state.camera.far = 520.0

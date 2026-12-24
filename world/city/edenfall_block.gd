@@ -77,7 +77,7 @@ static func build(city: Node3D, registry: Array,
 			backing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_sign_quad(holder, int(fabric["sign_cell"]),
 				Vector2(float(fabric["sign_width"]), 1.34),
-				Vector3(-side * 0.13, 4.08, 0.0), -side * PI * 0.5, 0.62)
+				Vector3(-side * 0.13, 4.08, 0.0), -side * PI * 0.5, 0.58)
 			_sign_quad(holder, 10 if bool(fabric["lit_window"]) else 11,
 				Vector2(5.65, 2.28), Vector3(-side * 0.10, 1.62, 0.0),
 				-side * PI * 0.5, 0.46 if bool(fabric["lit_window"]) else 0.05)
@@ -86,7 +86,7 @@ static func build(city: Node3D, registry: Array,
 				RF.finish_material("awning_%d" % int(fabric["accent_index"]),
 					accent.darkened(0.28), 0.80, 0.0, 0.0, 0.24, 0.48, 2))
 			awning.rotation.z = side * 0.24
-			awning.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			awning.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			# Thin mullions keep the shop glass from reading as one flat
 			# emissive rectangle at gameplay distance.
 			for mullion_z in [-1.9, 0.0, 1.9]:
@@ -105,9 +105,9 @@ static func build(city: Node3D, registry: Array,
 				# Two faces, each with correct text orientation for one
 				# traffic direction. No mirrored back face.
 				_sign_quad(holder, blade_cell, Vector2(1.55, 2.15),
-					Vector3(-side * 1.02, 4.55, blade_z), 0.0, 0.50)
+					Vector3(-side * 1.02, 4.55, blade_z), 0.0, 0.58)
 				_sign_quad(holder, blade_cell, Vector2(1.55, 2.15),
-					Vector3(-side * 1.02, 4.55, blade_z - 0.035), PI, 0.50)
+					Vector3(-side * 1.02, 4.55, blade_z - 0.035), PI, 0.58)
 				var bracket := MF.box_mat(holder, Vector3(1.05, 0.09, 0.09),
 					Vector3(-side * 0.52, 5.68, blade_z),
 					RF.finish_material("sign_bracket",
@@ -210,6 +210,8 @@ static func _streak_batch(parent: Node3D, node_name: String,
 	var node := MF.multimesh(parent, mesh, transforms, false, 215.0)
 	node.name = node_name
 	node.add_to_group(group_name)
-	node.custom_aabb = AABB(Vector3(-20.0, -1.0, -180.0),
-		Vector3(40.0, 2.0, 360.0))
+	# Tight authored bounds for the avenue streak field. The old
+	# oversized AABB passed every frustum test from every angle.
+	node.custom_aabb = AABB(Vector3(-10.0, -0.2, -172.0),
+		Vector3(20.0, 0.4, 344.0))
 	return node

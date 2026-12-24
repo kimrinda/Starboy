@@ -8,6 +8,59 @@ var player_state: Node
 var destruction_registry: Node
 var game_state: Node
 var traffic_manager: Node
+var steering_distance_checks := 0
+var _static_grid: Dictionary = {}
+var _static_grid_size := -1
+var _dynamic_grid: Dictionary = {}
+var _dynamic_grid_frame := -1
+const GRID_CELL := 8.0
+
+
+func _cell_key(pos: Vector3) -> Vector2i:
+	return Vector2i(int(floor(pos.x / GRID_CELL)),
+		int(floor(pos.z / GRID_CELL)))
+
+
+func _grid_add(grid: Dictionary, entry: Dictionary) -> void:
+	var key := _cell_key(entry["position"])
+	if not grid.has(key):
+		grid[key] = []
+	grid[key].append(entry)
+
+
+func _ensure_grids() -> void:
+	if _static_grid_size != destruction_registry.obstacles.size():
+		_static_grid = {}
+		for obstacle in destruction_registry.obstacles:
+			_grid_add(_static_grid, obstacle)
+		_static_grid_size = destruction_registry.obstacles.size()
+	var frame := Engine.get_physics_frames()
+	if frame == _dynamic_grid_frame:
+		return
+	_dynamic_grid_frame = frame
+	_dynamic_grid = {}
+	for car in traffic_manager.cars:
+		_grid_add(_dynamic_grid, {"position": (car["root"] as Node3D).position,
+			"radius": 1.7, "kind": "car"})
+	for other in npc_controller.npcs:
+		if String(other["state"]) in ["fallen", "escaped", "rescued"]:
+			continue
+		_grid_add(_dynamic_grid, {"position": (other["root"] as Node3D).position,
+			"radius": 0.42, "kind": "npc", "npc": other})
+
+
+func _query_grid(grid: Dictionary, center: Vector3, radius_sq: float,
+		nearby: Array, skip_npc: Dictionary = {}) -> void:
+	var cell := _cell_key(center)
+	for dx in [-1, 0, 1]:
+		for dz in [-1, 0, 1]:
+			var entries: Array = grid.get(Vector2i(cell.x + dx, cell.y + dz), [])
+			for entry in entries:
+				if not skip_npc.is_empty() and entry.get("npc", {}) == skip_npc:
+					continue
+				steering_distance_checks += 1
+				if center.distance_squared_to(entry["position"]) < radius_sq:
+					nearby.append(entry)
 
 func setup(dependencies: Dictionary) -> void:
 	monster_controller = dependencies["monster"]
@@ -25,24 +78,15 @@ func _npc_steer(npc: Dictionary, desired: Vector3, speed: float, delta: float) -
 	var nearby: Array = []
 	# Final door, bus and shelter approach: static props such as the
 	# bus itself must not wall off the doorway people are entering.
+	# Spatial grids replace the old all obstacles, all cars and all
+	# NPCs scan per civilian per tick. Cell 8 m, query 3 by 3 cells,
+	# exact distance test only for candidates in those cells.
+	_ensure_grids()
 	var final_leg := String(npc["state"]) in ["panic", "enter", "exit"] \
 		and (npc.get("route", []) as Array).size() <= 2
-	for obstacle in destruction_registry.obstacles:
-		if final_leg:
-			break
-		var center: Vector3 = obstacle["position"]
-		if root.position.distance_squared_to(center) < 30.0:
-			nearby.append(obstacle)
-	for car in traffic_manager.cars:
-		var car_pos: Vector3 = (car["root"] as Node3D).position
-		if root.position.distance_squared_to(car_pos) < 42.0:
-			nearby.append({"position": car_pos, "radius": 1.7})
-	for other in npc_controller.npcs:
-		if other == npc or String(other["state"]) in ["fallen", "escaped", "rescued"]:
-			continue
-		var other_pos: Vector3 = (other["root"] as Node3D).position
-		if root.position.distance_squared_to(other_pos) < 9.0:
-			nearby.append({"position": other_pos, "radius": 0.42})
+	if not final_leg:
+		_query_grid(_static_grid, root.position, 30.0, nearby)
+	_query_grid(_dynamic_grid, root.position, 42.0, nearby, npc)
 	if root.position.distance_squared_to(player_state.player.position) < 9.0:
 		nearby.append({"position": player_state.player.position, "radius": 0.45})
 	if monster_controller.monster_state != "dead":

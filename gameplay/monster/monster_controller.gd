@@ -80,6 +80,10 @@ var roam_target := Vector3.ZERO
 var roam_timer := 0.0
 var roam_priority := false
 var _bone_index_cache: Dictionary = {}
+var _segment_cache: Array = []
+var _segment_cache_frame := -1
+var _segment_cache_transform := Transform3D.IDENTITY
+var segment_rebuild_count := 0
 
 const PART_NAMES: Array = ["eye", "jaw", "arm_left", "arm_right",
 	"leg_left", "leg_right", "core", "head", "body"]
@@ -289,12 +293,19 @@ func marker_position(marker_name: String) -> Vector3:
 	var local: Vector3 = MARKER_FALLBACKS.get(marker_name, Vector3.ZERO)
 	return monster_root.global_transform * local
 
+func _bone_index(bone_name: String) -> int:
+	if skeleton == null:
+		return -1
+	var idx := int(_bone_index_cache.get(bone_name, -2))
+	if idx == -2:
+		idx = skeleton.find_bone(bone_name)
+		_bone_index_cache[bone_name] = idx
+	return idx
+
+
 func bone_world_position(bone_name: String, fallback: Vector3) -> Vector3:
 	if skeleton != null:
-		var idx := int(_bone_index_cache.get(bone_name, -2))
-		if idx == -2:
-			idx = skeleton.find_bone(bone_name)
-			_bone_index_cache[bone_name] = idx
+		var idx := _bone_index(bone_name)
 		if idx >= 0:
 			return skeleton.global_transform \
 				* skeleton.get_bone_global_pose(idx).origin
@@ -304,7 +315,23 @@ func bone_world_position(bone_name: String, fallback: Vector3) -> Vector3:
 ## Real body segments for contact. Radii cover the visible limb
 ## volume, not just the bone line. Hand segments extend past the hand
 ## bone to the claw tips so a smash contacts when claws land.
+func invalidate_body_segments() -> void:
+	_segment_cache_frame = -1
+
+
+## Cached once per physics tick. Root transform is part of the key,
+## so the first contact query after the monster moves rebuilds and
+## every later query in the same tick (leg contact per car, bite,
+## throw search, projectile zones, hero capsule) reads the same
+## 17 segment dictionaries instead of rebuilding them per caller.
 func body_segments() -> Array:
+	var frame := Engine.get_physics_frames()
+	var root_transform := monster_root.global_transform \
+		if monster_root != null else Transform3D.IDENTITY
+	if frame == _segment_cache_frame and not _segment_cache.is_empty() \
+			and root_transform.is_equal_approx(_segment_cache_transform):
+		return _segment_cache
+	segment_rebuild_count += 1
 	var segments: Array = []
 	var specs := [
 		["thigh_left", "leg_back_hip.L", "leg_back_lower.L", 1.35, Vector3(-3.0, 6.5, -3.5), Vector3(-3.0, 3.2, -3.5)],
@@ -332,7 +359,7 @@ func body_segments() -> Array:
 			# Real Hand bone to claw tip segment. Without Hand bones
 			# the forearm extension below already ends at the claw,
 			# so the hand segment reuses that synthesized tip.
-			if skeleton != null and skeleton.find_bone(String(spec[1])) >= 0:
+			if skeleton != null and _bone_index(String(spec[1])) >= 0:
 				var elbow_bone := "Forearm.L" \
 					if String(spec[1]).ends_with(".L") else "Forearm.R"
 				var elbow: Vector3 = bone_world_position(elbow_bone, spec[4])
@@ -355,7 +382,7 @@ func body_segments() -> Array:
 				a = elbow_pos + arm_dir.normalized() * 4.2
 				b = elbow_pos + arm_dir.normalized() * 5.6
 		if String(spec[0]).begins_with("forearm"):
-			if skeleton == null or skeleton.find_bone(String(spec[2])) < 0:
+			if skeleton == null or _bone_index(String(spec[2])) < 0:
 				# No Hand bones in the monster GLB. Extend the upper
 				# arm line on the same side instead of falling back
 				# to an opposite side point across the torso.
@@ -372,6 +399,9 @@ func body_segments() -> Array:
 			b = b + (b - a).normalized() * 0.25
 		segments.append({"name": String(spec[0]), "a": a, "b": b,
 			"radius": float(spec[3])})
+	_segment_cache = segments
+	_segment_cache_frame = frame
+	_segment_cache_transform = root_transform
 	return segments
 
 

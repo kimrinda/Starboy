@@ -152,6 +152,7 @@ func _reset_actors() -> void:
 		car["wrecked"] = false
 		car["velocity"] = Vector3.ZERO
 		car["current_speed"] = 0.0
+		root.reset_physics_interpolation()
 	for npc in npc_controller.npcs:
 		var root: Node3D = npc["root"]
 		root.position = npc["home_position"]
@@ -164,11 +165,15 @@ func _reset_actors() -> void:
 		npc["panic_timer"] = 0.0
 		npc["timer"] = game_state.rng.randf_range(2.0, 10.0)
 		npc["side"] = npc["home_side"]
+		root.reset_physics_interpolation()
 		npc_ai._npc_pick_target(npc, true)
 	player_state.player.position = City.PLAYER_SPAWN
 	player_state.player.rotation = Vector3.ZERO
+	player_state.player.reset_physics_interpolation()
 	monster_controller.monster_root.position = City.MONSTER_SPAWN
 	monster_controller.monster_root.rotation = Vector3.ZERO
+	monster_controller.monster_root.reset_physics_interpolation()
+	monster_controller.invalidate_body_segments()
 
 func _reset_run_state() -> void:
 	game_state.elapsed = 0.0

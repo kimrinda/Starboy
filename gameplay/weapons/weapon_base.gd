@@ -2,9 +2,11 @@ class_name WeaponBase
 extends RefCounted
 
 const MF := preload("res://factories/mesh_factory.gd")
+const Optimizer := preload("res://factories/static_optimizer.gd")
 
 static func build_weapon_visual(holder: Node3D, weapon_id: String) -> void:
 	for child in holder.get_children():
+		holder.remove_child(child)
 		child.queue_free()
 	var glb_holder := Node3D.new()
 	# Weapon GLBs point their muzzle at +Z; the holder faces -Z.
@@ -38,8 +40,12 @@ static func build_weapon_visual(holder: Node3D, weapon_id: String) -> void:
 	var target_size := float(target_sizes.get(weapon_id, 0.95))
 	if glb_path != "" and MF.try_load_glb_sized(
 			glb_holder, glb_path, target_size) != null:
+		Optimizer.merge_static_root(glb_holder,
+			GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 		return
 	if MF.try_load_glb_sized(glb_holder, "res://assets/models/weapons.glb", 0.85) != null:
+		Optimizer.merge_static_root(glb_holder,
+			GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 		return
 	glb_holder.queue_free()
 	var dark := Color(0.16, 0.17, 0.2)
@@ -130,3 +136,5 @@ static func build_weapon_visual(holder: Node3D, weapon_id: String) -> void:
 			grip.rotation.x = PI * 0.5
 			MF.sphere(holder, 0.055, Vector3(0, 0, 0.16),
 				Color(1.0, 0.82, 0.2), 0.9)
+	Optimizer.merge_static_root(holder,
+		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)

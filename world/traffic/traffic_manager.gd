@@ -30,6 +30,9 @@ func setup(dependencies: Dictionary) -> void:
 var cars: Array = []
 var _lamp_nodes: Array = []
 var _lamp_timer := 0.0
+var _signal_cache: Dictionary = {}
+var _signal_cache_frame := -1
+var obstacle_distance_checks := 0
 
 
 func _build_traffic() -> void:
@@ -133,8 +136,9 @@ static func _side_lane(side: float, direction: float) -> float:
 
 func _update_cars(delta: float) -> void:
 	_update_traffic_lamps(delta)
-	for car in cars:
-		_update_car(car, delta)
+	for i in cars.size():
+		cars[i]["alarm_phase"] = float(i)
+		_update_car(cars[i], delta)
 
 
 func _update_traffic_lamps(delta: float) -> void:
@@ -162,7 +166,7 @@ func _update_car(car: Dictionary, delta: float) -> void:
 	var alarm_node: Node3D = car.get("alarm")
 	if alarm_node != null:
 		alarm_node.visible = float(car["alarm_timer"]) > 0.0 \
-			and sin(game_state.elapsed * 14.0 + float(cars.find(car))) > 0.0
+			and sin(game_state.elapsed * 14.0 + float(car.get("alarm_phase", 0.0))) > 0.0
 	if bool(car["wrecked"]) or bool(car.get("parked", false)):
 		return
 	var route: Array = car["route"]
@@ -222,9 +226,11 @@ func _update_car(car: Dictionary, delta: float) -> void:
 	if root.position.z > 166.0 and absf(root.position.x) < 12.0:
 		root.position.z = -166.0
 		car["route"] = []
+		root.reset_physics_interpolation()
 	elif root.position.z < -166.0 and absf(root.position.x) < 12.0:
 		root.position.z = 166.0
 		car["route"] = []
+		root.reset_physics_interpolation()
 
 
 func _update_thrown_car(car: Dictionary, delta: float) -> void:
@@ -262,10 +268,17 @@ func _update_thrown_car(car: Dictionary, delta: float) -> void:
 func _signal_speed(car: Dictionary, heading: Vector3) -> float:
 	var root: Node3D = car["root"]
 	var axis := String(car.get("axis", "avenue"))
+	var frame := Engine.get_physics_frames()
+	if frame != _signal_cache_frame:
+		_signal_cache_frame = frame
+		_signal_cache = {}
+		for cross in EnvironmentData.CROSS_STREETS:
+			_signal_cache[float(cross["z"])] = \
+				EnvironmentData.traffic_light_state(float(cross["z"]),
+					game_state.elapsed)
 	for cross in EnvironmentData.CROSS_STREETS:
 		var cross_z := float(cross["z"])
-		var state := EnvironmentData.traffic_light_state(cross_z,
-			game_state.elapsed)
+		var state: Dictionary = _signal_cache[cross_z]
 		if axis == "avenue" and absf(heading.z) > 0.55:
 			var direction := signf(heading.z)
 			var stop_z := cross_z - direction * 11.5
@@ -315,6 +328,9 @@ func _obstacle_speed(car: Dictionary, heading: Vector3) -> float:
 		if other == car:
 			continue
 		var other_pos: Vector3 = (other["root"] as Node3D).position
+		obstacle_distance_checks += 1
+		if root.position.distance_squared_to(other_pos) > 100.0:
+			continue
 		var gap := _ahead_gap(root.position, other_pos, heading)
 		if gap > 0.0 and gap < 8.5:
 			limit = minf(limit, float(other["current_speed"]))
@@ -328,6 +344,9 @@ func _obstacle_speed(car: Dictionary, heading: Vector3) -> float:
 		if String(npc["state"]) in ["fallen", "escaped", "rescued"]:
 			continue
 		var npc_pos: Vector3 = (npc["root"] as Node3D).position
+		obstacle_distance_checks += 1
+		if root.position.distance_squared_to(npc_pos) > 64.0:
+			continue
 		var gap := _ahead_gap(root.position, npc_pos, heading, 1.9)
 		if gap > 0.0 and gap < 6.5:
 			limit = 0.0

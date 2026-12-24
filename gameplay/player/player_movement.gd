@@ -18,6 +18,9 @@ var npc_controller: Node
 var _stride_accumulator := 0.0
 var _fall_speed := 0.0
 var _shake_time := 0.0
+var _camera_sphere: SphereShape3D
+var _camera_query: PhysicsShapeQueryParameters3D
+var _camera_ray_query: PhysicsRayQueryParameters3D
 
 func setup(dependencies: Dictionary) -> void:
 	audio_manager = dependencies["audio"]
@@ -107,7 +110,9 @@ func _update_player(delta: float) -> void:
 	var was_on_floor: bool = player_state.player.is_on_floor()
 	player_state.player.velocity = Vector3(horizontal.x, player_state.velocity_y, horizontal.z)
 	player_state.player.move_and_slide()
-	_apply_actor_collision()
+	# Actor capsule collision runs once per physics tick in
+	# GameManager, after the monster moves. Running it here too
+	# rebuilt monster segments twice and pushed the hero twice.
 	# Animation reads displacement after collision. Pressing into a
 	# wall, car, tree or monster leg therefore stops the legs even
 	# while the input is still held.
@@ -180,9 +185,13 @@ func _apply_actor_collision() -> void:
 		# Capsules on the real thigh, shin and foot segments. The old
 		# single root circle let the hero pass through visible legs
 		# outside it and blocked the legal gap between the legs.
-		var segments: Array = monster_controller.leg_segments()
+		var segments: Array = []
 		for segment in monster_controller.body_segments():
-			if String(segment["name"]).begins_with("tail"):
+			var segment_name := String(segment["name"])
+			if segment_name.begins_with("thigh") \
+					or segment_name.begins_with("shin") \
+					or segment_name.begins_with("foot") \
+					or segment_name.begins_with("tail"):
 				segments.append(segment)
 		for pass_index in 3:
 			var moved := false
@@ -365,13 +374,17 @@ func _camera_collision_position(pivot: Vector3, desired: Vector3) -> Vector3:
 	if length < 0.001:
 		return desired
 	var space: PhysicsDirectSpaceState3D = player_state.player.get_world_3d().direct_space_state
-	var sphere := SphereShape3D.new()
-	sphere.radius = 0.32
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = sphere
+	if _camera_sphere == null:
+		_camera_sphere = SphereShape3D.new()
+		_camera_sphere.radius = 0.32
+		_camera_query = PhysicsShapeQueryParameters3D.new()
+		_camera_query.shape = _camera_sphere
+		_camera_query.collision_mask = 1
+		_camera_ray_query = PhysicsRayQueryParameters3D.new()
+		_camera_ray_query.collision_mask = 1
+	var query := _camera_query
 	query.transform = Transform3D(Basis.IDENTITY, pivot)
 	query.motion = motion
-	query.collision_mask = 1
 	query.exclude = [player_state.player.get_rid()]
 	var fractions: PackedFloat32Array = space.cast_motion(query)
 	var result := desired
@@ -379,7 +392,9 @@ func _camera_collision_position(pivot: Vector3, desired: Vector3) -> Vector3:
 		var safe := clampf(fractions[0] - 0.10 / length,
 			0.35 / length, 1.0)
 		result = pivot + motion * safe
-	var ray_query := PhysicsRayQueryParameters3D.create(pivot, result, 1)
+	var ray_query := _camera_ray_query
+	ray_query.from = pivot
+	ray_query.to = result
 	ray_query.exclude = [player_state.player.get_rid()]
 	var hit: Dictionary = space.intersect_ray(ray_query)
 	if not hit.is_empty():

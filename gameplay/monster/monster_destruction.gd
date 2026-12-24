@@ -81,13 +81,16 @@ func _phase_destruction_scale() -> float:
 
 
 ## Best contact between named body segments and an entry surface.
-func contact_for_entry(entry: Dictionary, segment_names: Array) -> Dictionary:
+func contact_for_entry(entry: Dictionary, segment_names: Array,
+		segments: Array = []) -> Dictionary:
 	var live_position: Vector3 = destruction_manager._entry_position(entry)
 	var bounds := MonsterContactRules.entry_bounds(entry, live_position)
 	var best := {"distance": INF, "point": live_position,
 		"segment_point": monster_controller.monster_root.position,
 		"segment": ""}
-	for segment in monster_controller.body_segments():
+	var use_segments: Array = segments if not segments.is_empty() \
+		else monster_controller.body_segments()
+	for segment in use_segments:
 		if String(segment["name"]) not in segment_names:
 			continue
 		var contact := MonsterContactRules.segment_aabb_contact(
@@ -265,6 +268,9 @@ func throwable_car_entry() -> Dictionary:
 	var best_distance := INF
 	for entry in destruction_registry.destructibles:
 		if String(entry["kind"]) != "car" or float(entry["damage"]) >= 1.0:
+			continue
+		if destruction_manager._entry_position(entry).distance_squared_to(
+				monster_controller.monster_root.position) > 400.0:
 			continue
 		var contact := contact_for_entry(entry,
 			["forearm_left", "forearm_right"])
@@ -488,6 +494,9 @@ func _resolve_leg_contacts(delta: float) -> void:
 			var root: Node3D = npc.get("root", null)
 			if root == null or not root.visible:
 				continue
+			if root.position.distance_squared_to(
+					monster_controller.monster_root.position) > 625.0:
+				continue
 			for segment in legs:
 				var push := MonsterContactRules.capsule_push_xz(
 					root.position, 0.38, segment["a"], segment["b"],
@@ -502,6 +511,9 @@ func _resolve_leg_contacts(delta: float) -> void:
 			continue
 		var car_id := String(entry["id"])
 		if float(_car_leg_cooldowns.get(car_id, 0.0)) > 0.0:
+			continue
+		if destruction_manager._entry_position(entry).distance_squared_to(
+				monster_controller.monster_root.position) > 625.0:
 			continue
 		var contact := contact_for_entry(entry,
 			["thigh_left", "shin_left", "foot_left",

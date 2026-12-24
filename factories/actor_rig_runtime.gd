@@ -38,6 +38,12 @@ var _ready_done := false
 var _last_holder_local_y := 1.02
 var _current_dip_y := 0.0
 var _foot_last: Dictionary = {}
+var _phase := 0
+var _anim_accum := 0.0
+var _bone_cache: Dictionary = {}
+var _ray_query: PhysicsRayQueryParameters3D
+var _ray_excludes: Array[RID] = []
+var _sole_cache: Array = []
 
 
 func setup(actor_parts: Dictionary, options: Dictionary) -> void:
@@ -56,6 +62,7 @@ func setup(actor_parts: Dictionary, options: Dictionary) -> void:
 	weapon_holder = options.get("weapon_holder", null)
 	weapon_attachment = options.get("weapon_attachment", null)
 	weak_points = options.get("weak_points", [])
+	_phase = int(options.get("phase_offset", 0)) % 4
 	if skeleton != null:
 		for spec in options.get("secondary", []):
 			var idx := skeleton.find_bone(String(spec[0]))
@@ -104,8 +111,25 @@ func _process(delta: float) -> void:
 	_last_velocity = velocity
 	_last_yaw = global_rotation.y
 	_update_blend(delta)
-	_update_secondary(delta, accel, yaw_rate)
-	_update_look_and_flinch(delta)
+	var lod_band := int(parts.get("lod_band", 0)) \
+		if bool(parts.get("manual_animation", false)) else 0
+	if bool(parts.get("manual_animation", false)):
+		# Distance cadence with accumulated delta. Motion speed is
+		# unchanged; far skeletons simply pose at 30 or 15 Hz while
+		# physics interpolation smooths the root between poses.
+		_anim_accum += delta
+		var cadence := 1 if lod_band == 0 else (2 if lod_band == 1 else 4)
+		if (_frame + _phase) % cadence == 0:
+			var tree: AnimationTree = parts.get("anim_tree", null)
+			if tree != null:
+				tree.advance(_anim_accum)
+			_anim_accum = 0.0
+	if lod_band < 2:
+		_update_secondary(delta, accel, yaw_rate)
+		_update_look_and_flinch(delta)
+	elif (_frame + _phase) % 2 == 0:
+		_update_secondary(delta * 2.0, accel, yaw_rate)
+		_update_look_and_flinch(delta * 2.0)
 	_update_foot_plant(delta)
 	_sync_weapon(delta)
 	_sync_weak_points()
@@ -234,7 +258,10 @@ var _flinch_last: Dictionary = {}
 
 func _apply_bone_offset(store: Dictionary, bone_name: String,
 		offset: Quaternion) -> void:
-	var idx := skeleton.find_bone(bone_name)
+	var idx := int(_bone_cache.get(bone_name, -2))
+	if idx == -2:
+		idx = skeleton.find_bone(bone_name)
+		_bone_cache[bone_name] = idx
 	if idx < 0:
 		return
 	var pose := skeleton.get_bone_pose_rotation(idx)
@@ -300,7 +327,8 @@ func _sole_points() -> Array:
 	# the sole and may be negative on rigs whose foot heads sit
 	# below the sole, as Cethiel does: the probe then rises from
 	# the head to the sole instead of dropping further.
-	var points: Array = []
+	var points: Array = _sole_cache
+	points.clear()
 	var sole_drop := ankle_height
 	var heel_len := 0.11 * plant_scale
 	var toe_len := 0.16 * plant_scale
@@ -330,14 +358,19 @@ func _sole_points() -> Array:
 func _update_foot_plant(delta: float) -> void:
 	if not foot_plant_enabled or model == null or foot_indices.is_empty():
 		return
-	if bool(parts.get("foot_plant_far_skip", false)) and _frame % 3 != 0:
-		return
-	var camera := get_viewport().get_camera_3d()
-	if bool(parts.get("foot_plant_far_skip", false)) and camera != null \
-			and camera.global_position.distance_squared_to(global_position) > 3600.0:
-		plant_offset = lerpf(plant_offset, 0.0, 1.0 - exp(-8.0 * delta))
-		model.position.y = base_model_y + plant_offset
-		return
+	if bool(parts.get("foot_plant_far_skip", false)):
+		# Per actor phase spreads sole rays across frames. The old
+		# shared frame modulo made every NPC raycast on the same
+		# frame and none on the next two.
+		var lod_band := int(parts.get("lod_band", 1))
+		if lod_band >= 2:
+			plant_offset = lerpf(plant_offset, 0.0, 1.0 - exp(-8.0 * delta))
+			model.position.y = base_model_y + plant_offset
+			return
+		var cadence := 2 if lod_band == 0 else 3
+		if (_frame + _phase) % cadence != 0:
+			return
+		delta *= float(cadence)
 	var grounded := bool(parts.get("grounded", true))
 	var clip := String(parts.get("lower_clip", ""))
 	if clip in ["Jump", "Dash", "Death", "Fall"]:
@@ -361,8 +394,14 @@ func _update_foot_plant(delta: float) -> void:
 					plant_scale), sole_point.z)
 			var to := Vector3(sole_point.x,
 				sole_point.y - 1.2 * plant_scale - 0.35, sole_point.z)
-			var query := PhysicsRayQueryParameters3D.create(from, to, 1)
-			var excludes: Array[RID] = []
+			if _ray_query == null:
+				_ray_query = PhysicsRayQueryParameters3D.new()
+				_ray_query.collision_mask = 1
+			_ray_query.from = from
+			_ray_query.to = to
+			var query := _ray_query
+			var excludes: Array[RID] = _ray_excludes
+			excludes.clear()
 			if exclude_rid.is_valid():
 				excludes.append(exclude_rid)
 			var hit := {}

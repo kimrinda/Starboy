@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bgolhr3arpkb7"
-path="res://.godot/imported/city_kit_vehicle_van_paint_albedo.jpg-527bcc6e7a57502f595744b96056a4a2.ctex"
+path.s3tc="res://.godot/imported/city_kit_vehicle_van_paint_albedo.jpg-527bcc6e7a57502f595744b96056a4a2.s3tc.ctex"
+path.etc2="res://.godot/imported/city_kit_vehicle_van_paint_albedo.jpg-527bcc6e7a57502f595744b96056a4a2.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "68db33204a9cc9252855672d91404a60"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/city_kit_vehicle_van_paint_albedo.jpg"
-dest_files=["res://.godot/imported/city_kit_vehicle_van_paint_albedo.jpg-527bcc6e7a57502f595744b96056a4a2.ctex"]
+dest_files=["res://.godot/imported/city_kit_vehicle_van_paint_albedo.jpg-527bcc6e7a57502f595744b96056a4a2.s3tc.ctex", "res://.godot/imported/city_kit_vehicle_van_paint_albedo.jpg-527bcc6e7a57502f595744b96056a4a2.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

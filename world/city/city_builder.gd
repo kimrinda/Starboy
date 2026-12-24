@@ -13,6 +13,7 @@ extends Node3D
 
 const MF := preload("res://factories/mesh_factory.gd")
 const Edenfall := preload("res://world/city/edenfall_block.gd")
+const Optimizer := preload("res://factories/static_optimizer.gd")
 
 const ROAD_HALF := 9.0
 
@@ -117,6 +118,16 @@ func build_city() -> Dictionary:
 
 	_animated_pickups = props.get("pickups", [])
 	_fire_nodes = props.get("fire_nodes", [])
+	# Batch after every holder, collider and registry entry exists.
+	# Destruction still moves holders and state children; only mesh
+	# surfaces inside those boundaries collapse.
+	var animated_nodes: Array = []
+	for pickup in _animated_pickups:
+		animated_nodes.append(pickup.get("node", null))
+	animated_nodes.append_array(_fire_nodes)
+	var optimize_stats: Dictionary = Optimizer.optimize_city(city, registry,
+		obstacles, animated_nodes)
+	set_meta("static_optimizer_stats", optimize_stats)
 
 	var protect_targets: Array = []
 	var shelters: Array = []

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cb3wrs3y0supy"
-path="res://.godot/imported/giant_monster_monster_skin_dark_rough.png-94b2451bab020fd8c39bcd3a37375738.ctex"
+path.s3tc="res://.godot/imported/giant_monster_monster_skin_dark_rough.png-94b2451bab020fd8c39bcd3a37375738.s3tc.ctex"
+path.etc2="res://.godot/imported/giant_monster_monster_skin_dark_rough.png-94b2451bab020fd8c39bcd3a37375738.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "f70c337480b6d19ad6d767b7f875f742"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/giant_monster_monster_skin_dark_rough.png"
-dest_files=["res://.godot/imported/giant_monster_monster_skin_dark_rough.png-94b2451bab020fd8c39bcd3a37375738.ctex"]
+dest_files=["res://.godot/imported/giant_monster_monster_skin_dark_rough.png-94b2451bab020fd8c39bcd3a37375738.s3tc.ctex", "res://.godot/imported/giant_monster_monster_skin_dark_rough.png-94b2451bab020fd8c39bcd3a37375738.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

@@ -8,6 +8,7 @@ extends Node3D
 
 const MF := preload("res://factories/mesh_factory.gd")
 const RF := preload("res://factories/realism_factory.gd")
+const Optimizer := preload("res://factories/static_optimizer.gd")
 
 const RUBBLE_POOL_CAP := 36
 const CRATER_POOL_CAP := 40
@@ -55,6 +56,23 @@ var _toppling: Array = []
 var _pending_explosions: Array = []
 var _charred_material: StandardMaterial3D
 var _scorch_overlay_material: StandardMaterial3D
+var _fx_active: Dictionary = {}
+
+
+func _mark_fx_active(entry: Dictionary) -> void:
+	_fx_active[String(entry.get("id", ""))] = entry
+
+
+func _fx_entry_active(entry: Dictionary) -> bool:
+	var damage := float(entry["damage"])
+	var kind := String(entry["kind"])
+	if absf(float(entry.get("visual_damage", damage)) - damage) > 0.001:
+		return true
+	if kind == "car":
+		return damage >= 0.25 and damage < 1.0
+	if kind == "building":
+		return damage >= 0.42 and damage < 1.0
+	return damage >= 0.45 and kind not in ["npc", "car", "building"]
 
 func _prepare_destructibles() -> void:
 	for entry in destruction_registry.destructibles:
@@ -89,6 +107,7 @@ func _damage_entry(entry: Dictionary, fraction: float, from: Vector3,
 	if before >= 1.0:
 		return
 	entry["damage"] = clampf(before + fraction, 0.0, 1.0)
+	_mark_fx_active(entry)
 	entry["last_impact_point"] = from
 	var after := float(entry["damage"])
 	var kind := String(entry["kind"])
@@ -507,6 +526,8 @@ func restore_state(data: Dictionary) -> void:
 		entry["visual_damage"] = entry["damage"]
 		_reset_stage_flags(entry)
 		_apply_entry_visual(entry)
+		if float(entry["damage"]) > 0.0:
+			_mark_fx_active(entry)
 	_warned_thresholds = {}
 	_refresh_destruction()
 
@@ -519,7 +540,13 @@ func _update_destruction_fx(delta: float) -> void:
 		if float(pending["timer"]) <= 0.0:
 			_pending_explosions.remove_at(i)
 			_explode_vehicle(pending["entry"])
-	for entry in destruction_registry.destructibles:
+	# Active set only. The old loop walked all 128 destructibles
+	# every physics tick to discover almost all of them were idle.
+	for entry_id in _fx_active.keys():
+		var entry: Dictionary = _fx_active[entry_id]
+		if not _fx_entry_active(entry):
+			_fx_active.erase(entry_id)
+			continue
 		var visual := float(entry.get("visual_damage", entry["damage"]))
 		var target := float(entry["damage"])
 		if absf(visual - target) > 0.001:
@@ -847,6 +874,10 @@ func _acquire_crater() -> Node3D:
 			Vector3(0.0, -0.01, 0.0), Color(0.05, 0.05, 0.055), 18)
 		center.scale = Vector3(1.0, 1.0, 1.25)
 		center.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# Nine crack, ring and center nodes become one dark surface.
+		# The stamp holder still moves and recycles as one pool item.
+		Optimizer.merge_static_root(crater,
+			GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 		_crater_pool.append(crater)
 		return crater
 	var reused: Node3D = _crater_pool[_crater_cursor]

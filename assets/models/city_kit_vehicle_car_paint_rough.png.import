@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b31brwgwmscuf"
-path="res://.godot/imported/city_kit_vehicle_car_paint_rough.png-e0aff7a11e33d130482e1c676e888836.ctex"
+path.s3tc="res://.godot/imported/city_kit_vehicle_car_paint_rough.png-e0aff7a11e33d130482e1c676e888836.s3tc.ctex"
+path.etc2="res://.godot/imported/city_kit_vehicle_car_paint_rough.png-e0aff7a11e33d130482e1c676e888836.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "b425b1047a9930a22abc42c8fbbc9f76"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/city_kit_vehicle_car_paint_rough.png"
-dest_files=["res://.godot/imported/city_kit_vehicle_car_paint_rough.png-e0aff7a11e33d130482e1c676e888836.ctex"]
+dest_files=["res://.godot/imported/city_kit_vehicle_car_paint_rough.png-e0aff7a11e33d130482e1c676e888836.s3tc.ctex", "res://.godot/imported/city_kit_vehicle_car_paint_rough.png-e0aff7a11e33d130482e1c676e888836.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

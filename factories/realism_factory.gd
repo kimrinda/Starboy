@@ -263,7 +263,7 @@ static func finish_material(key: String, base_color: Color,
 		return _material_cache[cache_key]
 	var shader := _shader("finish", """
 shader_type spatial;
-render_mode diffuse_burley, specular_schlick_ggx;
+render_mode diffuse_burley, specular_schlick_ggx, depth_draw_opaque;
 uniform vec4 base_color : source_color = vec4(0.4, 0.44, 0.49, 1.0);
 uniform float roughness_value : hint_range(0.03, 1.0) = 0.82;
 uniform float metallic_value : hint_range(0.0, 1.0) = 0.0;
@@ -295,7 +295,6 @@ void fragment() {
 	METALLIC = metallic_value;
 	SPECULAR = mix(0.32, 0.72, wet);
 	EMISSION = base_color.rgb * emission_strength;
-	ALPHA = base_color.a * vertex_tint.a;
 }
 """)
 	var mat := ShaderMaterial.new()
